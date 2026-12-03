@@ -93,6 +93,8 @@ describe('parse-invoice handler', () => {
         expect(out.lines[0]).toMatchObject({ description: 'HFCS', lineTotal: 90 });
 
         const req = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(req.model).toBe('claude-sonnet-5-5');
+        expect(req.thinking).toEqual({ type: 'between_tools' });
         expect(req.messages[0].content[0]).toMatchObject({ type: 'document', source: { media_type: 'application/pdf', data: 'QUJD' } });
     });
 
@@ -104,9 +106,11 @@ describe('parse-invoice handler', () => {
         expect(JSON.parse(fetchMock.mock.calls[1][1].body).messages[0].content[0].type).toBe('text');
     });
 
-    it('maps upstream failures to 502', async () => {
+    it('maps upstream failures to 502 with status code', async () => {
         fetchMock.mockResolvedValue({ ok: false, status: 529, text: async () => 'overloaded' });
-        expect((await call({ text: 'x' })).statusCode).toBe(502);
+        const errRes = await call({ text: 'x' });
+        expect(errRes.statusCode).toBe(502);
+        expect(JSON.parse(errRes.body).error).toContain('AI service 529');
         fetchMock.mockResolvedValue(modelReply('sorry, no'));
         expect((await call({ text: 'x' })).statusCode).toBe(502);
     });

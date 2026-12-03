@@ -5,7 +5,8 @@
  */
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
-export const DEFAULT_DOC_MODEL = 'claude-sonnet-4-20250514';
+export const DEFAULT_DOC_MODEL = 'claude-sonnet-5-5';
+const ANTHROPIC_VERSION = '2026-10-21';
 /** ~3.75 MB binary; Netlify caps bodies at 6 MB. */
 export const MAX_BASE64_CHARS = 5 * 1024 * 1024;
 export const MAX_TEXT_CHARS = 200_000;
@@ -55,10 +56,21 @@ export function extractJson(text: string): unknown {
 export type ClaudeDocResult = { ok: true; text: string } | { ok: false; status: number; detail: string };
 
 export async function askClaudeAboutDocument(opts: { apiKey: string; model: string; system: string; content: unknown[]; maxTokens?: number }): Promise<ClaudeDocResult> {
+    const body: Record<string, unknown> = {
+        model: opts.model,
+        max_tokens: opts.maxTokens ?? 4096,
+        system: opts.system,
+        messages: [{ role: 'user', content: opts.content }],
+    };
+    // Claude Sonnet 5.5 enables adaptive thinking by default, which adds latency and consumes
+    // max_tokens; `between_tools` disables up-front thinking for fast document extraction.
+    if (opts.model === 'claude-sonnet-5-5') {
+        body.thinking = { type: 'between_tools' };
+    }
     const res = await fetch(ANTHROPIC_API_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': opts.apiKey, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model: opts.model, max_tokens: opts.maxTokens ?? 4096, system: opts.system, messages: [{ role: 'user', content: opts.content }] }),
+        headers: { 'Content-Type': 'application/json', 'x-api-key': opts.apiKey, 'anthropic-version': ANTHROPIC_VERSION },
+        body: JSON.stringify(body),
     });
     if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 500) };
     const payload = (await res.json()) as { content?: { type: string; text?: string }[] };

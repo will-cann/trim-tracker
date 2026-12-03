@@ -97,10 +97,10 @@ export const handler: Handler = async (event) => {
         const doc = documentContent(body, 'Invoice', 'Extract the line items from this invoice.');
         if (!doc.ok) return json(400, { error: doc.error });
 
-        const res = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content });
+        const res = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content, maxTokens: 8192 });
         if (!res.ok) {
             console.error('parse-invoice: Anthropic error', res.status, res.detail);
-            return json(502, { error: 'Could not read the invoice right now. Try again in a moment.' });
+            return json(502, { error: `Could not read the invoice right now (AI service ${res.status}). Try again in a moment.` });
         }
 
         let parsed: ParsedInvoice;

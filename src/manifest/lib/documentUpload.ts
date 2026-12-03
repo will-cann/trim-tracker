@@ -56,7 +56,8 @@ export async function fileToDocumentBody(file: File): Promise<DocumentBody> {
     const { blob, mediaType } = await downscaleImage(file)
     return { fileName: file.name, mediaType, data: await toBase64(blob) }
   }
-  return { fileName: file.name, mediaType: file.type || 'application/pdf', data: await toBase64(file) }
+  const mediaType = isPdfFile(file) ? 'application/pdf' : file.type || 'application/pdf'
+  return { fileName: file.name, mediaType, data: await toBase64(file) }
 }
 
 export type DocumentResult<T> = { ok: true; data: T } | { ok: false; message: string }

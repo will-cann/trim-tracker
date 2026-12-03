@@ -42,6 +42,7 @@ All column references MUST be table-qualified: "table_name.column_name". Never u
 6. Default to reasonable limits (50 rows for tables, no limit needed for aggregated results).
 7. For time series, order by the date column ascending.
 8. The xAxis should be the grouping/category column alias, yAxis should be the value column alias(es).
+9. Always call the generate_report tool to answer the user's question rather than replying with plain text.
 
 ## Cannabis domain knowledge
 
@@ -210,14 +211,15 @@ const handler: Handler = async (event) => {
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
+        'anthropic-version': '2026-10-21',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2048,
+        model: 'claude-sonnet-5-5',
+        max_tokens: 4096,
+        thinking: { type: 'between_tools' },
         system: SYSTEM_PROMPT,
         tools: [REPORT_TOOL],
-        tool_choice: { type: 'tool', name: 'generate_report' },
+        tool_choice: { type: 'auto' },
         messages,
       }),
     });

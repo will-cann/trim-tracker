@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { pickLinesFromDocument } from '../lib/pickListPdf'
+import { fileToDocumentBody } from '../lib/documentUpload'
 import type { PickListDocument, PickListDocLine } from '../../../shared/manifest/pickListDocument'
 
 const LOT = '1A40C0300000B56000108430'
@@ -87,5 +88,14 @@ describe('pickLinesFromDocument', () => {
     const { lines, warnings } = pickLinesFromDocument(doc([], { notes: 'This looks like a lab report.' }))
     expect(lines).toEqual([])
     expect(warnings[0]).toBe('No pick list lines found. This looks like a lab report.')
+  })
+})
+
+describe('fileToDocumentBody', () => {
+  it('normalizes .pdf files with generic browser MIME types to application/pdf', async () => {
+    const file = new File(['%PDF-1.4'], 'Proper-5718.pdf', { type: 'application/octet-stream' })
+    const body = await fileToDocumentBody(file)
+    expect(body.mediaType).toBe('application/pdf')
+    expect(body.data).toBeTruthy()
   })
 })
