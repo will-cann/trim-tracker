@@ -46,9 +46,10 @@ export interface MetrcConnectionStatus {
   /** The server holds METRC_CONNECTION_KEY, so keys can be stored here. */
   selfServeAvailable: boolean
   /**
-   * The server also holds a T3 organisation registration secret, so a director
-   * can connect with a plain Metrc username and password: T3 registers that
-   * login under NeuroCann's T3+ organisation and mints the key for us.
+   * True whenever self-serve storage is enabled, so a director can connect with
+   * a plain Metrc username and password: T3 mints a secret key via API (and
+   * also registers the login under NeuroCann's T3+ organisation when the server
+   * holds T3_REGISTRATION_SECRET).
    */
   metrcLoginAvailable: boolean
   /** Signed-in user is a director or admin and may connect, change or remove the key. */

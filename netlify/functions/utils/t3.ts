@@ -110,6 +110,8 @@ function describeError(status: number, body: unknown): T3Error {
     if (status === 401) message = detail ?? 'T3 rejected the secret key. Regenerate it at api.trackandtrace.tools/v2/pages/secret-key and connect it again in Settings → Metrc.';
     else if (status === 402 || /t3\+|subscription/i.test(`${code} ${title} ${detail}`)) message = detail ?? 'This T3 account needs an active T3+ subscription for Metrc data and transfer endpoints.';
     else if (status === 403) message = detail ?? 'The Metrc login behind the T3 key does not have access to that licence or action.';
+    else if (status === 409 && code === 'SECRET_KEY_LIMIT_EXCEEDED') message = detail ?? 'This T3 account already has the maximum number of secret keys. Revoke an unused key at dash.trackandtrace.tools and try again.';
+    else if (status === 423) message = detail ?? 'Metrc temporarily locked this login after repeated failed sign-ins. Wait a few minutes or sign in at metrc.com first, then try again.';
     else if (status === 400) message = detail ?? title ?? 'T3 rejected the request.';
     else if (status >= 500) message = 'T3 or Metrc is having trouble right now. Try again in a moment.';
     else message = detail ?? title ?? `T3 request failed (${status}).`;

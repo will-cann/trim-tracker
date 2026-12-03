@@ -267,8 +267,8 @@ const ConnectForm: React.FC<{
                 <p className="text-sm text-[#595959] leading-relaxed mb-3">
                     <LogIn size={14} className="inline-block mr-1 -mt-0.5" />
                     Sign in with the Metrc login for your facility (a view-only employee if you can). It goes straight to Track &amp; Trace Tools over TLS, the
-                    same as signing in at dash.trackandtrace.tools; T3 keeps it encrypted and hands NeuroCann a key. NeuroCann never stores the password, and your
-                    T3 access is covered by NeuroCann&apos;s subscription. Changing the Metrc password later means connecting again.
+                    same as signing in at dash.trackandtrace.tools; T3 keeps it encrypted and hands NeuroCann a key. NeuroCann never stores the password.
+                    Changing the Metrc password later means connecting again.
                 </p>
             )}
 

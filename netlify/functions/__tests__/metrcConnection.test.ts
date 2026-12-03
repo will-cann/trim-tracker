@@ -129,10 +129,11 @@ describe('GET', () => {
     it('tells a technician there is nothing connected and that they cannot manage it', async () => {
         const res = await call('GET', undefined, { authorization: 'Bearer tech' });
         expect(res.statusCode).toBe(200);
-        expect(JSON.parse(res.body)).toMatchObject({ connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: false, canManage: false });
+        expect(JSON.parse(res.body)).toMatchObject({ connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: false });
     });
 
-    it('offers the Metrc-login path only when the server holds a T3 registration secret', async () => {
+    it('offers the Metrc-login path whenever self-serve storage is enabled, with or without T3_REGISTRATION_SECRET', async () => {
+        expect(JSON.parse((await call('GET')).body).metrcLoginAvailable).toBe(true);
         process.env.T3_REGISTRATION_SECRET = 'org-reg-secret';
         expect(JSON.parse((await call('GET')).body).metrcLoginAvailable).toBe(true);
         delete process.env.METRC_CONNECTION_KEY;
