@@ -94,13 +94,34 @@ describe('parse-pick-list handler', () => {
         expect(out.lines[0]).toMatchObject({ productName: 'HFCS', lotTag: LOT, unitsPerPackage: 50, lineTotal: 225 });
 
         const req = JSON.parse(fetchMock.mock.calls[0][1].body);
+        expect(req.model).toBe('claude-sonnet-5-5');
+        expect(req.thinking).toEqual({ type: 'between_tools' });
         expect(req.messages[0].content[0]).toMatchObject({ type: 'document', source: { media_type: 'application/pdf', data: 'QUJD' } });
         expect(req.system).toContain('pick lists');
     });
 
-    it('maps upstream failures to 502', async () => {
+    it('ignores thinking blocks before the JSON text block', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                content: [
+                    { type: 'thinking', thinking: 'Checking pages...', signature: 'sig-1' },
+                    { type: 'text', text: `{"orderNumber":"Proper-5718","lines":[{"productName":"Skywalker OG","lotTag":"${LOT}","packages":1,"totalUnits":12}]}` },
+                ],
+            }),
+            text: async () => '',
+        });
+        const res = await call({ fileName: 'Proper-5718.pdf', mediaType: 'application/pdf', data: 'QUJD' });
+        expect(res.statusCode).toBe(200);
+        expect(JSON.parse(res.body).orderNumber).toBe('Proper-5718');
+    });
+
+    it('maps upstream failures to 502 with status code', async () => {
         fetchMock.mockResolvedValue({ ok: false, status: 529, text: async () => 'overloaded' });
-        expect((await call({ mediaType: 'image/png', data: 'QUJD' })).statusCode).toBe(502);
+        const errRes = await call({ mediaType: 'image/png', data: 'QUJD' });
+        expect(errRes.statusCode).toBe(502);
+        expect(JSON.parse(errRes.body).error).toContain('AI service 529');
         fetchMock.mockResolvedValue(modelReply('sorry, no'));
         expect((await call({ mediaType: 'image/png', data: 'QUJD' })).statusCode).toBe(502);
     });
