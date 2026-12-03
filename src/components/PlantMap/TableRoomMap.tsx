@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Calendar, ChevronRight } from 'lucide-react';
 import type { RoomTable, RoomLayoutMeta, PlantHealthEvent } from '../../types/plantMap';
 import { cellKey, rotScoreLabel } from '../../types/plantMap';
+import { PhotoStrip } from './EventPhotos';
 
 /**
  * Glance-level map for a room tracked at table granularity (trays of one
@@ -429,6 +430,7 @@ const TableInspector: React.FC<{
                         </div>
                     </div>
                 ) : <p className="trm-muted">Not scored.</p>}
+                {current && <PhotoStrip photos={current.photos} size={64} className="trm-photos" />}
                 {current && onResolve && <button className="trm-link" onClick={() => onResolve([current.id])}>Mark resolved</button>}
             </div>
 
@@ -441,6 +443,7 @@ const TableInspector: React.FC<{
                                 <ScorePill score={e.rotScore ?? 0} />
                                 <span className="trm-list-main">{rotScoreLabel(e.rotScore ?? 0)}</span>
                                 <span className="trm-muted">{fmtDate(e.observedAt)}</span>
+                                <PhotoStrip photos={e.photos} size={28} max={3} />
                             </li>
                         ))}
                     </ul>
