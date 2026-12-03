@@ -4,6 +4,7 @@ import { Modal } from '../ui';
 import { apiService } from '../../services/apiService';
 import { CONTAMINANT_MAP, SEVERITY_LABELS, ROT_SCORE_SCALE, rotScoreToSeverity } from '../../types/plantMap';
 import { SEVERITY_COLOR } from './plantMapColors';
+import { PhotoPicker, type PendingPhoto } from './PhotoPicker';
 
 interface LogHealthEventModalProps {
     /** Individually tracked plants to log on. */
@@ -23,30 +24,76 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
     const [rotScore, setRotScore] = useState<number>(0.5);
     const [note, setNote] = useState('');
     const [observedAt, setObservedAt] = useState(today());
+    const [photos, setPhotos] = useState<PendingPhoto[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Set once the event rows exist, so a failed photo upload retries the upload, not the log.
+    const [createdEventIds, setCreatedEventIds] = useState<string[] | null>(null);
 
     const budRot = contaminant === 'botrytis';
     const targetCount = cell ? 1 : plants.length;
+    const preparing = photos.some(p => p.status === 'preparing');
+    const pendingUploads = photos.filter(p => p.status === 'ready' || p.status === 'error').filter(p => p.prepared);
+
+    const uploadPhotos = async (eventIds: string[]): Promise<number> => {
+        let failed = 0;
+        for (const photo of photos) {
+            if (!photo.prepared || photo.status === 'uploaded' || photo.status === 'uploading') continue;
+            setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'uploading', error: undefined } : p)));
+            try {
+                await apiService.uploadPlantHealthPhoto({
+                    eventIds,
+                    mediaType: photo.prepared.mediaType,
+                    data: photo.prepared.data,
+                    thumb: photo.prepared.thumb,
+                    width: photo.prepared.width,
+                    height: photo.prepared.height,
+                    takenAt: photo.prepared.takenAt,
+                });
+                setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'uploaded' } : p)));
+            } catch (e) {
+                failed += 1;
+                const msg = e instanceof Error ? e.message : 'Upload failed';
+                setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'error', error: msg } : p)));
+            }
+        }
+        return failed;
+    };
 
     const submit = async () => {
         setSubmitting(true);
         setError(null);
+        let eventIds = createdEventIds;
         try {
-            await apiService.logPlantHealthEvent({
-                ...(cell ? { roomId: cell.roomId, row: cell.row, col: cell.col, strainName: cell.strainName ?? undefined } : { plantIds: plants.map(p => p.id) }),
-                contaminant,
-                severity: budRot ? rotScoreToSeverity(rotScore) : severity,
-                rotScore: budRot ? rotScore : undefined,
-                note: note.trim() || undefined,
-                observedAt: observedAt ? `${observedAt}T12:00:00` : undefined,
-            });
-            onLogged();
+            if (!eventIds) {
+                const result = await apiService.logPlantHealthEvent({
+                    ...(cell ? { roomId: cell.roomId, row: cell.row, col: cell.col, strainName: cell.strainName ?? undefined } : { plantIds: plants.map(p => p.id) }),
+                    contaminant,
+                    severity: budRot ? rotScoreToSeverity(rotScore) : severity,
+                    rotScore: budRot ? rotScore : undefined,
+                    note: note.trim() || undefined,
+                    observedAt: observedAt ? `${observedAt}T12:00:00` : undefined,
+                });
+                eventIds = result.created.map(e => e.id);
+                setCreatedEventIds(eventIds);
+            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Failed to log issue');
             setSubmitting(false);
+            return;
         }
+        const failed = await uploadPhotos(eventIds);
+        if (failed > 0) {
+            setError(`The issue is logged, but ${failed} photo${failed === 1 ? '' : 's'} didn't upload. Retry, or close to keep the entry without ${failed === 1 ? 'it' : 'them'}.`);
+            setSubmitting(false);
+            return;
+        }
+        onLogged();
     };
+
+    const close = () => (createdEventIds ? onLogged() : onClose());
+    // Once logged, only the photos can still change.
+    const locked = createdEventIds != null;
 
     const groups = Object.entries(CONTAMINANT_MAP).reduce<Record<string, Array<[string, string]>>>((acc, [key, info]) => {
         (acc[info.category] ??= []).push([key, info.label]);
@@ -60,12 +107,18 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
             titleIcon={<AlertTriangle size={16} className="text-amber-500" />}
             contentClassName="creation-modal"
             size="sm"
-            onClose={onClose}
+            onClose={close}
             footer={
                 <>
-                    <button onClick={onClose} className="btn-cancel" disabled={submitting}>Cancel</button>
-                    <button onClick={submit} className="btn-primary" disabled={submitting || targetCount === 0}>
-                        {submitting ? 'Saving…' : cell ? 'Log score' : `Log on ${plants.length} plant${plants.length === 1 ? '' : 's'}`}
+                    <button onClick={close} className="btn-cancel" disabled={submitting}>{createdEventIds ? 'Close' : 'Cancel'}</button>
+                    <button onClick={submit} className="btn-primary" disabled={submitting || preparing || targetCount === 0 || (createdEventIds != null && pendingUploads.length === 0)}>
+                        {submitting
+                            ? (createdEventIds ? 'Uploading photos…' : 'Saving…')
+                            : createdEventIds
+                                ? `Retry upload (${pendingUploads.length})`
+                                : preparing
+                                    ? 'Preparing photos…'
+                                    : cell ? 'Log score' : `Log on ${plants.length} plant${plants.length === 1 ? '' : 's'}`}
                     </button>
                 </>
             }
@@ -88,7 +141,7 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
 
                 <div>
                     <label className="field-label">Issue</label>
-                    <select value={contaminant} onChange={e => setContaminant(e.target.value)} className="field-input w-full">
+                    <select value={contaminant} onChange={e => setContaminant(e.target.value)} className="field-input w-full" disabled={locked}>
                         {['fungus', 'pest', 'virus', 'general'].map(cat => (
                             <optgroup key={cat} label={groupLabel[cat]}>
                                 {(groups[cat] ?? []).map(([key, label]) => (
@@ -110,6 +163,7 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
                                     className={`room-map-score-btn ${rotScore === l.score ? 'active' : ''}`}
                                     style={rotScore === l.score ? { borderColor: SEVERITY_COLOR[l.severity], background: `${SEVERITY_COLOR[l.severity]}1A` } : undefined}
                                     onClick={() => setRotScore(l.score)}
+                                    disabled={locked}
                                 >
                                     <span className="room-map-score-num" style={{ background: SEVERITY_COLOR[l.severity] }}>{l.score}</span>
                                     <span className="room-map-score-label">{l.label}</span>
@@ -129,6 +183,7 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
                                     className={`room-map-severity-btn ${severity === n ? 'active' : ''}`}
                                     style={severity === n ? { background: SEVERITY_COLOR[n], borderColor: SEVERITY_COLOR[n] } : undefined}
                                     onClick={() => setSeverity(n)}
+                                    disabled={locked}
                                     title={SEVERITY_LABELS[n]}
                                 >
                                     {n}
@@ -139,9 +194,11 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
                     </div>
                 )}
 
+                <PhotoPicker photos={photos} onChange={setPhotos} disabled={submitting} />
+
                 <div>
                     <label className="field-label">Observed on</label>
-                    <input type="date" value={observedAt} max={today()} onChange={e => setObservedAt(e.target.value)} className="field-input w-full" />
+                    <input type="date" value={observedAt} max={today()} onChange={e => setObservedAt(e.target.value)} className="field-input w-full" disabled={locked} />
                 </div>
 
                 <div>
@@ -152,6 +209,7 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
                         rows={2}
                         placeholder="e.g. Grey mold inside the top cola, bench edge near the dehumidifier"
                         className="field-input w-full"
+                        disabled={locked}
                     />
                 </div>
 
