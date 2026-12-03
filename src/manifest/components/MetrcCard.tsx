@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Loader2, RefreshCw, ScanSearch, Send, ShieldCheck, X } from 'lucide-react'
 import { Button, Card, Notice, Pill } from './ui'
+import { InlineMetrcConnect } from './ConnectMetrcGate'
 import { cachedT3Status, createTransfer, MODE_LABEL, verifyPackages } from '../lib/t3api'
 import { reconcileOrder, type Check as RCheck, type Reconciliation, type Verdict } from '../lib/reconcile'
 import { shortTag } from '../lib/metrc'
@@ -17,7 +18,7 @@ interface Props {
   onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
 }
 
-type StatusState = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string }
+type StatusState = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string; httpStatus?: number }
 type CheckState = { kind: 'idle' } | { kind: 'running' } | { kind: 'error'; message: string }
 type TransferState =
   | { kind: 'idle' }
@@ -58,12 +59,12 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
 
   const loadStatus = (force = false) => {
     setStatus({ kind: 'loading' })
-    void cachedT3Status(force).then((r) => setStatus(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message }))
+    void cachedT3Status(force).then((r) => setStatus(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message, httpStatus: r.status }))
   }
   useEffect(() => {
     let cancelled = false
     void cachedT3Status().then((r) => {
-      if (!cancelled) setStatus(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message })
+      if (!cancelled) setStatus(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message, httpStatus: r.status })
     })
     return () => {
       cancelled = true
@@ -71,6 +72,7 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
   }, [])
 
   const t3 = status.kind === 'ready' ? status.status : null
+  const needsConnection = Boolean((t3 && !t3.configured) || (status.kind === 'error' && status.httpStatus === 403))
   const connected = Boolean(t3?.configured && t3.connected)
   const writesAllowed = t3?.mode === 'live' || t3?.mode === 'sandbox'
 
@@ -134,9 +136,9 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
           </h2>
           <p className="text-xs text-gray-500">Compares what Metrc says is in each scanned case with the Apex pick list and invoice.</p>
         </div>
-        {t3 && (
-          <Pill tone={!t3.configured ? 'gray' : !t3.connected ? 'red' : t3.mode === 'live' ? 'green' : 'blue'}>
-            {!t3.configured ? 'Not set up' : !t3.connected ? 'Offline' : MODE_LABEL[t3.mode]}
+        {(t3 || needsConnection) && (
+          <Pill tone={!t3 || !t3.configured ? 'gray' : !t3.connected ? 'red' : t3.mode === 'live' ? 'green' : 'blue'}>
+            {!t3 || !t3.configured ? 'Not set up' : !t3.connected ? 'Offline' : MODE_LABEL[t3.mode]}
           </Pill>
         )}
       </div>
@@ -146,14 +148,17 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
           <Loader2 className="h-3 w-3 animate-spin" /> Checking T3 connection…
         </p>
       )}
-      {status.kind === 'error' && (
+      {status.kind === 'error' && !needsConnection && (
         <Notice tone="amber">{status.message}</Notice>
       )}
-      {t3 && !t3.configured && (
-        <Notice tone="blue">
-          <p className="font-bold">Your company has no Metrc connection.</p>
-          <p className="text-xs mt-1">A director connects one with a T3 secret key (NeuroCann → Settings → Metrc, or the connect screen when this page reloads). Until then, export the .t3csv files below as usual.</p>
-        </Notice>
+      {needsConnection && (
+        <div className="space-y-3">
+          <Notice tone="blue">
+            <p className="font-bold">Your company has no Metrc connection.</p>
+            <p className="text-xs mt-1">A director can connect right here with their Metrc login or a T3 secret key. Until then, export the .t3csv files below as usual.</p>
+          </Notice>
+          <InlineMetrcConnect onConnected={() => loadStatus(true)} />
+        </div>
       )}
       {t3?.configured && !t3.connected && <Notice tone="red">{t3.error ?? 'T3 is configured but not responding.'}</Notice>}
       {t3?.connected && (
