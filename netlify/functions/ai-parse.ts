@@ -38,13 +38,17 @@ const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 // accumulated string when the block closes.
 
 interface ParsedAnthropicContentBlock {
-    type: 'text' | 'tool_use';
+    type: 'text' | 'tool_use' | 'thinking' | 'redacted_thinking';
     // For text blocks
     text?: string;
     // For tool_use blocks
     id?: string;
     name?: string;
     input?: unknown;
+    // For thinking / redacted_thinking blocks (must be passed back verbatim in tool-use loops)
+    thinking?: string;
+    signature?: string;
+    data?: string;
 }
 
 interface ParsedAnthropicResponse {
@@ -105,12 +109,17 @@ async function consumeAnthropicStream(
             case 'content_block_start': {
                 const index = typeof data.index === 'number' ? data.index : -1;
                 const cb = (data.content_block || {}) as Record<string, unknown>;
-                const type = cb.type === 'tool_use' ? 'tool_use' : 'text';
-                const block: ParsedAnthropicContentBlock =
-                    type === 'tool_use'
-                        ? { type: 'tool_use', id: cb.id as string, name: cb.name as string, input: undefined }
-                        : { type: 'text', text: (cb.text as string) || '' };
-                current = { index, block, toolInputJson: type === 'tool_use' ? '' : undefined };
+                let block: ParsedAnthropicContentBlock;
+                if (cb.type === 'tool_use') {
+                    block = { type: 'tool_use', id: cb.id as string, name: cb.name as string, input: undefined };
+                } else if (cb.type === 'thinking') {
+                    block = { type: 'thinking', thinking: (cb.thinking as string) || '', signature: (cb.signature as string) || '' };
+                } else if (cb.type === 'redacted_thinking') {
+                    block = { type: 'redacted_thinking', data: (cb.data as string) || '' };
+                } else {
+                    block = { type: 'text', text: (cb.text as string) || '' };
+                }
+                current = { index, block, toolInputJson: block.type === 'tool_use' ? '' : undefined };
                 break;
             }
             case 'content_block_delta': {
@@ -122,6 +131,10 @@ async function consumeAnthropicStream(
                     if (textChunk && onTextDelta) onTextDelta(textChunk);
                 } else if (delta.type === 'input_json_delta') {
                     current.toolInputJson = (current.toolInputJson || '') + ((delta.partial_json as string) || '');
+                } else if (delta.type === 'thinking_delta') {
+                    current.block.thinking = (current.block.thinking || '') + ((delta.thinking as string) || '');
+                } else if (delta.type === 'signature_delta') {
+                    current.block.signature = (current.block.signature || '') + ((delta.signature as string) || '');
                 }
                 break;
             }
@@ -1952,7 +1965,7 @@ export const handler: Handler = stream(async (event) => {
         // heuristic).
         let model = authContext.role === 'technician'
             ? 'claude-haiku-4-5-20251001'
-            : 'claude-sonnet-4-20250514';
+            : 'claude-sonnet-5-5';
 
         // Build department context for the system prompt
         const deptContext = authContext.role === 'admin' || authContext.role === 'director'
@@ -3187,29 +3200,33 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                 if (onTextDelta) onTextDelta('\n\n');
             }
 
+            const requestBody: Record<string, unknown> = {
+                model,
+                max_tokens: model === 'claude-sonnet-5-5' ? 8192 : 4096,
+                // Always stream from Anthropic. The helper reconstructs
+                // the full response object either way; streaming lets
+                // us pipe text deltas through to the frontend in real
+                // time when the caller opts in (onTextDelta passed).
+                stream: true,
+                system: [
+                    { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+                    { type: 'text', text: deptContext },
+                ],
+                tools: cachedTools,
+                messages,
+            };
+            if (model === 'claude-sonnet-5-5') {
+                requestBody.thinking = { type: 'between_tools' };
+            }
+
             const apiResponse = await fetch(ANTHROPIC_API_URL, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01',
-                    'anthropic-beta': 'prompt-caching-2024-07-31',
+                    'anthropic-version': '2026-10-21',
                 },
-                body: JSON.stringify({
-                    model,
-                    max_tokens: 4096,
-                    // Always stream from Anthropic. The helper reconstructs
-                    // the full response object either way; streaming lets
-                    // us pipe text deltas through to the frontend in real
-                    // time when the caller opts in (onTextDelta passed).
-                    stream: true,
-                    system: [
-                        { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
-                        { type: 'text', text: deptContext },
-                    ],
-                    tools: cachedTools,
-                    messages,
-                }),
+                body: JSON.stringify(requestBody),
             });
 
             if (!apiResponse.ok) {

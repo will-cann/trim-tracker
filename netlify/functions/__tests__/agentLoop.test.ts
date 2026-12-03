@@ -73,11 +73,14 @@ vi.mock('../utils/sentry', () => ({
 
 interface CannedResponse {
     content: Array<{
-        type: 'text' | 'tool_use';
+        type: 'text' | 'tool_use' | 'thinking' | 'redacted_thinking';
         text?: string;
         id?: string;
         name?: string;
         input?: unknown;
+        thinking?: string;
+        signature?: string;
+        data?: string;
     }>;
     stop_reason: string;
 }
@@ -113,6 +116,34 @@ function encodeSSE(canned: CannedResponse): Uint8Array {
                 type: 'content_block_delta',
                 index,
                 delta: { type: 'text_delta', text: block.text || '' },
+            });
+            push('content_block_stop', { type: 'content_block_stop', index });
+        } else if (block.type === 'thinking') {
+            push('content_block_start', {
+                type: 'content_block_start',
+                index,
+                content_block: { type: 'thinking', thinking: '' },
+            });
+            if (block.thinking) {
+                push('content_block_delta', {
+                    type: 'content_block_delta',
+                    index,
+                    delta: { type: 'thinking_delta', thinking: block.thinking },
+                });
+            }
+            if (block.signature) {
+                push('content_block_delta', {
+                    type: 'content_block_delta',
+                    index,
+                    delta: { type: 'signature_delta', signature: block.signature },
+                });
+            }
+            push('content_block_stop', { type: 'content_block_stop', index });
+        } else if (block.type === 'redacted_thinking') {
+            push('content_block_start', {
+                type: 'content_block_start',
+                index,
+                content_block: { type: 'redacted_thinking', data: block.data || '' },
             });
             push('content_block_stop', { type: 'content_block_stop', index });
         } else {
@@ -774,7 +805,7 @@ describe('ai-parse Haiku routing heuristic', () => {
             {} as never,
             () => undefined,
         );
-        expect(modelFromCall(0)).toBe('claude-sonnet-4-20250514');
+        expect(modelFromCall(0)).toBe('claude-sonnet-5-5');
     });
 
     it('keeps Sonnet for long messages even without mutation verbs', async () => {
@@ -790,7 +821,7 @@ describe('ai-parse Haiku routing heuristic', () => {
         });
 
         await handler(makeEvent({ message: longQuery }), {} as never, () => undefined);
-        expect(modelFromCall(0)).toBe('claude-sonnet-4-20250514');
+        expect(modelFromCall(0)).toBe('claude-sonnet-5-5');
     });
 
     it('keeps Sonnet for CSV imports regardless of length', async () => {
@@ -804,7 +835,7 @@ describe('ai-parse Haiku routing heuristic', () => {
             {} as never,
             () => undefined,
         );
-        expect(modelFromCall(0)).toBe('claude-sonnet-4-20250514');
+        expect(modelFromCall(0)).toBe('claude-sonnet-5-5');
     });
 
     it('downgrades short ambient transcript chunks (pure lookup narration)', async () => {
@@ -835,6 +866,39 @@ describe('ai-parse Haiku routing heuristic', () => {
             {} as never,
             () => undefined,
         );
-        expect(modelFromCall(0)).toBe('claude-sonnet-4-20250514');
+        expect(modelFromCall(0)).toBe('claude-sonnet-5-5');
+    });
+
+    it('preserves thinking blocks across tool turns without leaking them into assistant text', async () => {
+        responseQueue.push(
+            {
+                content: [
+                    { type: 'thinking', thinking: 'Checking active packages first.', signature: 'sig-abc' },
+                    { type: 'tool_use', id: 'tu-think-1', name: 'find_packages', input: { strain: 'Blue Dream' } },
+                ],
+                stop_reason: 'tool_use',
+            },
+            {
+                content: [{ type: 'text', text: 'Found no matching packages.' }],
+                stop_reason: 'end_turn',
+            },
+        );
+
+        const res = await handler(
+            makeEvent({ message: 'update the Blue Dream package status' }),
+            {} as never,
+            () => undefined,
+        );
+        expect(res).toBeTruthy();
+        const body = JSON.parse((res as { body: string }).body);
+        expect(body.message).toBe('Found no matching packages.');
+        expect(fetchBodies[0].thinking).toEqual({ type: 'between_tools' });
+        const secondTurnMessages = fetchBodies[1].messages as Array<{ role: string; content: Array<Record<string, unknown>> }>;
+        const assistantTurn = secondTurnMessages.find(m => m.role === 'assistant');
+        expect(assistantTurn?.content[0]).toEqual({
+            type: 'thinking',
+            thinking: 'Checking active packages first.',
+            signature: 'sig-abc',
+        });
     });
 });

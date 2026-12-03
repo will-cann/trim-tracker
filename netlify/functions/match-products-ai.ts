@@ -133,11 +133,11 @@ export const handler: Handler = async (event) => {
                 headers: {
                     'Content-Type': 'application/json',
                     'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01',
+                    'anthropic-version': '2026-10-21',
                 },
                 body: JSON.stringify({
-                    model: 'claude-opus-4-20250514',
-                    max_tokens: 8192,
+                    model: 'claude-opus-5-5',
+                    max_tokens: 16384,
                     system: MATCH_PROMPT,
                     messages: [{ role: 'user', content: userMessage }],
                 }),
