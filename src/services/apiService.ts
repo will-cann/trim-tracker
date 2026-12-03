@@ -1,4 +1,4 @@
-import type { RoomLayout, PlantHealthEvent, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
+import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey } from '../types/definitions';
@@ -1100,6 +1100,38 @@ export const resolvePlantHealthEvents = async (payload: {
         throw new Error(err.error || 'Failed to resolve plant health event');
     }
     return await response.json();
+};
+
+export const uploadPlantHealthPhoto = async (payload: {
+    eventIds: string[];
+    mediaType: string;
+    /** base64 image bytes (already downscaled client-side) */
+    data: string;
+    /** base64 JPEG thumbnail */
+    thumb?: string | null;
+    width?: number | null;
+    height?: number | null;
+    caption?: string;
+    takenAt?: string;
+}): Promise<{ success: boolean; photos: PlantHealthPhoto[] }> => {
+    const response = await fetchWithAuth(`${API_BASE}/plant-health-photos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to upload photo' }));
+        throw new Error(err.error || 'Failed to upload photo');
+    }
+    return await response.json();
+};
+
+export const deletePlantHealthPhoto = async (photoId: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_BASE}/plant-health-photos?id=${encodeURIComponent(photoId)}`, { method: 'DELETE' });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to delete photo' }));
+        throw new Error(err.error || 'Failed to delete photo');
+    }
 };
 
 export const getPlantHealthEvents = async (filters: {
@@ -2339,6 +2371,8 @@ export const apiService = {
     logPlantHealthEvent,
     resolvePlantHealthEvents,
     getPlantHealthEvents,
+    uploadPlantHealthPhoto,
+    deletePlantHealthPhoto,
     getHotspots,
     importRoomSheet,
     // Tags
