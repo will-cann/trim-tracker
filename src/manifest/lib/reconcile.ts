@@ -1,6 +1,7 @@
 import type { T3PackageFacts } from '../../../shared/manifest/t3'
 import { normalizeName } from './invoiceMatch'
 import { shortTag } from './metrc'
+import { licenseGroupKey, originLicenseForLine } from './order'
 import type { InvoiceLineRef, OrderState, PickLine } from '../types'
 
 /**
@@ -224,7 +225,8 @@ export function reconcileOrder(order: OrderState): Reconciliation {
 
   for (const line of order.lines) {
     const scans = order.scans[line.id] ?? []
-    const originLicense = order.licenseByProductType[line.productType] ?? ''
+    const groupKey = licenseGroupKey(line)
+    const originLicense = originLicenseForLine(order, line)
     const packages = scans.map((s) => reconcilePackage(s.tag, line, originLicense, byTag[s.tag] ?? null))
     for (const p of packages) {
       packagesScanned++
@@ -232,7 +234,7 @@ export function reconcileOrder(order: OrderState): Reconciliation {
       if (p.facts && p.worst !== 'bad' && p.worst !== 'warn') packagesClean++
       if (p.worst === 'bad') bad++
       else if (p.worst === 'warn') warn++
-      if (p.facts?.state === 'other_license' && p.facts.licenseNumber) licenseFixes[line.productType] = p.facts.licenseNumber
+      if (p.facts?.state === 'other_license' && p.facts.licenseNumber) licenseFixes[groupKey] = p.facts.licenseNumber
     }
     const count = countCheck(line, scans.length)
     const units = unitsCheck(line, packages, scans.length === line.packagesExpected)

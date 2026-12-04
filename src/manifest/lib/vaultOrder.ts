@@ -69,10 +69,14 @@ export const VAULT_ORDER: readonly VaultStop[] = [
 
 function facts(line: PickLine): LineFacts {
   // Brand column first; fall back to the "Brand - ..." prefix of the product name.
-  const brand = `${line.brand} ${line.productName.split(' - ')[0]}`.toLowerCase()
+  const brand = `${line.brand} ${line.productName.split(/\s+[-–—]\s+/)[0]}`.toLowerCase()
   const text = `${line.brand} ${line.category} ${line.productType} ${line.productName}`.toLowerCase()
   const isPreroll = /pre-?\s?rolls?\b|preroll/.test(text)
-  const isVape = /\bvapes?\b|\bcarts?\b|cartridge|all[\s-]in[\s-]one|\baio\b|disposable/.test(text)
+  const isVape = /\bvapes?\b|\bcarts?\b|cartridge|all[\s-]in[\s-]one|\baio\b|disposable|\bsauce\+|\bsauced\b/.test(text)
+  const isNonFlower =
+    /\bextract\b|\bconcentrate\b|\bbadder\b|\bbudder\b|\bshatter\b|\bdistillate\b|\blive\s+(?:rosin|resin)\b|\bsolventless\s+rosin\b|\bedibles?\b|\bgumdrops?\b|\bgumm(?:y|ies)\b|\btincture\b|\btopical\b|\bbeverage\b/.test(
+      text,
+    )
   return {
     brand,
     text,
@@ -80,7 +84,11 @@ function facts(line: PickLine): LineFacts {
     isPreroll,
     isInfused: /infused/.test(text),
     isVape,
-    isFlower: !isPreroll && !isVape && /flower|\bbud\b|eighth|quarter|half ounce|\bounce\b/.test(text),
+    isFlower:
+      !isPreroll &&
+      !isVape &&
+      !isNonFlower &&
+      /flower|\bbuds?\b|prepack|eighth|quarter|half\s*(?:ounce|oz)|\bounce\b|\boz\b|smalls|popcorn|reserve/.test(text),
   }
 }
 

@@ -1,5 +1,9 @@
 /** Save a text file on mobile: Web Share (files) when available, else anchor download. */
-export async function saveTextFile(filename: string, content: string, mime = 'text/csv'): Promise<'shared' | 'downloaded'> {
+export async function saveTextFile(
+  filename: string,
+  content: string,
+  mime = 'application/octet-stream',
+): Promise<'shared' | 'downloaded'> {
   const blob = new Blob([content], { type: mime })
   const file = new File([blob], filename, { type: mime })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }

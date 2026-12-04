@@ -53,10 +53,18 @@ describe('metrc helpers', () => {
     expect(parseUnitWeightG('Daily Driver - Infused Pre-Roll - 1g - Mix #32')).toBe(1)
     expect(parseUnitWeightG('Grön - Rosin Mega - 100mg - Peach Mango')).toBeNull()
   })
-  it('guesses licence kind from product type', () => {
+  it('guesses licence kind from product type, category, and product name without false positives on strain names', () => {
     expect(guessLicenseKind('Infused Pre-roll', 'Preroll')).toBe('manufacturing')
     expect(guessLicenseKind('Whole Flower', 'Preroll')).toBe('cultivation')
     expect(guessLicenseKind('Gummies', 'Edible')).toBe('manufacturing')
+    expect(guessLicenseKind('Badder', 'Extract')).toBe('manufacturing')
+    expect(guessLicenseKind('Whole Flower', 'Preroll', 'Proper - Live Rosin Infused Pre-Roll - 1g - "Marshmallow Melt"')).toBe('manufacturing')
+    // Flower strains whose names contain words like Mints, Sugar, Diamond, Chocolate, or Hash stay cultivation.
+    expect(guessLicenseKind('A Bud', 'Prepack', 'Proper - Eighths - 3.5g - Kush Mints')).toBe('cultivation')
+    expect(guessLicenseKind('Whole Flower', 'Preroll', 'Proper - Pre-Roll - 1g - Sugar Cane')).toBe('cultivation')
+    expect(guessLicenseKind('A Bud', 'Prepack', 'Proper - Eighths - 3.5g - Black Diamond')).toBe('cultivation')
+    expect(guessLicenseKind('A Bud', 'Prepack', 'Proper - Eighths - 3.5g - Chocolate Thai')).toBe('cultivation')
+    expect(guessLicenseKind('A Bud', 'Prepack', 'Proper - Eighths - 3.5g - Hash Plant')).toBe('cultivation')
   })
 })
 

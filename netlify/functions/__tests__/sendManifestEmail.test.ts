@@ -128,4 +128,11 @@ describe('send-manifest-email validation', () => {
         const res = await call({ to: 'a@b.co', files: [goodFile] }, auth);
         expect(res.statusCode).toBe(502);
     });
+
+    it('uses application/octet-stream for .t3csv attachments so clients keep the .t3csv extension', async () => {
+        const { manifestAttachmentType } = await vi.importActual<typeof import('../utils/email')>('../utils/email');
+        expect(manifestAttachmentType('Proper-5718_MAN000043_transfer.t3csv')).toBe('application/octet-stream');
+        expect(manifestAttachmentType('Proper-5718_CUL000030_transfer.T3CSV')).toBe('application/octet-stream');
+        expect(manifestAttachmentType('export.csv')).toBe('text/csv');
+    });
 });

@@ -74,7 +74,7 @@ export function pickLinesFromDocument(doc: PickListDocument): PickListFromDocume
       return
     }
     const id = `${idBase}-${rowNo}`
-    const parts = l.productName.split(/\s+-\s+/)
+    const parts = l.productName.split(/\s+[-–—]\s+/)
     const ranges = recordedRanges(l)
     lines.push({
       id,
@@ -100,7 +100,7 @@ export function pickLinesFromDocument(doc: PickListDocument): PickListFromDocume
     const total =
       l.lineTotal ??
       (l.casePrice !== null ? Math.round(l.casePrice * qty.packages * 100) / 100 : l.unitPrice !== null ? Math.round(l.unitPrice * qty.total * 100) / 100 : null)
-    if (total !== null && total > 0) lineTotals[id] = total.toFixed(2)
+    if (total !== null && total >= 0) lineTotals[id] = total.toFixed(2)
   })
 
   if (!lines.length) {

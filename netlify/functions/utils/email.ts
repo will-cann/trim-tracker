@@ -243,8 +243,17 @@ export async function sendSupplierEmail(args: SupplierEmailArgs): Promise<Suppli
 
 export interface ManifestAttachment {
     filename: string;
-    /** UTF-8 text content (CSV). Base64-encoded before handing to SendGrid. */
+    /** UTF-8 text content (CSV / T3 CSV). Base64-encoded before handing to SendGrid. */
     content: string;
+}
+
+/**
+ * `.t3csv` attachments must use an opaque MIME type so email clients and
+ * browsers preserve `.t3csv` instead of appending `.csv` (`.t3csv.csv` is
+ * hidden by T3's "Load T3 CSV" file dialog filter).
+ */
+export function manifestAttachmentType(filename: string): string {
+    return filename.toLowerCase().endsWith('.t3csv') ? 'application/octet-stream' : 'text/csv';
 }
 
 export async function sendManifestEmail(opts: {
@@ -277,7 +286,7 @@ export async function sendManifestEmail(opts: {
             attachments: attachments.map(a => ({
                 filename: a.filename,
                 content: Buffer.from(a.content, 'utf8').toString('base64'),
-                type: 'text/csv',
+                type: manifestAttachmentType(a.filename),
                 disposition: 'attachment',
             })),
         });
