@@ -3,7 +3,7 @@ import { Camera, CameraOff, Check, Keyboard, Loader2, ScanSearch } from 'lucide-
 import { Button, Card, Input, Notice, Screen, TopBar } from './ui'
 import { Scanner } from './Scanner'
 import { LotDigits } from './TagDigits'
-import { lineStatus, summarize, tagIndex, type AddScanResult } from '../lib/order'
+import { lineStatus, originLicenseForLine, summarize, tagIndex, type AddScanResult } from '../lib/order'
 import { extractTags, isMetrcTag, normalizeTag, TAG_HINT } from '../lib/metrc'
 import { parseLucidCode } from '../lib/lucidGreen'
 import { describePackage, factsForLicense, matchByFacts, matchRecorded, queryLicenses, type LineMatch } from '../lib/scanFirst'
@@ -114,7 +114,7 @@ export function ScanAnySheet({ order, onAssign, onFacts, onOpenLine, onReview, o
     const match: LineMatch = matchByFacts(state, facts)
     if (match.kind === 'line') {
       const line = state.lines.find((l) => l.id === match.lineId)!
-      onFacts(factsForLicense(facts, state.licenseByProductType[line.productType] ?? ''), r.data.mode)
+      onFacts(factsForLicense(facts, originLicenseForLine(state, line)), r.data.mode)
       assign(match.lineId, tag, source, match.how === 'lot' ? `Matched by lot …${(line.lotTag ?? '').slice(-7)}` : 'Matched by product name')
       return
     }
@@ -196,7 +196,7 @@ export function ScanAnySheet({ order, onAssign, onFacts, onOpenLine, onReview, o
     if (!pending) return
     if (pending.facts && pending.mode) {
       const line = order.lines.find((l) => l.id === lineId)
-      onFacts(factsForLicense(pending.facts, line ? order.licenseByProductType[line.productType] ?? '' : ''), pending.mode)
+      onFacts(factsForLicense(pending.facts, line ? originLicenseForLine(order, line) : ''), pending.mode)
     }
     assign(lineId, pending.tag, 'camera', 'Added to the line you chose')
   }

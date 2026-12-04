@@ -1,6 +1,6 @@
 import type { T3Mode, T3PackageFacts } from '../../../shared/manifest/t3'
 import { normalizeTag } from './metrc'
-import { lineStatus } from './order'
+import { lineStatus, originLicenseForLine } from './order'
 import { lineRecordsTag } from './recorded'
 import { nameOverlap, productCheck } from './reconcile'
 import type { OrderState, PickLine } from '../types'
@@ -82,7 +82,7 @@ export function matchByFacts(state: OrderState, facts: T3PackageFacts): LineMatc
 export function queryLicenses(state: OrderState): { primary: string; others: string[] } | null {
   const count = new Map<string, number>()
   for (const line of state.lines) {
-    const lic = state.licenseByProductType[line.productType]
+    const lic = originLicenseForLine(state, line)
     if (lic) count.set(lic, (count.get(lic) ?? 0) + 1)
   }
   if (!count.size) return null
