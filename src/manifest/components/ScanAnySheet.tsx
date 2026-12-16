@@ -3,7 +3,7 @@ import { Camera, CameraOff, Check, Keyboard, Loader2, ScanSearch } from 'lucide-
 import { Button, Card, Input, Notice, Screen, TopBar } from './ui'
 import { Scanner } from './Scanner'
 import { LotDigits } from './TagDigits'
-import { lineStatus, originLicenseForLine, summarize, tagIndex, type AddScanResult } from '../lib/order'
+import { lineStatus, originLicenseForLine, summarize, tagIndex, type AddScanResult, type ScanFailReason } from '../lib/order'
 import { extractTags, isMetrcTag, normalizeTag, TAG_HINT } from '../lib/metrc'
 import { parseLucidCode } from '../lib/lucidGreen'
 import { describePackage, factsForLicense, matchByFacts, matchRecorded, queryLicenses, type LineMatch } from '../lib/scanFirst'
@@ -15,6 +15,7 @@ interface Props {
   order: OrderState
   /** Adds the scan to a line; the caller owns the order state. */
   onAssign: (lineId: string, raw: string, source: ScanSource) => AddScanResult
+  onScanReject?: (reason: ScanFailReason | 'off-list-case') => void
   onFacts: (facts: T3PackageFacts, mode: T3Mode) => void
   onOpenLine: (lineId: string) => void
   onReview: () => void
@@ -41,7 +42,7 @@ interface Pending {
  * the package is. Chris Wade (Proper, Nov 2026): pickers carry the paper PO
  * and would rather scan what's in front of them than find the line first.
  */
-export function ScanAnySheet({ order, onAssign, onFacts, onOpenLine, onReview, onBack }: Props) {
+export function ScanAnySheet({ order, onAssign, onScanReject, onFacts, onOpenLine, onReview, onBack }: Props) {
   const [cameraOn, setCameraOn] = useState(true)
   const [hasText, setHasText] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -122,6 +123,7 @@ export function ScanAnySheet({ order, onAssign, onFacts, onOpenLine, onReview, o
       setPending({ tag, why: `${describePackage(facts)}. More than one line fits — which is it?`, lineIds: match.lineIds, facts, mode: r.data.mode })
       return
     }
+    onScanReject?.('off-list-case')
     setPending({
       tag,
       why:
@@ -141,22 +143,26 @@ export function ScanAnySheet({ order, onAssign, onFacts, onOpenLine, onReview, o
     }
     const lucid = parseLucidCode(raw)
     if (lucid) {
+      onScanReject?.(lucid.kind === 'case' ? 'case-id' : 'lucid-id')
       showToast({ tone: 'red', text: lucid.kind === 'case' ? "That's the CaseID label on the front. Scan the blue Metrc barcode on the side of the case." : "That's a LucidID from a unit inside, not the case. Scan the blue Metrc barcode on the case." })
       return
     }
     const tag = normalizeTag(raw)
     if (!isMetrcTag(tag)) {
+      onScanReject?.('invalid')
       showToast({ tone: 'red', text: `Not a Metrc tag. ${TAG_HINT}` })
       return
     }
     const state = orderRef.current
     const already = tagIndex(state).get(tag)
     if (already?.length) {
+      onScanReject?.('duplicate-elsewhere')
       const where = state.lines.find((l) => l.id === already[0])
       showToast({ tone: 'red', text: `Already scanned${where ? ` on ${where.productName}` : ''}.` })
       return
     }
     if (state.lines.some((l) => l.lotTag === tag)) {
+      onScanReject?.('is-lot-tag')
       showToast({ tone: 'red', text: "That's a lot tag from the pick list, not a case. Scan the case label." })
       return
     }

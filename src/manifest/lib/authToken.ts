@@ -6,9 +6,12 @@
  * effect firing in the same commit as the bridge's) wait for it.
  */
 
+import { MANIFEST_SESSION_HEADER } from '../../../shared/manifest/telemetry'
+
 type TokenProvider = () => Promise<string | null>
 
 let provider: TokenProvider | null = null
+let activeSessionId: string | null = null
 let signalInstalled: (() => void) | null = null
 const installed = new Promise<void>((resolve) => {
   signalInstalled = resolve
@@ -19,8 +22,15 @@ export function setTokenProvider(p: TokenProvider) {
   signalInstalled?.()
 }
 
+export function setActiveManifestSessionId(id: string | null) {
+  activeSessionId = id
+}
+
 export async function authHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
   await installed
   const token = await provider!()
-  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra
+  const headers: Record<string, string> = { ...extra }
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (activeSessionId) headers[MANIFEST_SESSION_HEADER] = activeSessionId
+  return headers
 }

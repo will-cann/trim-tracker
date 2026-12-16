@@ -1,4 +1,5 @@
 import type { T3Mode, T3PackageFacts } from '../../shared/manifest/t3'
+import type { ManifestIssueCounts, ManifestSourceKind } from '../../shared/manifest/telemetry'
 
 export interface PickLine {
   id: string
@@ -92,6 +93,25 @@ export interface MetrcTransferRecord {
   mode: T3Mode
 }
 
+/** Durable session identity and cumulative outcome counters persisted with the order. */
+export interface OrderTelemetry {
+  sessionId: string
+  sourceKind: ManifestSourceKind
+  isSample: boolean
+  firstCheckedAt?: number
+  completedAt?: number
+  metrcChecksCount: number
+  issuesCaughtCounts: ManifestIssueCounts
+  issuesResolved: boolean
+  scanWarningsCount: number
+  scanRejectsCount: number
+  exportsCount: number
+  emailsSentCount: number
+  validationsCount: number
+  validationsFailedCount: number
+  transfersSubmittedCount: number
+}
+
 export interface OrderState {
   loadedAt: number
   sourceName: string
@@ -108,6 +128,8 @@ export interface OrderState {
   metrc?: MetrcSnapshot
   /** originLicense -> transfer submitted to Metrc from this order (optional). */
   metrcTransfers?: Record<string, MetrcTransferRecord>
+  /** Outcome tracking counters (optional for orders saved in localStorage before it existed). */
+  telemetry?: OrderTelemetry
 }
 
 export interface PackageRow {
