@@ -55,6 +55,40 @@ describe('computeMetrics', () => {
         expect(failures).toEqual([{ key: 'tasks.open', error: 'relation "human_tasks" does not exist' }]);
         expect(rows).toContainEqual({ key: 'tasks.overdue', dimension: '', value: 0, extra: null });
     });
+
+    it('computes manifest picker metrics when non-zero and ignores missing table 42P01', async () => {
+        responders = [
+            { match: /COUNT\(\*\)::int AS n FROM manifest_sessions/, rows: [{ n: 12 }] },
+            { match: /SUM\(packages_scanned\)/, rows: [{ n: 184 }] },
+            { match: /SUM\(issues_caught_total\)/, rows: [{ n: 7 }] },
+            { match: /SUM\(transfers_submitted_count\)/, rows: [{ n: 0 }] },
+        ];
+        const { rows, failures } = await computeMetrics('c1', '2026-10-17', [
+            'manifest.orders_30d',
+            'manifest.cases_30d',
+            'manifest.issues_caught_30d',
+            'manifest.transfers_submitted_30d',
+        ]);
+        expect(failures).toEqual([]);
+        expect(rows).toContainEqual({ key: 'manifest.orders_30d', dimension: '', value: 12, extra: null });
+        expect(rows).toContainEqual({ key: 'manifest.cases_30d', dimension: '', value: 184, extra: null });
+        expect(rows).toContainEqual({ key: 'manifest.issues_caught_30d', dimension: '', value: 7, extra: null });
+        expect(rows.find(r => r.key === 'manifest.transfers_submitted_30d')).toBeUndefined();
+
+        responders = [
+            {
+                match: /FROM manifest_sessions/,
+                rows: () => {
+                    const err = new Error('relation "manifest_sessions" does not exist') as Error & { code: string };
+                    err.code = '42P01';
+                    throw err;
+                },
+            },
+        ];
+        const missing = await computeMetrics('c1', '2026-10-17', ['manifest.orders_30d']);
+        expect(missing.failures).toEqual([]);
+        expect(missing.rows).toEqual([]);
+    });
 });
 
 describe('writeSnapshots', () => {

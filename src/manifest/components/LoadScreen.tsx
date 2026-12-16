@@ -3,14 +3,16 @@ import { FileUp, ClipboardPaste, FlaskConical, Settings, Loader2 } from 'lucide-
 import { Button, Card, Notice, Screen, TopBar } from './ui'
 import { parsePickList } from '../lib/pickList'
 import { PICKLIST_ACCEPT, parsePickListFile } from '../lib/pickListPdf'
-import { isTextFile } from '../lib/documentUpload'
+import { isPdfFile, isTextFile } from '../lib/documentUpload'
 import { sortByVaultOrder, type VaultWalk } from '../lib/vaultOrder'
+import type { ManifestSourceKind } from '../../../shared/manifest/telemetry'
 import type { PickLine } from '../types'
 import { SAMPLE_PICKLIST_CSV, SAMPLE_PICKLIST_NAME } from '../sample/proper4934'
 
 export interface LoadedExtras {
   /** Dollar totals per line id read off a PDF's prices; seeds OrderState.lineTotals. */
   lineTotals?: Record<string, string>
+  sourceKind?: ManifestSourceKind
 }
 
 interface Props {
@@ -38,15 +40,15 @@ export function LoadScreen({ vaultWalk, onLoaded, onSettings }: Props) {
     onLoaded(sortByVaultOrder(lines, vaultWalk), name, extras)
   }
 
-  const ingest = (text: string, name: string) => {
+  const ingest = (text: string, name: string, sourceKind: ManifestSourceKind = 'csv') => {
     const { lines, warnings } = parsePickList(text)
-    finish(lines, warnings, name)
+    finish(lines, warnings, name, { sourceKind })
   }
 
   const onFile = async (f: File | undefined) => {
     if (!f) return
     if (isTextFile(f)) {
-      ingest(await f.text(), f.name)
+      ingest(await f.text(), f.name, 'csv')
       return
     }
     setError(null)
@@ -58,7 +60,8 @@ export function LoadScreen({ vaultWalk, onLoaded, onSettings }: Props) {
         setError(res.message)
         return
       }
-      finish(res.result.lines, res.result.warnings, f.name, { lineTotals: res.result.lineTotals })
+      const sourceKind: ManifestSourceKind = isPdfFile(f) ? 'pdf' : 'image'
+      finish(res.result.lines, res.result.warnings, f.name, { lineTotals: res.result.lineTotals, sourceKind })
     } finally {
       setReading(null)
       if (fileRef.current) fileRef.current.value = ''
@@ -111,7 +114,7 @@ export function LoadScreen({ vaultWalk, onLoaded, onSettings }: Props) {
               rows={6}
               className="w-full rounded-xl border border-gray-200 p-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
-            <Button block disabled={!pasted.trim()} onClick={() => ingest(pasted, 'Pasted pick list')}>
+            <Button block disabled={!pasted.trim()} onClick={() => ingest(pasted, 'Pasted pick list', 'paste')}>
               Load pasted text
             </Button>
           </div>
@@ -137,7 +140,7 @@ export function LoadScreen({ vaultWalk, onLoaded, onSettings }: Props) {
           These cases already shipped (manifests 0002077929 / 0002077937), so Metrc will reject them if you try to submit. Use the
           sample to check the form fill, not to create a transfer.
         </Notice>
-        <Button block variant="secondary" onClick={() => ingest(SAMPLE_PICKLIST_CSV, SAMPLE_PICKLIST_NAME)}>
+        <Button block variant="secondary" onClick={() => ingest(SAMPLE_PICKLIST_CSV, SAMPLE_PICKLIST_NAME, 'sample')}>
           Load sample order
         </Button>
       </Card>

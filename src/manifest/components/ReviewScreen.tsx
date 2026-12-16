@@ -27,6 +27,9 @@ interface Props {
   onInvoiceLines: (lines: Record<string, InvoiceLineRef>) => void
   onMetrcSnapshot: (snapshot: MetrcSnapshot) => void
   onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
+  onValidationResult?: (license: string, ok: boolean) => void
+  onExported?: (kind: 'download' | 'copy', fileCount: number, license?: string) => void
+  onEmailSent?: (fileCount: number) => void
   onEmail: (e: Partial<EmailSettings>) => void
   onEditTransporter: () => void
   onBack: () => void
@@ -47,6 +50,9 @@ export function ReviewScreen({
   onInvoiceLines,
   onMetrcSnapshot,
   onTransferRecorded,
+  onValidationResult,
+  onExported,
+  onEmailSent,
   onEmail,
   onEditTransporter,
   onBack,
@@ -125,6 +131,7 @@ export function ReviewScreen({
       note,
       files,
     })
+    if (r.ok) onEmailSent?.(files.length)
     setSend(r.ok ? { kind: 'sent', to: r.to } : { kind: 'error', message: r.message })
   }
 
@@ -140,6 +147,7 @@ export function ReviewScreen({
             disabled={rows.length === 0}
             onClick={async () => {
               for (const f of files) await saveTextFile(f.filename, f.content, T3_CSV_MIME)
+              onExported?.('download', files.length)
               flag('all', 'Saved')
             }}
           >
@@ -318,6 +326,7 @@ export function ReviewScreen({
         onMetrcSnapshot={onMetrcSnapshot}
         onLicenseForType={onLicenseForType}
         onTransferRecorded={onTransferRecorded}
+        onValidationResult={onValidationResult}
       />
 
       <Notice tone="blue">
@@ -360,7 +369,11 @@ export function ReviewScreen({
               <Button
                 variant="secondary"
                 className="px-3 min-h-10"
-                onClick={async () => flag(f.originLicense, (await copyText(f.content)) ? 'Copied' : 'Copy failed')}
+                onClick={async () => {
+                  const ok = await copyText(f.content)
+                  if (ok) onExported?.('copy', 1, f.originLicense)
+                  flag(f.originLicense, ok ? 'Copied' : 'Copy failed')
+                }}
               >
                 {status[f.originLicense] === 'Copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </Button>
@@ -369,6 +382,7 @@ export function ReviewScreen({
                 className="px-3 min-h-10"
                 onClick={async () => {
                   await saveTextFile(f.filename, f.content, T3_CSV_MIME)
+                  onExported?.('download', 1, f.originLicense)
                   flag(f.originLicense, 'Saved')
                 }}
               >

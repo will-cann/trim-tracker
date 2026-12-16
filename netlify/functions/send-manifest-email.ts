@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { sendManifestEmail, type ManifestAttachment } from './utils/email';
 import { authorizeManifestRequest, jsonResponse as json } from './utils/manifestAuth';
+import { recordManifestEvent, sessionIdFromHeaders } from './utils/manifestTelemetry';
 
 /**
  * Emails the generated .t3csv transfer files from the standalone manifest
@@ -59,7 +60,23 @@ export const handler: Handler = async (event) => {
             '-- neurocann manifest picker',
         ].join('\n').trimStart();
 
+        const startedAt = Date.now();
+        const sessionId = sessionIdFromHeaders(event.headers);
         const result = await sendManifestEmail({ to, subject, bodyText, attachments: files });
+        await recordManifestEvent({
+            companyId: auth.ctx.companyId,
+            userId: auth.ctx.userId,
+            sessionId,
+            eventType: 'manifest_emailed',
+            ok: result.success,
+            durationMs: Date.now() - startedAt,
+            errorCode: result.success ? null : 'EMAIL_FAILED',
+            details: {
+                recipientDomain: to.split('@')[1]?.toLowerCase() ?? null,
+                fileCount: files.length,
+                filenames: files.map(f => f.filename),
+            },
+        });
         if (!result.success) {
             return json(502, { error: 'Email send failed', detail: result.error });
         }

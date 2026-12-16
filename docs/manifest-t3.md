@@ -287,3 +287,32 @@ digits. So:
   the CaseID label, scan the blue Metrc barcode" instead of the generic
   "not a Metrc tag". Lucid Green's API could resolve a CaseID to its Metrc tag
   if Proper has access; not wired.
+
+## Usage visibility and outcome reporting (migration 071)
+
+`migrations/071_manifest_sessions.sql` adds two multi-tenant tables:
+
+- `manifest_sessions` — one idempotent row per picked order (client-generated
+  UUID persisted on `OrderState.telemetry`), tracking source kind, device
+  layout, scan counts/sources, wholesale value, pick duration timestamps,
+  cumulative issues caught before manifesting (retained even after a bad case
+  is swapped out and re-checked clean), and delivery outcomes (exports, emails,
+  Metrc dry-run validations, live submissions and manifest numbers). Sample
+  orders are flagged `is_sample = true` and excluded from outcome totals by
+  default.
+- `manifest_events` — append-only log written automatically by every manifest
+  Netlify function (`parse-pick-list`, `parse-invoice`, `t3-status`,
+  `t3-verify-packages`, `t3-create-transfer`, `send-manifest-email`, linked via
+  `X-Manifest-Session-Id`) plus client milestones posted to
+  `manifest-telemetry.ts`. Writes are best-effort and never block picking.
+
+`get-manifest-analytics.ts` serves the **Reports → Manifest** tab
+(`ManifestOutcomes.tsx`, including CSV export), and `utils/metrics.ts` records
+30-day manifest totals (`manifest.orders_30d`, `manifest.cases_30d`,
+`manifest.issues_caught_30d`, `manifest.transfers_submitted_30d`) in nightly
+`metric_snapshots`. Apply migration 071 to dev and prod:
+
+```bash
+node scripts/run-migration.mjs migrations/071_manifest_sessions.sql
+node scripts/run-migration.mjs --prod migrations/071_manifest_sessions.sql
+```

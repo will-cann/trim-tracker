@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { authorizeManifestRequest, jsonResponse as json } from './utils/manifestAuth';
 import { askClaudeAboutDocument, DEFAULT_DOC_MODEL, documentContent, extractJson, num, str, type DocumentBody } from './utils/documentParse';
+import { recordManifestEvent, sessionIdFromHeaders } from './utils/manifestTelemetry';
 import type { PickListDocLine, PickListDocument } from '../../shared/manifest/pickListDocument';
 
 /**
@@ -138,6 +139,8 @@ export const handler: Handler = async (event) => {
         const apiKey = process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY;
         if (!apiKey) return json(500, { error: 'PDF reading is not configured on this deploy (no Claude API key). Load the CSV export instead.' });
 
+        const startedAt = Date.now();
+        const sessionId = sessionIdFromHeaders(event.headers);
         const body: DocumentBody = JSON.parse(event.body || '{}');
         const doc = documentContent(body, 'Pick list', 'Extract every product line from this Apex document (all pages) for the picker.');
         if (!doc.ok) return json(400, { error: doc.error });
@@ -145,6 +148,16 @@ export const handler: Handler = async (event) => {
         const res = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content, maxTokens: 16384 });
         if (!res.ok) {
             console.error('parse-pick-list: Anthropic error', res.status, res.detail);
+            await recordManifestEvent({
+                companyId: auth.ctx.companyId,
+                userId: auth.ctx.userId,
+                sessionId,
+                eventType: 'pick_list_parsed',
+                ok: false,
+                durationMs: Date.now() - startedAt,
+                errorCode: `AI_${res.status}`,
+                details: { fileName: body.fileName ?? null, mediaType: body.mediaType ?? null },
+            });
             return json(502, { error: `Could not read the pick list right now (AI service ${res.status}). Try again in a moment, or load the CSV export.` });
         }
 
@@ -153,9 +166,35 @@ export const handler: Handler = async (event) => {
             parsed = normalizePickListDoc(extractJson(res.text));
         } catch (err) {
             console.error('parse-pick-list: bad model JSON', err, res.text.slice(0, 300));
+            await recordManifestEvent({
+                companyId: auth.ctx.companyId,
+                userId: auth.ctx.userId,
+                sessionId,
+                eventType: 'pick_list_parsed',
+                ok: false,
+                durationMs: Date.now() - startedAt,
+                errorCode: 'BAD_MODEL_JSON',
+                details: { fileName: body.fileName ?? null, mediaType: body.mediaType ?? null },
+            });
             return json(502, { error: 'The pick list came back in a shape I could not read. Try a clearer scan, or load the CSV export.' });
         }
 
+        await recordManifestEvent({
+            companyId: auth.ctx.companyId,
+            userId: auth.ctx.userId,
+            sessionId,
+            eventType: 'pick_list_parsed',
+            orderNumber: parsed.orderNumber,
+            ok: true,
+            durationMs: Date.now() - startedAt,
+            details: {
+                fileName: body.fileName ?? null,
+                mediaType: body.mediaType ?? null,
+                lineCount: parsed.lines.length,
+                buyer: parsed.buyer,
+                buyerLicense: parsed.buyerLicense,
+            },
+        });
         return json(200, parsed);
     } catch (error) {
         console.error('parse-pick-list error:', error);

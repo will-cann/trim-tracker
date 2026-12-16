@@ -1,4 +1,5 @@
 import type { LatestMetric, MetricDefinition } from '../../services/apiService';
+import type { ManifestAnalyticsResponse } from '../../../shared/manifest/telemetry';
 import type { StatDelta } from './StatTile';
 
 const GRAMS_PER_LB = 453.592;
@@ -72,4 +73,75 @@ export function dimensionCount(dimension: string | null | undefined, n: number):
     if (!dimension) return '';
     const plural = DIMENSION_PLURAL[dimension] ?? `${dimension}s`;
     return `${n} ${n === 1 ? dimension : plural}`;
+}
+
+export function formatDuration(seconds: number | null): string {
+    if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '—';
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.round(seconds % 60);
+    if (mins < 60) return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
+function csvCell(v: unknown): string {
+    const s = v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function buildManifestOutcomesCsv(data: ManifestAnalyticsResponse): string {
+    const header = [
+        'Loaded At',
+        'Order #',
+        'Buyer',
+        'Buyer License',
+        'Picker',
+        'Source',
+        'Device',
+        'Status',
+        'Cases Scanned',
+        'Cases Expected',
+        'Units Scanned',
+        'Wholesale Value ($)',
+        'Pick Time (s)',
+        'Metrc Checks',
+        'Issues Caught',
+        'Issues Resolved',
+        'Issue Breakdown',
+        'Exports',
+        'Emails',
+        'Validations',
+        'Transfers Submitted',
+        'Manifest Numbers',
+    ];
+    const rows = data.recentSessions.map((s) => [
+        s.loadedAt,
+        s.orderNumber ?? '',
+        s.buyer ?? '',
+        s.buyerLicense ?? '',
+        s.pickerName,
+        s.sourceKind,
+        s.deviceLayout ?? '',
+        s.status,
+        s.packagesScanned,
+        s.packagesExpected,
+        s.unitsScanned,
+        s.wholesaleValue != null ? s.wholesaleValue.toFixed(2) : '',
+        s.pickSeconds ?? '',
+        s.metrcChecksCount,
+        s.issuesCaughtTotal,
+        s.issuesResolved ? 'yes' : 'no',
+        Object.entries(s.issuesCaughtCounts)
+            .filter(([, n]) => (n ?? 0) > 0)
+            .map(([k, n]) => `${k}:${n}`)
+            .join('; '),
+        s.exportsCount,
+        s.emailsSentCount,
+        s.validationsCount,
+        s.transfersSubmittedCount,
+        s.manifestNumbers.join('; '),
+    ]);
+    return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
 }
