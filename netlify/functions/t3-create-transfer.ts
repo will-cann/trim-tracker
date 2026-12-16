@@ -14,6 +14,7 @@ import {
     T3Error,
 } from './utils/t3';
 import { buildTransferPayload, isMetrcTag, pickTransferType, pickUnit, TransferValidationError } from './utils/t3Transfer';
+import { recordManifestEvent, sessionIdFromHeaders } from './utils/manifestTelemetry';
 import type { T3TransferRequest, T3TransferResponse } from '../../shared/manifest/t3';
 
 /**
@@ -104,8 +105,11 @@ export const handler: Handler = async (event) => {
         if (!auth.t3) return json(503, { error: 'No Metrc connection for your company. A director can connect one in Settings → Metrc.', code: 'NOT_CONFIGURED' });
         const creds = auth.t3;
 
+        const startedAt = Date.now();
+        const sessionId = sessionIdFromHeaders(event.headers);
         const req = normalizeBody(JSON.parse(event.body || '{}'));
         if (typeof req === 'string') return json(400, { error: req });
+        const eventType = req.submit ? 'transfer_submitted' : 'transfer_validated';
 
         return await withT3(creds, async () => {
             const mode = t3Mode();
@@ -119,65 +123,124 @@ export const handler: Handler = async (event) => {
                 return json(403, { error: `Submitting a transfer to Metrc needs the ${SUBMIT_ROLE} or admin role; you are ${auth.ctx.role}.`, code: 'ROLE' });
             }
 
-            const [inputs, recipient, transporter, eligible] = await Promise.all([
-                t3TransferInputs(req.licenseNumber),
-                t3Destination(req.licenseNumber, req.header.recipientLicense),
-                t3Transporter(req.licenseNumber, req.transporter.transporterLicense),
-                t3EligibleTransferPackages(req.licenseNumber, req.packages.map(p => p.tag)),
-            ]);
+            const logFailure = (errorCode: string, extra: Record<string, unknown> = {}) =>
+                recordManifestEvent({
+                    companyId: auth.ctx.companyId,
+                    userId: auth.ctx.userId,
+                    sessionId,
+                    eventType,
+                    orderNumber: req.header.invoiceNumber || null,
+                    licenseNumber: req.licenseNumber,
+                    ok: false,
+                    durationMs: Date.now() - startedAt,
+                    errorCode,
+                    details: {
+                        mode,
+                        submitted: req.submit,
+                        recipientLicense: req.header.recipientLicense,
+                        packageCount: req.packages.length,
+                        ...extra,
+                    },
+                });
 
-            const types = inputs.transferTypes ?? [];
-            const transferType = pickTransferType(types, req.header.transferType);
-            if (!transferType) {
-                const available = types.filter(t => t.forLicensedShipments !== false).map(t => t.name);
-                return json(400, { error: `Metrc has no transfer type named "${req.header.transferType}" on ${req.licenseNumber}. Available: ${available.join(', ') || 'none'}.` });
-            }
-            if (!recipient) return json(400, { error: `Metrc has no transfer destination with licence ${req.header.recipientLicense} for ${req.licenseNumber}. Check the recipient licence.` });
-            if (!transporter) return json(400, { error: `Metrc has no transporter with licence ${req.transporter.transporterLicense} for ${req.licenseNumber}. Check the transporter licence in Settings.` });
+            try {
+                const [inputs, recipient, transporter, eligible] = await Promise.all([
+                    t3TransferInputs(req.licenseNumber),
+                    t3Destination(req.licenseNumber, req.header.recipientLicense),
+                    t3Transporter(req.licenseNumber, req.transporter.transporterLicense),
+                    t3EligibleTransferPackages(req.licenseNumber, req.packages.map(p => p.tag)),
+                ]);
 
-            const units = inputs.unitsOfMeasure ?? [];
-            const packageIds = new Map<string, number>();
-            for (const [label, p] of eligible) packageIds.set(label, p.id);
-
-            const built = buildTransferPayload(req, {
-                recipient: { id: recipient.id, licenseNumber: recipient.licenseNumber, facilityName: recipient.facilityName },
-                transporter: { id: transporter.id, licenseNumber: transporter.licenseNumber, facilityName: transporter.facilityName },
-                transferType,
-                gramsUnitId: pickUnit(units, 'Grams')?.id ?? null,
-                poundsUnitId: pickUnit(units, 'Pounds')?.id ?? null,
-                packageIds,
-        });
-
-        const before = req.submit ? new Set((await t3RecentOutgoing(req.licenseNumber)).map(t => t.id)) : new Set<number>();
-        const result = await t3CreateTransfer(req.licenseNumber, built.payload, req.submit);
-
-        let manifestNumber: string | null = null;
-        let transferId: number | null = null;
-        if (req.submit) {
-            for (let attempt = 0; attempt < MANIFEST_LOOKUP_ATTEMPTS && !transferId; attempt++) {
-                if (attempt > 0) await sleep(MANIFEST_LOOKUP_DELAY_MS);
-                const after = await t3RecentOutgoing(req.licenseNumber);
-                const fresh = after.filter(t => !before.has(t.id));
-                const match =
-                    fresh.find(t => t.recipientFacilityLicenseNumber?.toUpperCase() === req.header.recipientLicense.toUpperCase()) ?? fresh[0];
-                if (match) {
-                    transferId = match.id;
-                    manifestNumber = match.manifestNumber ?? null;
+                const types = inputs.transferTypes ?? [];
+                const transferType = pickTransferType(types, req.header.transferType);
+                if (!transferType) {
+                    const available = types.filter(t => t.forLicensedShipments !== false).map(t => t.name);
+                    await logFailure('UNKNOWN_TRANSFER_TYPE');
+                    return json(400, { error: `Metrc has no transfer type named "${req.header.transferType}" on ${req.licenseNumber}. Available: ${available.join(', ') || 'none'}.` });
                 }
-            }
-            if (!transferId) built.warnings.push('Metrc accepted the transfer but it is not listed yet. Check Transfers → Licensed → Outgoing for the manifest number.');
-        }
+                if (!recipient) {
+                    await logFailure('UNKNOWN_RECIPIENT');
+                    return json(400, { error: `Metrc has no transfer destination with licence ${req.header.recipientLicense} for ${req.licenseNumber}. Check the recipient licence.` });
+                }
+                if (!transporter) {
+                    await logFailure('UNKNOWN_TRANSPORTER');
+                    return json(400, { error: `Metrc has no transporter with licence ${req.transporter.transporterLicense} for ${req.licenseNumber}. Check the transporter licence in Settings.` });
+                }
 
-        const response: T3TransferResponse = {
-            mode,
-            submitted: req.submit,
-            message: result.message ?? (req.submit ? 'Success' : 'Dry run'),
-            resolved: built.resolved,
-            manifestNumber,
-            transferId,
-            warnings: built.warnings,
-        };
-        return json(200, response);
+                const units = inputs.unitsOfMeasure ?? [];
+                const packageIds = new Map<string, number>();
+                for (const [label, p] of eligible) packageIds.set(label, p.id);
+
+                const built = buildTransferPayload(req, {
+                    recipient: { id: recipient.id, licenseNumber: recipient.licenseNumber, facilityName: recipient.facilityName },
+                    transporter: { id: transporter.id, licenseNumber: transporter.licenseNumber, facilityName: transporter.facilityName },
+                    transferType,
+                    gramsUnitId: pickUnit(units, 'Grams')?.id ?? null,
+                    poundsUnitId: pickUnit(units, 'Pounds')?.id ?? null,
+                    packageIds,
+                });
+
+                const before = req.submit ? new Set((await t3RecentOutgoing(req.licenseNumber)).map(t => t.id)) : new Set<number>();
+                const result = await t3CreateTransfer(req.licenseNumber, built.payload, req.submit);
+
+                let manifestNumber: string | null = null;
+                let transferId: number | null = null;
+                if (req.submit) {
+                    for (let attempt = 0; attempt < MANIFEST_LOOKUP_ATTEMPTS && !transferId; attempt++) {
+                        if (attempt > 0) await sleep(MANIFEST_LOOKUP_DELAY_MS);
+                        const after = await t3RecentOutgoing(req.licenseNumber);
+                        const fresh = after.filter(t => !before.has(t.id));
+                        const match =
+                            fresh.find(t => t.recipientFacilityLicenseNumber?.toUpperCase() === req.header.recipientLicense.toUpperCase()) ?? fresh[0];
+                        if (match) {
+                            transferId = match.id;
+                            manifestNumber = match.manifestNumber ?? null;
+                        }
+                    }
+                    if (!transferId) built.warnings.push('Metrc accepted the transfer but it is not listed yet. Check Transfers → Licensed → Outgoing for the manifest number.');
+                }
+
+                const response: T3TransferResponse = {
+                    mode,
+                    submitted: req.submit,
+                    message: result.message ?? (req.submit ? 'Success' : 'Dry run'),
+                    resolved: built.resolved,
+                    manifestNumber,
+                    transferId,
+                    warnings: built.warnings,
+                };
+                await recordManifestEvent({
+                    companyId: auth.ctx.companyId,
+                    userId: auth.ctx.userId,
+                    sessionId,
+                    eventType,
+                    orderNumber: req.header.invoiceNumber || null,
+                    licenseNumber: req.licenseNumber,
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                    details: {
+                        mode,
+                        submitted: req.submit,
+                        recipientLicense: built.resolved.recipient.licenseNumber,
+                        recipientName: built.resolved.recipient.facilityName,
+                        transferType: built.resolved.transferType.name,
+                        packageCount: built.resolved.packageCount,
+                        totalGrossG: built.resolved.totalGrossG,
+                        totalWholesale: built.resolved.totalWholesale,
+                        manifestNumber,
+                        transferId,
+                        warningsCount: built.warnings.length,
+                    },
+                });
+                return json(200, response);
+            } catch (err) {
+                if (err instanceof TransferValidationError) {
+                    await logFailure('VALIDATION_ERROR', { tagCount: err.tags?.length ?? 0 });
+                } else if (err instanceof T3Error) {
+                    await logFailure(err.code ?? `T3_${err.status}`);
+                }
+                throw err;
+            }
         });
     } catch (error) {
         if (error instanceof TransferValidationError) {
