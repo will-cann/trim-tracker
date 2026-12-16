@@ -15,8 +15,7 @@ type State = { kind: 'checking' } | GateDecision
  * (no T3 key of its own and not allowlisted for a deploy key) sees how to
  * connect — and a director can do it right here, on the tablet, without
  * leaving for the main app's Settings. Two ways in: their Metrc username and
- * password (T3 mints the key for us; the default when the server has a T3
- * organisation secret) or a T3 secret key they generated themselves.
+ * password (T3 mints the key via API) or a T3 secret key they generated themselves.
  */
 export function ConnectMetrcGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ kind: 'checking' })
@@ -62,7 +61,19 @@ type Method = 'login' | 'key'
 
 const OTHER_HOST = '__other__'
 
-function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnectionStatus; onRecheck: () => void; onConnected: (s: MetrcConnectionStatus) => void }) {
+export function ConnectPanel({
+  status,
+  onRecheck,
+  onConnected,
+  inline = false,
+  onCancel,
+}: {
+  status: MetrcConnectionStatus
+  onRecheck: () => void
+  onConnected: (s: MetrcConnectionStatus) => void
+  inline?: boolean
+  onCancel?: () => void
+}) {
   const auth = useManifestAuth()
   const [method, setMethod] = useState<Method>(status.metrcLoginAvailable ? 'login' : 'key')
   const [apiKey, setApiKey] = useState('')
@@ -114,6 +125,10 @@ function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnect
       return
     }
     setApiKey('')
+    if (inline && r.data.warnings.length === 0) {
+      onConnected(r.data)
+      return
+    }
     setDone({ status: r.data, warnings: r.data.warnings })
   }
 
@@ -137,7 +152,7 @@ function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnect
           </Notice>
         ))}
         <Button block onClick={() => onConnected(done.status)}>
-          Start picking <ArrowRight className="h-5 w-5" />
+          {inline ? 'Done' : 'Start picking'} <ArrowRight className="h-5 w-5" />
         </Button>
       </div>
     )
@@ -145,53 +160,57 @@ function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnect
 
   const showEmail = hostNeedsEmail(hostname)
   const showOtp = hostNeedsOtpSeed(hostname)
+  const canConnectHere = status.canManage && status.selfServeAvailable
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-subhead flex items-center gap-2">
-          {method === 'login' ? <LogIn className="h-5 w-5 text-emerald-600" /> : <KeyRound className="h-5 w-5 text-emerald-600" />} Connect your Metrc first
-        </h2>
-        <p className="text-sm text-gray-600 mt-1">
-          The picker checks every case you scan against your facility's Metrc, through Track &amp; Trace Tools (T3). Your company isn't connected yet.{' '}
-          {method === 'login'
-            ? 'Sign in with your Metrc login once; T3 turns it into a key, which is stored encrypted on the server and never on this device.'
-            : "It takes one key, once; it's stored encrypted on the server and never on this device."}
-        </p>
-      </div>
-
-      {method === 'login' ? (
-        <Notice tone="blue">
-          Your Metrc username and password go straight to T3 over an encrypted connection, the same as signing in at dash.trackandtrace.tools. T3 keeps them encrypted and hands NeuroCann a key; NeuroCann never stores your password. Your T3 access is covered by NeuroCann's subscription.
-        </Notice>
-      ) : (
-        <ol className="space-y-2 text-sm text-gray-700">
-          <li className="flex gap-2">
-            <span className="font-bold text-gray-400 w-4 shrink-0">1</span>
-            <span>
-              Sign in to{' '}
-              <a href={T3_DASHBOARD_URL} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 inline-flex items-center gap-1">
-                T3 <ExternalLink className="h-3 w-3" />
-              </a>{' '}
-              with your <span className="font-bold">Metrc</span> username and password and make sure T3+ is active.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span className="font-bold text-gray-400 w-4 shrink-0">2</span>
-            <span>
-              Open{' '}
-              <a href={T3_SECRET_KEY_URL} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 inline-flex items-center gap-1">
-                Secret key <ExternalLink className="h-3 w-3" />
-              </a>{' '}
-              and generate one. It's tied to that Metrc login; changing the Metrc password invalidates it.
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <span className="font-bold text-gray-400 w-4 shrink-0">3</span>
-            <span>Paste it below.</span>
-          </li>
-        </ol>
+      {!inline && (
+        <div>
+          <h2 className="text-subhead flex items-center gap-2">
+            {method === 'login' ? <LogIn className="h-5 w-5 text-emerald-600" /> : <KeyRound className="h-5 w-5 text-emerald-600" />} Connect your Metrc first
+          </h2>
+          <p className="text-sm text-gray-600 mt-1">
+            The picker checks every case you scan against your facility's Metrc, through Track &amp; Trace Tools (T3). Your company isn't connected yet.{' '}
+            {method === 'login'
+              ? 'Sign in with your Metrc login once; T3 turns it into a key, which is stored encrypted on the server and never on this device.'
+              : "It takes one key, once; it's stored encrypted on the server and never on this device."}
+          </p>
+        </div>
       )}
+
+      {canConnectHere &&
+        (method === 'login' ? (
+          <Notice tone="blue">
+            Your Metrc username and password go straight to T3 over an encrypted connection, the same as signing in at dash.trackandtrace.tools. T3 keeps them encrypted and hands NeuroCann a key; NeuroCann never stores your password.
+          </Notice>
+        ) : (
+          <ol className="space-y-2 text-sm text-gray-700">
+            <li className="flex gap-2">
+              <span className="font-bold text-gray-400 w-4 shrink-0">1</span>
+              <span>
+                Sign in to{' '}
+                <a href={T3_DASHBOARD_URL} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 inline-flex items-center gap-1">
+                  T3 <ExternalLink className="h-3 w-3" />
+                </a>{' '}
+                with your <span className="font-bold">Metrc</span> username and password and make sure T3+ is active.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-bold text-gray-400 w-4 shrink-0">2</span>
+              <span>
+                Open{' '}
+                <a href={T3_SECRET_KEY_URL} target="_blank" rel="noreferrer" className="font-bold text-emerald-700 inline-flex items-center gap-1">
+                  Secret key <ExternalLink className="h-3 w-3" />
+                </a>{' '}
+                and generate one. It's tied to that Metrc login; changing the Metrc password invalidates it.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-bold text-gray-400 w-4 shrink-0">3</span>
+              <span>Paste it below.</span>
+            </li>
+          </ol>
+        ))}
 
       {status.canManage ? (
         status.selfServeAvailable ? (
@@ -296,10 +315,96 @@ function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnect
         <button type="button" onClick={onRecheck} className="text-sm font-bold text-gray-600 inline-flex items-center gap-1">
           <RefreshCw className="h-4 w-4" /> Check again
         </button>
-        <button type="button" onClick={auth.logout} className="text-sm text-gray-500 inline-flex items-center gap-1">
-          <LogOut className="h-4 w-4" /> {auth.email ? `Not ${auth.email}?` : 'Sign out'}
-        </button>
+        {inline ? (
+          onCancel && (
+            <button type="button" onClick={onCancel} className="text-sm text-gray-500">
+              Cancel
+            </button>
+          )
+        ) : (
+          <button type="button" onClick={auth.logout} className="text-sm text-gray-500 inline-flex items-center gap-1">
+            <LogOut className="h-4 w-4" /> {auth.email ? `Not ${auth.email}?` : 'Sign out'}
+          </button>
+        )}
       </div>
+    </div>
+  )
+}
+
+type InlineState =
+  | { kind: 'closed' }
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'open'; status: MetrcConnectionStatus }
+
+/**
+ * Inline Metrc sign-in / key-connect panel for Settings and Review, so a
+ * director already mid-order can connect Metrc without reloading or leaving
+ * the picker.
+ */
+export function InlineMetrcConnect({ onConnected }: { onConnected: () => void }) {
+  const [state, setState] = useState<InlineState>({ kind: 'closed' })
+
+  const open = () => {
+    setState({ kind: 'loading' })
+    void fetchMetrcConnection().then((r) => {
+      if (!r.ok) {
+        setState({ kind: 'error', message: r.message })
+        return
+      }
+      if (r.data.connected) {
+        setState({ kind: 'closed' })
+        onConnected()
+        return
+      }
+      setState({ kind: 'open', status: r.data })
+    })
+  }
+
+  if (state.kind === 'closed') {
+    return (
+      <Button block onClick={open}>
+        <LogIn className="h-5 w-5" /> Connect Metrc
+      </Button>
+    )
+  }
+
+  if (state.kind === 'loading') {
+    return (
+      <p className="text-xs text-gray-500 flex items-center gap-2 py-2">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading Metrc sign-in…
+      </p>
+    )
+  }
+
+  if (state.kind === 'error') {
+    return (
+      <div className="space-y-2">
+        <Notice tone="amber">{state.message}</Notice>
+        <div className="flex gap-2">
+          <Button block variant="secondary" onClick={open}>
+            Try again
+          </Button>
+          <Button variant="secondary" onClick={() => setState({ kind: 'closed' })}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+      <ConnectPanel
+        status={state.status}
+        inline
+        onRecheck={open}
+        onCancel={() => setState({ kind: 'closed' })}
+        onConnected={() => {
+          setState({ kind: 'closed' })
+          onConnected()
+        }}
+      />
     </div>
   )
 }
