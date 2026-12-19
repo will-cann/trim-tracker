@@ -197,6 +197,8 @@ const HIDDEN_FIELDS = new Set([
     'inputs', 'addedInputs',
     // Extraction — backend bookkeeping
     'templateMatched', 'inputMismatch',
+    // Plant health — inline photo blob payload (indicated via summary)
+    'photo', 'hasPhoto',
 ]);
 
 /** Key fields shown inline per action type — everything else is behind expand */
@@ -371,6 +373,14 @@ function summarizeAction(action: ProposedAction): string {
             return [d.entryName, `${d.weightType} → ${d.value}g`].filter(Boolean).join(' · ');
         case 'update_license':
             return [d.licenseNumber, `label → "${d.label}"`].filter(Boolean).join(' · ');
+        case 'log_plant_health_event':
+            return [
+                d.contaminant ? String(d.contaminant).replace(/_/g, ' ') : null,
+                d.strain,
+                d.roomName,
+                d.severity ? `severity ${d.severity}/5` : null,
+                (d.photo || d.hasPhoto) ? 'with photo' : null,
+            ].filter(Boolean).join(' · ');
         default:
             // Generic fallback: take the first few primitive, user-facing
             // values. Filter by KEY (not value) against HIDDEN_FIELDS, and

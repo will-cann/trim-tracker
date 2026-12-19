@@ -13,6 +13,7 @@ import { AmbientStatusPill } from './AmbientStatusPill';
 import logo from '../assets/logo.png';
 import { apiService } from '../services/apiService';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
+import { preparePhoto, type PreparedPhoto } from '../lib/imagePrep';
 import type { TrimSession, TrimmerProfile, Harvest, ChatMessage, License, HumanTask, SpeechMode, ConversationSummary, ProposedAction } from '../types/definitions';
 
 interface AIHomeProps {
@@ -89,6 +90,8 @@ export const AIHome: React.FC<AIHomeProps> = ({
 
     // ── Input state ──
     const [inputText, setInputText] = useState('');
+    const [attachedPhoto, setAttachedPhoto] = useState<PreparedPhoto | null>(null);
+    const [preparingPhoto, setPreparingPhoto] = useState(false);
     const [isDragOver, setIsDragOver] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const conversationIdRef = useRef<string | null>(null);
@@ -378,20 +381,44 @@ export const AIHome: React.FC<AIHomeProps> = ({
     }, []);
 
     // ── Handlers ──
+    const clearAttachedPhoto = useCallback(() => {
+        setAttachedPhoto(prev => {
+            if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+            return null;
+        });
+    }, []);
+
+    const handlePhotoAttach = useCallback((file: File) => {
+        setPreparingPhoto(true);
+        preparePhoto(file)
+            .then(prepared => {
+                setAttachedPhoto(prev => {
+                    if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+                    return prepared;
+                });
+            })
+            .catch(() => {
+                alert('Could not read that image. Try a JPEG, PNG, or WebP photo.');
+            })
+            .finally(() => setPreparingPhoto(false));
+    }, []);
+
     const handleSend = useCallback((text: string) => {
-        if (!text.trim() || isLoading) return;
+        if ((!text.trim() && !attachedPhoto) || isLoading || preparingPhoto) return;
         if (pendingActions && pendingActions.length > 0) cancelActions();
         if (!conversationId) {
             const newId = crypto.randomUUID();
             setConversationId(newId);
             onConversationStarted(newId);
         }
-        sendMessage(text.trim());
+        const photoToSend = attachedPhoto;
+        setAttachedPhoto(null);
+        sendMessage(text.trim(), photoToSend);
         setInputText('');
         inlineTranscriptRef.current = '';
         setInlineInterim('');
         if (actionListening) stopActionMic();
-    }, [isLoading, conversationId, onConversationStarted, sendMessage, setConversationId, actionListening, stopActionMic, pendingActions, cancelActions]);
+    }, [attachedPhoto, preparingPhoto, isLoading, conversationId, onConversationStarted, sendMessage, setConversationId, actionListening, stopActionMic, pendingActions, cancelActions]);
 
     const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); handleSend(inputText); };
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -399,7 +426,11 @@ export const AIHome: React.FC<AIHomeProps> = ({
     };
 
     const handleFileUpload = useCallback((file: File) => {
-        if (!file.name.endsWith('.csv')) { alert('Please upload a CSV file.'); return; }
+        if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
+            handlePhotoAttach(file);
+            return;
+        }
+        if (!file.name.endsWith('.csv')) { alert('Please upload a CSV file or photo.'); return; }
         if (file.size > 1024 * 1024) { alert('File is too large. Please upload a CSV under 1MB.'); return; }
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -414,7 +445,7 @@ export const AIHome: React.FC<AIHomeProps> = ({
             }
         };
         reader.readAsText(file);
-    }, [conversationId, onConversationStarted, sendCSV, setConversationId]);
+    }, [conversationId, onConversationStarted, sendCSV, setConversationId, handlePhotoAttach]);
 
     const combinedError = micError || deepgramError || ambient.micError || null;
     const hasMessages = messages.length > 0;
@@ -470,6 +501,10 @@ export const AIHome: React.FC<AIHomeProps> = ({
                     onEditMessage={editMessage}
                     onSend={handleSend}
                     onFileUpload={handleFileUpload}
+                    onPhotoAttach={handlePhotoAttach}
+                    attachedPhoto={attachedPhoto}
+                    preparingPhoto={preparingPhoto}
+                    onClearPhoto={clearAttachedPhoto}
                     onViewChange={onViewChange}
                     inputText={inputText}
                     onInputChange={setInputText}
@@ -519,6 +554,10 @@ export const AIHome: React.FC<AIHomeProps> = ({
                             onSend={handleSend}
                             onStartAmbient={handleStartAmbient}
                             onFileUpload={handleFileUpload}
+                            onPhotoAttach={handlePhotoAttach}
+                            attachedPhoto={attachedPhoto}
+                            preparingPhoto={preparingPhoto}
+                            onClearPhoto={clearAttachedPhoto}
                             isLoading={isLoading}
                             isExecuting={isExecuting}
                             isListening={pillListening}

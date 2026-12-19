@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { TrimSession, TrimmerProfile, ProposedAction, ChatMessage, Harvest, ActionResultItem } from '../types/definitions';
+import type { PreparedPhoto } from '../lib/imagePrep';
 import { apiService } from '../services/apiService';
 import { executeAction } from '../services/actionExecutor';
 
@@ -110,7 +111,8 @@ export const useAIChat = ({
         conversationIdRef.current = id;
     }, []);
 
-    // Persist to Dexie when messages change (only for conversation-backed chats)
+    // Persist to Dexie when messages change (only for conversation-backed chats).
+    // Strip large inline base64 photo payloads from actions so IndexedDB stays small.
     useEffect(() => {
         const effectiveId = conversationIdRef.current;
         if (effectiveId && onSaveConversation && messages.length > 0) {
@@ -118,7 +120,19 @@ export const useAIChat = ({
             const title = firstUserMsg
                 ? summarizeMessage(firstUserMsg.content)
                 : 'New conversation';
-            onSaveConversation(effectiveId, title, messages);
+            const sanitized = messages.map(m =>
+                m.actions?.some(a => a.data?.photo)
+                    ? {
+                        ...m,
+                        actions: m.actions.map(a => {
+                            if (!a.data?.photo) return a;
+                            const { photo: _p, ...rest } = a.data;
+                            return { ...a, data: rest };
+                        }),
+                    }
+                    : m
+            );
+            onSaveConversation(effectiveId, title, sanitized);
         }
     }, [messages, onSaveConversation]);
 
@@ -185,10 +199,12 @@ export const useAIChat = ({
         return msg;
     }, []);
 
-    const sendMessage = useCallback(async (text: string) => {
-        if (!text.trim() || isLoading) return;
+    const sendMessage = useCallback(async (text: string, photo?: PreparedPhoto | null) => {
+        const trimmed = text.trim();
+        if ((!trimmed && !photo) || isLoading) return;
 
-        addMessage('user', text);
+        const displayText = trimmed || (photo ? '[Attached plant photo]' : '');
+        addMessage('user', photo && trimmed ? `${trimmed}\n[Photo attached]` : displayText);
         setIsLoading(true);
 
         try {
@@ -196,18 +212,39 @@ export const useAIChat = ({
             const history = [...messagesRef.current.map(m => ({
                 role: m.role,
                 content: m.content,
-            })), { role: 'user' as const, content: text }];
+            })), { role: 'user' as const, content: displayText }];
 
             const result = await apiService.aiParse({
-                message: text,
+                message: trimmed || undefined,
+                image: photo ? { mediaType: photo.mediaType, data: photo.data } : undefined,
                 history,
                 context: buildContext(),
             });
 
+            // Carry the attached photo onto any proposed log_plant_health_event action
+            // so confirming the preview uploads it to the logged event.
+            const photoPayload = photo
+                ? {
+                    mediaType: photo.mediaType,
+                    data: photo.data,
+                    thumb: photo.thumb,
+                    width: photo.width,
+                    height: photo.height,
+                    takenAt: photo.takenAt,
+                }
+                : null;
+            const actionsWithPhoto = photoPayload
+                ? result.actions.map(a =>
+                    a.type === 'log_plant_health_event'
+                        ? { ...a, data: { ...a.data, photo: photoPayload, hasPhoto: true } }
+                        : a
+                )
+                : result.actions;
+
             // Route interceptable actions (e.g., extraction) to their card
             const intercepted: ProposedAction[] = [];
             const remaining: ProposedAction[] = [];
-            for (const action of result.actions) {
+            for (const action of actionsWithPhoto) {
                 if (onInterceptAction?.(action)) {
                     intercepted.push(action);
                 } else {
@@ -215,7 +252,7 @@ export const useAIChat = ({
                 }
             }
 
-            addMessage('assistant', result.message, { actions: result.actions });
+            addMessage('assistant', result.message, { actions: actionsWithPhoto });
 
             if (remaining.length > 0) {
                 setPendingActions(remaining);

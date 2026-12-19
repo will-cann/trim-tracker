@@ -4,6 +4,7 @@ import { sql } from './utils/db';
 import { checkRateLimit } from './utils/rateLimit';
 import { withSentry, captureError } from './utils/sentry';
 import { normalizeContaminant } from '../../shared/plantMap/health';
+import { PHOTO_MEDIA_TYPES, MAX_PHOTO_BYTES } from './utils/photoStore';
 import { buildHotspotSummary, buildRoomLayout } from './utils/plantMap';
 import { METRIC_DEFINITIONS, METRIC_KEYS, summarizeLatest } from './utils/metrics';
 
@@ -257,7 +258,7 @@ The application can automate these operations:
 - **Plants (unified tool)**: Use the \`plants\` tool for all plant operations — create plantings, move between rooms, change growth phase, update health, destroy. The tool has a single \`action\` field that discriminates. Plant health is tracked per **(strain, room, entity)** — all plants of the same strain in the same room share one health value and contaminants list, matching how cultivators reason about plant groups. Don't try to express per-plant health; update the group. For scheduled plantings ("next week we're starting 50 Gelato clones"), set \`plannedFor\` on the create action to produce a scheduled human task instead of an immediate commit.
 - **Fuzzy plant references**: The plant map is NOT pushed into context — call \`find_plants\` with a query before acting on any plant reference. Pass (strainName, roomName, phase, contaminants) as filters, then use the returned IDs in a subsequent \`plants\` call. This applies in both interactive and ambient modes.
 - **Room grids from conversation**: "Flower 1 has 4 benches with 8 plants each" / "set up Veg 2 as 3 tables of 12" → \`update_room\` (or \`create_room\`) with layoutRows = benches and layoutCols = positions per bench. Ask for the two numbers if the user wants a room mapped but gives only one. Positions inside the grid are then set on the plant map ("Auto-place by cohort") or with \`place_plants\`.
-- **Plant mapping / bud rot hot spots**: Rooms can have a bench grid (rows × columns) and each plant a cell (row/col, 1-indexed when people say "bench 2, fourth from the left"). Individual observations go through \`plants\` with action=log_issue — one issue key (e.g. botrytis for "bud rot", "grey mold", "mold on the cola"), a severity 1–5 (1 trace, 3 moderate, 5 critical), optional note, and optionally the cell. This is per-PLANT (unlike update_health, which is per group) and feeds the hot-spot map and the move planner, so prefer log_issue whenever the user describes a specific sick plant or a specific spot. Use \`find_hotspots\` to answer "where is the bud rot", "which rooms/strains keep getting PM", or "what should I move" — pass roomId/roomName to get that room's move plan (cull / isolate / relocate / inspect with target cells). Plants are sorted into benches by feed program, flower length and stretch; those live on the strain (Settings → Strains).
+- **Plant mapping / bud rot hot spots**: Rooms can have a bench grid (rows × columns) and each plant a cell (row/col, 1-indexed when people say "bench 2, fourth from the left"). Individual observations go through \`plants\` with action=log_issue — one issue key (e.g. botrytis for "bud rot", "grey mold", "mold on the cola"), a severity 1–5 (1 trace, 3 moderate, 5 critical), optional note, and optionally the cell. This is per-PLANT (unlike update_health, which is per group) and feeds the hot-spot map and the move planner, so prefer log_issue whenever the user describes a specific sick plant or a specific spot. If the user attaches a photo of a plant, inspect it visually to propose the matching contaminant, severity (1–5) and a concise observation note via \`plants\` action=log_issue — the attached photo is saved to the health event when they confirm. Use \`find_hotspots\` to answer "where is the bud rot", "which rooms/strains keep getting PM", or "what should I move" — pass roomId/roomName to get that room's move plan (cull / isolate / relocate / inspect with target cells). Plants are sorted into benches by feed program, flower length and stretch; those live on the strain (Settings → Strains).
 - **Convert to Trim**: Convert a flower harvest allocation or a ready bin into a trim entry for processing.
 - **Strains**: Create new strains or remove existing ones from the system.
 - **Licenses**: Add, rename, or remove facility license numbers.
@@ -1916,6 +1917,8 @@ interface AIParseRequest {
     transcriptChunks?: string[];
     history?: Array<{ role: string; content: string }>;
     recentTranscriptHistory?: string[];
+    /** Optional downscaled photo attached to the user's message (e.g. plant health inspection). */
+    image?: { mediaType?: string; data?: string };
     // PR #3: opt-in to streaming responses. When true, the handler returns
     // an application/x-ndjson body where each line is a JSON object —
     // {type: "text_delta", text: "..."} lines stream the agent's text
@@ -1987,8 +1990,26 @@ export const handler: Handler = stream(async (event) => {
 
         const request: AIParseRequest = JSON.parse(event.body || '{}');
 
-        if (!request.message && !request.csvData && !request.transcriptChunks?.length) {
-            return { statusCode: 400, body: JSON.stringify({ error: 'Either message, csvData, or transcriptChunks is required' }) };
+        let attachedImage: { mediaType: string; data: string } | null = null;
+        if (request.image && typeof request.image === 'object') {
+            const mt = typeof request.image.mediaType === 'string' ? request.image.mediaType.trim().toLowerCase() : '';
+            const raw = typeof request.image.data === 'string'
+                ? (request.image.data.startsWith('data:') && request.image.data.includes(',')
+                    ? request.image.data.slice(request.image.data.indexOf(',') + 1)
+                    : request.image.data).trim()
+                : '';
+            const maxBase64 = Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 128;
+            if (!PHOTO_MEDIA_TYPES.has(mt) || !raw) {
+                return { statusCode: 400, body: JSON.stringify({ error: 'Attached image must be a valid JPEG, PNG, or WebP.' }) };
+            }
+            if (raw.length > maxBase64) {
+                return { statusCode: 413, body: JSON.stringify({ error: 'Attached image is too large.' }) };
+            }
+            attachedImage = { mediaType: mt, data: raw };
+        }
+
+        if (!request.message && !request.csvData && !request.transcriptChunks?.length && !attachedImage) {
+            return { statusCode: 400, body: JSON.stringify({ error: 'Either message, csvData, image, or transcriptChunks is required' }) };
         }
 
         // ── Haiku routing: simple-lookup heuristic (PR #2 latency fix) ──
@@ -2000,9 +2021,13 @@ export const handler: Handler = stream(async (event) => {
         //   - length <= HAIKU_MAX_CHARS (short enough to be a direct question)
         //   - no mutation verb anywhere in the text
         //
-        // CSV imports are never downgraded (structured data parsing is
-        // Sonnet's job). Technicians already use Haiku so this is a no-op
-        // for them.
+        // CSV imports and image attachments are never downgraded (structured
+        // data parsing and visual diagnosis are Sonnet's job). Technicians
+        // already use Haiku unless an image is attached, in which case we
+        // promote to Sonnet for visual accuracy.
+        if (attachedImage && model !== 'claude-sonnet-5-5') {
+            model = 'claude-sonnet-5-5';
+        }
         const HAIKU_MAX_CHARS = 200;
         const MUTATION_VERBS = [
             'start', 'begin', "kick\\s*off", "let'?s", "we'?re going", 'we are going',
@@ -2020,6 +2045,7 @@ export const handler: Handler = stream(async (event) => {
             : (request.message || '');
         const isSimpleLookup =
             !request.csvData &&
+            !attachedImage &&
             rawUserInput.length > 0 &&
             rawUserInput.length <= HAIKU_MAX_CHARS &&
             !MUTATION_VERB_PATTERN.test(rawUserInput);
@@ -2046,7 +2072,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         } else if (request.csvData) {
             userMessage = `Parse this CSV data into batch entries for the trim tracker. Map the columns to harvest name, strain, license number, and start weight fields. Here is the CSV data:\n\n${request.csvData}`;
         } else {
-            userMessage = request.message!;
+            userMessage = request.message?.trim() || 'Inspect this plant photo and tell me what issue you see (and propose logging it if a plant or room is clear).';
         }
 
         // Look up current user's name
@@ -2237,15 +2263,22 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         type AnthropicContentBlock = Record<string, unknown>;
         type AnthropicMessage = { role: 'user' | 'assistant'; content: string | AnthropicContentBlock[] };
         let messages: AnthropicMessage[];
+        const finalUserContent: string | AnthropicContentBlock[] = attachedImage
+            ? [
+                { type: 'image', source: { type: 'base64', media_type: attachedImage.mediaType, data: attachedImage.data } },
+                { type: 'text', text: userMessage },
+            ]
+            : userMessage;
+
         if (request.history && request.history.length > 1) {
             // Use history but replace the last user message with context-enriched version
             messages = request.history.slice(0, -1).map(m => ({
                 role: m.role as 'user' | 'assistant',
                 content: m.content,
             }));
-            messages.push({ role: 'user', content: userMessage });
+            messages.push({ role: 'user', content: finalUserContent });
         } else {
-            messages = [{ role: 'user', content: userMessage }];
+            messages = [{ role: 'user', content: finalUserContent }];
         }
 
         // Prompt caching — the static SYSTEM_PROMPT (~160 lines) and the entire
