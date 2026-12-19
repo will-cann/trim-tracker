@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 071: Photos on plant health events
+-- Migration 072: Photos on plant health events
 -- ============================================================================
 -- A grower walking a flower room photographs what they log: the grey mould
 -- inside a cola, the mite damage on a leaf. The photo rides with the event so
@@ -14,7 +14,7 @@
 -- One capture logged on several plants at once shares one blob: the
 -- attachment rows in plant_health_photos point at it, one per event.
 --
--- Run: node scripts/run-migration.mjs migrations/071_plant_health_photos.sql
+-- Run: node scripts/run-migration.mjs migrations/072_plant_health_photos.sql
 -- ============================================================================
 
 -- ── Blob store ───────────────────────────────────────────────────────────────
