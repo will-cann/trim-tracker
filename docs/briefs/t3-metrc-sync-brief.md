@@ -1,7 +1,9 @@
 # Handoff Brief: Sync Metrc data into NeuroCann via T3
 
-Status as of 2026-10-16: designed, not started. Read with `docs/manifest-t3.md` (how the T3
-connection works) and `docs/handoff-proper-manifest.md` (the Proper deploy).
+Status as of 2026-10-16: **phases 1 and 2 built** (migrations 067/068, `netlify/functions/metrc-sync-*.ts`,
+`utils/metrcSync*.ts`, Settings → Metrc Sync) — see `docs/metrc-sync.md` for how it runs and what
+is left before the first real run. Phase 3 not started. Read with `docs/manifest-t3.md`
+(how the T3 connection works) and `docs/handoff-proper-manifest.md` (the Proper deploy).
 
 ## Goal
 
@@ -52,8 +54,8 @@ receive Proper's Metrc data, even though it involves the same people and licence
   on it.
 - Before a second customer: move the key off the site into a `metrc_connections` table
   (`company_id`, encrypted T3 key, mode, licences, `last_synced_at`), configured from
-  Settings by an admin. The runner then loops over connections. Out of scope for phase 1, but
-  keep the code shaped so the key and company come from one place.
+  Settings by an admin. The runner then loops over connections. *Done — migration 070,
+  `utils/metrcConnections.ts`, Settings → Metrc; see `docs/metrc-sync.md`.*
 
 ### What it pulls
 

@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import { ScanBarcode, FileOutput, Settings, RotateCcw } from 'lucide-react'
 import { LayoutContext } from '../layoutContext'
-import { LoadScreen } from '../LoadScreen'
+import { LoadScreen, type LoadedExtras } from '../LoadScreen'
 import { ReviewScreen } from '../ReviewScreen'
 import { SettingsScreen } from '../SettingsScreen'
 import { LinesPane } from './LinesPane'
 import { ScanPane, type ScanEvent } from './ScanPane'
-import { importRecordedTags, removeScan, scanFailureMessage, summarize } from '../../lib/order'
+import { importRecordedTags, isNotATag, removeScan, scanFailureMessage, summarize, type ScanFailReason } from '../../lib/order'
 import { firstOpenLine, wedgeScan } from '../../lib/wedge'
 import { shortTag } from '../../lib/metrc'
 import { beep } from '../../lib/beep'
+import { recordScanWarning } from '../../lib/telemetry'
 import type { EmailSettings, LayoutPreference, LicenseDefaults } from '../../lib/storage'
-import type { DestinationHeader, OrderState, PickLine, TransporterProfile } from '../../types'
+import type { VaultWalk } from '../../lib/vaultOrder'
+import type { DestinationHeader, MetrcSnapshot, MetrcTransferRecord, OrderState, PickLine, TransporterProfile } from '../../types'
 
 interface Props {
   order: OrderState | null
@@ -19,20 +21,33 @@ interface Props {
   licenses: LicenseDefaults
   email: EmailSettings
   layoutPref: LayoutPreference
+  vaultWalk: VaultWalk
   onLayoutPref: (p: LayoutPreference) => void
+  onVaultWalk: (w: VaultWalk) => void
   setOrder: (s: OrderState) => void
   update: (fn: (s: OrderState) => OrderState) => void
   onTransporter: (t: Partial<TransporterProfile>) => void
   onLicenses: (l: Partial<LicenseDefaults>) => void
   onEmail: (e: Partial<EmailSettings>) => void
-  onLoaded: (lines: PickLine[], sourceName: string) => void
+  onLoaded: (lines: PickLine[], sourceName: string, extras?: LoadedExtras) => void
   onReset: () => void
+  onScanReject: (reason: ScanFailReason | 'no-open-line' | 'off-list-case') => void
+  onMetrcSnapshot: (snapshot: MetrcSnapshot) => void
+  onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
+  onValidationResult: (license: string, ok: boolean) => void
+  onExported: (kind: 'download' | 'copy', fileCount: number, license?: string) => void
+  onEmailSent: (fileCount: number) => void
 }
 
 type Pane = 'scan' | 'review' | 'settings'
 
 export function DesktopLayout(props: Props) {
-  const { order, transporter, licenses, email, layoutPref, onLayoutPref, setOrder, update, onTransporter, onLicenses, onEmail, onLoaded, onReset } = props
+  const {
+    order, transporter, licenses, email, layoutPref, vaultWalk,
+    onLayoutPref, onVaultWalk, setOrder, update, onTransporter, onLicenses,
+    onEmail, onLoaded, onReset, onScanReject, onMetrcSnapshot,
+    onTransferRecorded, onValidationResult, onExported, onEmailSent,
+  } = props
   const [pane, setPane] = useState<Pane>('scan')
   const [activeLineId, setActiveLineId] = useState<string | null>(() => (order ? firstOpenLine(order)?.id ?? null : null))
   const [lastEvent, setLastEvent] = useState<ScanEvent | null>(null)
@@ -55,16 +70,18 @@ export function DesktopLayout(props: Props) {
             licenses={licenses}
             email={email}
             layoutPref={layoutPref}
-            hasOrder={false}
+            vaultWalk={vaultWalk}
+            order={null}
             onTransporter={onTransporter}
             onLicenses={onLicenses}
             onEmail={onEmail}
             onLayoutPref={onLayoutPref}
+            onVaultWalk={onVaultWalk}
             onReset={onReset}
             onBack={() => setPane('scan')}
           />
         ) : (
-          <LoadScreen onLoaded={onLoaded} onSettings={() => setPane('settings')} />
+          <LoadScreen vaultWalk={vaultWalk} onLoaded={onLoaded} onSettings={() => setPane('settings')} />
         )}
       </LayoutContext.Provider>
     )
@@ -79,11 +96,13 @@ export function DesktopLayout(props: Props) {
     const r = wedgeScan(order, raw, activeLineId)
     if (!r.ok) {
       beep('error')
+      onScanReject(r.reason)
       const where = r.lineId ? order.lines.find((l) => l.id === r.lineId)?.productName : undefined
-      setLastEvent({ tone: 'red', title: scanFailureMessage(r.reason, r.detail), detail: r.reason === 'invalid' ? `Read: ${raw}` : where ? `${shortTag(raw)} · ${where}` : shortTag(raw), at: Date.now() })
+      setLastEvent({ tone: 'red', title: scanFailureMessage(r.reason, r.detail), detail: isNotATag(r.reason) ? `Read: ${raw}` : where ? `${shortTag(raw)} · ${where}` : shortTag(raw), at: Date.now() })
       return
     }
-    setOrder(r.state)
+    const nextState = recordScanWarning(r.state, r.warning)
+    setOrder(nextState)
     const line = r.state.lines.find((l) => l.id === r.lineId)!
     const lineScans = r.state.scans[line.id]
     const n = lineScans.length
@@ -203,8 +222,11 @@ export function DesktopLayout(props: Props) {
                 onLineTotal={(id, v) => update((s) => ({ ...s, lineTotals: { ...s.lineTotals, [id]: v } }))}
                 onLineTotals={(totals) => update((s) => ({ ...s, lineTotals: { ...s.lineTotals, ...totals } }))}
                 onInvoiceLines={(lines) => update((s) => ({ ...s, invoiceLines: { ...s.invoiceLines, ...lines } }))}
-                onMetrcSnapshot={(metrc) => update((s) => ({ ...s, metrc }))}
-                onTransferRecorded={(license, record) => update((s) => ({ ...s, metrcTransfers: { ...s.metrcTransfers, [license]: { ...record, submittedAt: Date.now() } } }))}
+                onMetrcSnapshot={onMetrcSnapshot}
+                onTransferRecorded={onTransferRecorded}
+                onValidationResult={onValidationResult}
+                onExported={onExported}
+                onEmailSent={onEmailSent}
                 onEmail={onEmail}
                 onEditTransporter={() => setPane('settings')}
                 onBack={() => setPane('scan')}
@@ -218,11 +240,13 @@ export function DesktopLayout(props: Props) {
                 licenses={licenses}
                 email={email}
                 layoutPref={layoutPref}
-                hasOrder
+                vaultWalk={vaultWalk}
+                order={order}
                 onTransporter={onTransporter}
                 onLicenses={onLicenses}
                 onEmail={onEmail}
                 onLayoutPref={onLayoutPref}
+                onVaultWalk={onVaultWalk}
                 onReset={onReset}
                 onBack={() => setPane('scan')}
               />

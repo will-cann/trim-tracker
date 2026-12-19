@@ -1,13 +1,21 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { T3Mode } from '../../../shared/manifest/t3';
 
 /**
  * Thin client for the T3 API (Track & Trace Tools, https://api.trackandtrace.tools),
  * which wraps metrc.com with a REST interface. Authenticates with a long-lived
- * secret key (T3_API_KEY) generated at https://api.trackandtrace.tools/v2/pages/secret-key
+ * secret key generated at https://api.trackandtrace.tools/v2/pages/secret-key
  * against the Metrc login that owns the facility licences.
  *
+ * Where the key comes from: a handler that has resolved a company's
+ * credentials (utils/metrcConnections.ts — the company's own stored key, or the
+ * deploy's T3_API_KEY for the allowlisted company) wraps its T3 calls in
+ * `withT3(creds, …)`. Everything in this module then reads those credentials;
+ * outside such a scope the env vars are used, so single-tenant deploys and
+ * scripts keep working unchanged.
+ *
  * T3 has no scoped keys: a secret key carries every permission of the Metrc
- * login behind it. T3_MODE is how this deploy limits what that key is used for:
+ * login behind it. The mode is how NeuroCann limits what that key is used for:
  *   read-only (default) — reads + dry-run validation only; submit is refused here
  *   sandbox             — the key is swapped for a Metrc sandbox JWT on each call
  *   live                — real writes when a caller passes submit=true
@@ -20,6 +28,8 @@ const T3_BASE_URL = process.env.T3_API_URL || 'https://api.trackandtrace.tools';
 const PAGE_SIZE = 500;
 /** Metrc labels are 24 chars; ~40 OR'd label filters keeps URLs well under 8 KB. */
 const LABEL_FILTER_CHUNK = 40;
+/** One retry on a 5xx / dropped GET; T3 has to load Metrc pages and sometimes just needs a second. */
+const RETRY_DELAY_MS = 1500;
 
 export type QueryValue = string | number | boolean | undefined | null | Array<string | number>;
 export type Query = Record<string, QueryValue>;
@@ -36,14 +46,42 @@ export class T3Error extends Error {
     }
 }
 
+// ── Credentials ────────────────────────────────────────────────────────────
+
+export interface T3Credentials {
+    apiKey: string;
+    mode: T3Mode;
+}
+
+const credentialScope = new AsyncLocalStorage<T3Credentials>();
+
+export function parseT3Mode(raw: string | undefined | null): T3Mode {
+    const v = (raw || 'read-only').trim().toLowerCase();
+    if (v === 'live' || v === 'sandbox') return v;
+    return 'read-only';
+}
+
+/** The deploy-wide key, when the site has one (per-customer deploys, local dev). */
+export function envT3Credentials(): T3Credentials | null {
+    const apiKey = process.env.T3_API_KEY;
+    return apiKey ? { apiKey, mode: parseT3Mode(process.env.T3_MODE) } : null;
+}
+
+/** Run `fn` with every T3 call inside it authenticated as `creds`. */
+export function withT3<T>(creds: T3Credentials, fn: () => Promise<T>): Promise<T> {
+    return credentialScope.run(creds, fn);
+}
+
+function currentCredentials(): T3Credentials | null {
+    return credentialScope.getStore() ?? envT3Credentials();
+}
+
 export function isT3Configured(): boolean {
-    return Boolean(process.env.T3_API_KEY);
+    return currentCredentials() !== null;
 }
 
 export function t3Mode(): T3Mode {
-    const raw = (process.env.T3_MODE || 'read-only').trim().toLowerCase();
-    if (raw === 'live' || raw === 'sandbox') return raw;
-    return 'read-only';
+    return currentCredentials()?.mode ?? 'read-only';
 }
 
 export const t3WritesAllowed = () => t3Mode() !== 'read-only';
@@ -69,8 +107,8 @@ function describeError(status: number, body: unknown): T3Error {
     const title = typeof o.title === 'string' ? o.title : undefined;
 
     let message: string;
-    if (status === 401) message = 'T3 rejected the secret key. Regenerate it at api.trackandtrace.tools/v2/pages/secret-key and update T3_API_KEY.';
-    else if (status === 402 || /t3\+|subscription/i.test(`${code} ${title} ${detail}`)) message = 'This T3 account needs an active T3+ subscription for Metrc data and transfer endpoints.';
+    if (status === 401) message = detail ?? 'T3 rejected the secret key. Regenerate it at api.trackandtrace.tools/v2/pages/secret-key and connect it again in Settings → Metrc.';
+    else if (status === 402 || /t3\+|subscription/i.test(`${code} ${title} ${detail}`)) message = detail ?? 'This T3 account needs an active T3+ subscription for Metrc data and transfer endpoints.';
     else if (status === 403) message = detail ?? 'The Metrc login behind the T3 key does not have access to that licence or action.';
     else if (status === 400) message = detail ?? title ?? 'T3 rejected the request.';
     else if (status >= 500) message = 'T3 or Metrc is having trouble right now. Try again in a moment.';
@@ -98,7 +136,8 @@ async function rawFetch(url: string, init: RequestInit): Promise<Response> {
 
 // ── Sandbox session ────────────────────────────────────────────────────────
 
-let sandboxJwt: { token: string; mintedAt: number } | null = null;
+/** One cached sandbox JWT per secret key, since several companies may share a lambda. */
+const sandboxJwts = new Map<string, { token: string; mintedAt: number }>();
 const SANDBOX_JWT_TTL_MS = 20 * 60 * 1000;
 
 /**
@@ -107,7 +146,8 @@ const SANDBOX_JWT_TTL_MS = 20 * 60 * 1000;
  * otherwise T3 answers 400 and we surface that plainly.
  */
 async function sandboxToken(apiKey: string, force = false): Promise<string> {
-    if (!force && sandboxJwt && Date.now() - sandboxJwt.mintedAt < SANDBOX_JWT_TTL_MS) return sandboxJwt.token;
+    const cached = sandboxJwts.get(apiKey);
+    if (!force && cached && Date.now() - cached.mintedAt < SANDBOX_JWT_TTL_MS) return cached.token;
     const res = await rawFetch(buildUrl('/v2/auth/sandbox'), {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-T3-API-Key': apiKey },
@@ -115,7 +155,7 @@ async function sandboxToken(apiKey: string, force = false): Promise<string> {
     const body = await parseBody(res);
     if (res.status === 400) {
         throw new T3Error(
-            'T3_MODE=sandbox, but Metrc has not provisioned a sandbox for this login. Ask Metrc support for sandbox access on the state hostname, or switch T3_MODE to read-only.',
+            'Sandbox mode is on, but Metrc has not provisioned a sandbox for this login. Ask Metrc support for sandbox access on the state hostname, or switch the connection to read-only.',
             400,
             'SANDBOX_UNAVAILABLE',
         );
@@ -123,13 +163,13 @@ async function sandboxToken(apiKey: string, force = false): Promise<string> {
     if (!res.ok) throw describeError(res.status, body);
     const token = (body as { accessToken?: string } | null)?.accessToken;
     if (!token) throw new T3Error('T3 sandbox exchange returned no token.', 502, 'SANDBOX_NO_TOKEN');
-    sandboxJwt = { token, mintedAt: Date.now() };
+    sandboxJwts.set(apiKey, { token, mintedAt: Date.now() });
     return token;
 }
 
 /** Exposed for tests. */
 export function resetSandboxSession() {
-    sandboxJwt = null;
+    sandboxJwts.clear();
 }
 
 // ── Core request ───────────────────────────────────────────────────────────
@@ -138,8 +178,9 @@ export async function t3Request<T>(
     path: string,
     opts: { method?: 'GET' | 'POST'; query?: Query; body?: unknown } = {},
 ): Promise<T> {
-    const apiKey = process.env.T3_API_KEY;
-    if (!apiKey) throw new T3Error('T3 is not configured on this deploy (T3_API_KEY unset).', 503, 'NOT_CONFIGURED');
+    const creds = currentCredentials();
+    if (!creds) throw new T3Error('No Metrc connection for this company. Connect one in Settings → Metrc.', 503, 'NOT_CONFIGURED');
+    const { apiKey, mode } = creds;
 
     const url = buildUrl(path, opts.query);
     const send = async (auth: Record<string, string>) => {
@@ -152,17 +193,116 @@ export async function t3Request<T>(
         });
     };
 
+    const attempt = async (): Promise<Response> => {
+        if (mode === 'sandbox') {
+            let res = await send({ Authorization: `Bearer ${await sandboxToken(apiKey)}` });
+            if (res.status === 401) res = await send({ Authorization: `Bearer ${await sandboxToken(apiKey, true)}` });
+            return res;
+        }
+        return send({ 'X-T3-API-Key': apiKey });
+    };
+
+    // T3 loads real Metrc pages; a 5xx or a dropped connection is usually a blip, so a GET gets one more try.
+    const isGet = (opts.method ?? 'GET') === 'GET';
     let res: Response;
-    if (t3Mode() === 'sandbox') {
-        res = await send({ Authorization: `Bearer ${await sandboxToken(apiKey)}` });
-        if (res.status === 401) res = await send({ Authorization: `Bearer ${await sandboxToken(apiKey, true)}` });
-    } else {
-        res = await send({ 'X-T3-API-Key': apiKey });
+    try {
+        res = await attempt();
+        if (res.status >= 500 && isGet) {
+            await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+            res = await attempt();
+        }
+    } catch (err) {
+        if (!isGet || !(err instanceof T3Error && err.code === 'UNREACHABLE')) throw err;
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+        res = await attempt();
     }
 
     const json = await parseBody(res);
     if (!res.ok) throw describeError(res.status, json);
     return json as T;
+}
+
+// ── Minting a secret key from a Metrc login ────────────────────────────────
+
+/**
+ * What T3 needs to log in to Metrc as someone: the same fields the dash asks
+ * for. Colorado adds an email, Michigan a TOTP seed. None of it is stored or
+ * logged here; T3 keeps it encrypted behind the key it hands back.
+ */
+export interface MetrcLoginInput {
+    username: string;
+    password: string;
+    hostname: string;
+    email?: string;
+    otpSeed?: string;
+}
+
+const loginBody = (login: MetrcLoginInput) => ({
+    username: login.username,
+    password: login.password,
+    hostname: login.hostname,
+    ...(login.email ? { email: login.email } : {}),
+    ...(login.otpSeed ? { otpSeed: login.otpSeed } : {}),
+});
+
+/** These `/v2/auth/*` endpoints take no key; they are how a key comes to exist. */
+async function unauthenticatedPost(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
+    const res = await rawFetch(buildUrl(path), {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await parseBody(res) };
+}
+
+const metrcLoginRejected = (hostname: string) =>
+    new T3Error(`Metrc did not accept that username and password for ${hostname}. Check them by signing in at https://${hostname} and try again.`, 401, 'METRC_LOGIN_REJECTED');
+
+/**
+ * POST /v2/auth/credentials — a free endpoint that just logs the person into
+ * Metrc and returns a short-lived JWT we discard. Used as a pre-flight so a
+ * typo in the password is reported as exactly that, with one failed Metrc
+ * login rather than several. Not usable for Michigan (wants a live OTP, not the seed).
+ */
+export async function t3CheckMetrcLogin(login: MetrcLoginInput): Promise<void> {
+    const { status, body } = await unauthenticatedPost('/v2/auth/credentials', loginBody({ ...login, otpSeed: undefined }));
+    if (status === 401 || status === 403) throw metrcLoginRejected(login.hostname);
+    if (status >= 400) throw describeError(status, body);
+}
+
+export interface T3MintedKey {
+    secretKey: string;
+    /** True when T3 also registered the login under our organisation (a T3+ seat). */
+    registered: boolean;
+}
+
+/**
+ * POST /v2/auth/register — registers the Metrc login under the T3 organisation
+ * that owns `registrationSecret` (consuming one T3+ seat) and mints a secret
+ * key in the same call. 409 means the login is already in that organisation.
+ */
+export async function t3RegisterMetrcLogin(login: MetrcLoginInput, registrationSecret: string): Promise<T3MintedKey> {
+    const { status, body } = await unauthenticatedPost('/v2/auth/register', { ...loginBody(login), registrationSecret });
+    const o = (body && typeof body === 'object' ? body : {}) as { secretKey?: string; detail?: string };
+    if (status === 409) throw new T3Error('Already registered under this organisation.', 409, 'ALREADY_REGISTERED');
+    if (status === 402) throw new T3Error('The T3+ organisation has no free seats (or no active subscription), so this Metrc login cannot be added right now.', 402, 'T3_SEATS');
+    if (status === 401) {
+        // T3 answers 401 for both a bad Metrc login and a bad registration secret.
+        throw new T3Error(o.detail ?? 'T3 rejected the registration: Metrc login failed or the registration secret is wrong.', 401, 'REGISTER_REJECTED');
+    }
+    if (status >= 400) throw describeError(status, body);
+    if (!o.secretKey) throw new T3Error('T3 registered the login but returned no secret key.', 502, 'NO_SECRET_KEY');
+    return { secretKey: o.secretKey, registered: true };
+}
+
+/** POST /v2/auth/secretkey — mints a key for a login T3 already knows (or any login, without a T3+ seat). */
+export async function t3MintSecretKey(login: MetrcLoginInput): Promise<T3MintedKey> {
+    const { status, body } = await unauthenticatedPost('/v2/auth/secretkey', loginBody(login));
+    const o = (body && typeof body === 'object' ? body : {}) as { secretKey?: string };
+    if (status === 401 || status === 403) throw metrcLoginRejected(login.hostname);
+    if (status >= 400) throw describeError(status, body);
+    if (!o.secretKey) throw new T3Error('T3 returned no secret key.', 502, 'NO_SECRET_KEY');
+    return { secretKey: o.secretKey, registered: false };
 }
 
 // ── Account ────────────────────────────────────────────────────────────────
@@ -174,6 +314,8 @@ export interface T3WhoAmI {
     hasT3plus?: boolean;
     t3plusSubscriptionTier?: string | null;
     subscriptionStatus?: string | null;
+    /** 'reports' on the basic tier (only `/report` endpoints), 'full' on Team/Enterprise. */
+    t3plusApiAccessLevel?: string | null;
 }
 
 export const t3WhoAmI = () => t3Request<T3WhoAmI>('/v2/auth/whoami');
@@ -185,6 +327,14 @@ export const t3PackagePermissions = (licenseNumber: string) =>
     t3Request<string[]>('/v2/permissions', { query: { licenseNumber, view: 'packages' } });
 
 export const grantsAction = (permissions: string[], action: string) => permissions.some(p => p.split(':')[1] === action);
+
+/**
+ * Metrc permissions on the plants view for one licence, e.g. "plants/vegetative".
+ * A manufacturing licence has none, which is how the sync knows to skip its
+ * cultivation lists instead of getting 401s from pages Metrc won't show.
+ */
+export const t3PlantPermissions = (licenseNumber: string) =>
+    t3Request<string[]>('/v2/permissions', { query: { licenseNumber, view: 'plants' } });
 
 // ── Collections ────────────────────────────────────────────────────────────
 
@@ -215,24 +365,197 @@ export interface T3Package {
     quantity?: number;
     unitOfMeasureAbbreviation?: string;
     unitOfMeasureName?: string;
+    unitOfMeasureQuantityType?: string;
     item?: {
+        id?: number;
         name?: string;
         productCategoryName?: string;
         strainName?: string | null;
         unitWeight?: number | null;
         unitWeightUnitOfMeasureAbbreviation?: string | null;
         unitOfMeasureName?: string;
+        quantityTypeName?: string;
     } | null;
     sourcePackageLabels?: string | null;
+    sourceHarvestNames?: string | null;
     productionBatchNumber?: string | null;
     labTestingStateName?: string;
     isOnHold?: boolean;
     isInTransit?: boolean;
     isFinished?: boolean;
     isTestingSample?: boolean;
+    isProductionBatch?: boolean;
+    isTradeSample?: boolean;
+    isDonation?: boolean;
     packagedDate?: string | null;
+    finishedDate?: string | null;
+    lastModified?: string | null;
     locationName?: string | null;
+    note?: string | null;
 }
+
+// ── Sync lists (Metrc → NeuroCann mirror; see utils/metrcSync.ts) ──────────
+
+/** GET /v2/items — the licence's registered product items. */
+export interface T3Item {
+    id: number;
+    name: string;
+    productCategoryName?: string;
+    productCategoryTypeName?: string;
+    quantityTypeName?: string;
+    unitOfMeasureName?: string;
+    strainName?: string | null;
+    unitWeight?: number | null;
+    unitWeightUnitOfMeasureAbbreviation?: string | null;
+    isUsed?: boolean;
+    isArchived?: boolean;
+    lastModified?: string | null;
+}
+
+/** GET /v2/strains */
+export interface T3Strain {
+    id: number;
+    name: string;
+    testingStatus?: string;
+    isUsed?: boolean;
+    isArchived?: boolean;
+}
+
+/** GET /v2/locations/active */
+export interface T3Location {
+    id: number;
+    name: string;
+    locationTypeName?: string;
+    forPlants?: boolean;
+    forPlantBatches?: boolean;
+    forHarvests?: boolean;
+    forPackages?: boolean;
+    isArchived?: boolean;
+}
+
+const ITEM_MASK = [
+    'id', 'name', 'productCategoryName', 'productCategoryTypeName', 'quantityTypeName', 'unitOfMeasureName',
+    'strainName', 'unitWeight', 'unitWeightUnitOfMeasureAbbreviation', 'isUsed', 'isArchived', 'lastModified',
+].join(',');
+const STRAIN_MASK = 'id,name,testingStatus,isUsed,isArchived';
+const LOCATION_MASK = 'id,name,locationTypeName,forPlants,forPlantBatches,forHarvests,forPackages,isArchived';
+const SYNC_PACKAGE_MASK = [
+    'id', 'label', 'licenseNumber', 'quantity', 'unitOfMeasureAbbreviation', 'unitOfMeasureName', 'unitOfMeasureQuantityType',
+    'item.id', 'item.name', 'item.productCategoryName', 'item.strainName', 'item.unitWeight', 'item.unitWeightUnitOfMeasureAbbreviation',
+    'item.unitOfMeasureName', 'item.quantityTypeName',
+    'sourcePackageLabels', 'sourceHarvestNames', 'productionBatchNumber', 'labTestingStateName',
+    'isOnHold', 'isInTransit', 'isFinished', 'isTestingSample', 'isProductionBatch', 'isTradeSample', 'isDonation',
+    'packagedDate', 'finishedDate', 'lastModified', 'locationName', 'note',
+].join(',');
+
+/** A first full pull across a busy licence can run past 20 pages of 500. */
+const SYNC_MAX_PAGES = 60;
+
+/**
+ * One package list (`/v2/packages/active|onhold|intransit|inactive`) for a
+ * licence, optionally only rows Metrc modified at or after `since`
+ * (`lastModified__gte:<ISO8601>`, a datetime filter per the T3 spec).
+ */
+export const t3PackageList = (path: string, licenseNumber: string, since?: Date) =>
+    t3Collection<T3Package>(path, {
+        licenseNumber,
+        filter: since ? `lastModified__gte:${since.toISOString()}` : undefined,
+        collectionMask: SYNC_PACKAGE_MASK,
+    }, SYNC_MAX_PAGES);
+
+export const t3Items = (licenseNumber: string, since?: Date) =>
+    t3Collection<T3Item>('/v2/items', {
+        licenseNumber,
+        filter: since ? `lastModified__gte:${since.toISOString()}` : undefined,
+        collectionMask: ITEM_MASK,
+    }, SYNC_MAX_PAGES);
+
+/** Strains and locations carry no lastModified in T3, so they are always a full pull. */
+export const t3Strains = (licenseNumber: string) =>
+    t3Collection<T3Strain>('/v2/strains', { licenseNumber, collectionMask: STRAIN_MASK }, SYNC_MAX_PAGES);
+
+export const t3Locations = (licenseNumber: string) =>
+    t3Collection<T3Location>('/v2/locations/active', { licenseNumber, collectionMask: LOCATION_MASK }, SYNC_MAX_PAGES);
+
+/** GET /v2/plantbatches/active|inactive — Metrc's immature plants (NeuroCann nursery batches). */
+export interface T3PlantBatch {
+    id: number;
+    name: string;
+    plantBatchTypeName?: string | null;
+    locationName?: string | null;
+    strainName?: string | null;
+    untrackedCount?: number;
+    trackedCount?: number;
+    packagedCount?: number;
+    destroyedCount?: number;
+    harvestedCount?: number;
+    plantedDate?: string | null;
+    isOnHold?: boolean;
+    lastModified?: string | null;
+}
+
+/** GET /v2/harvests/active|inactive */
+export interface T3Harvest {
+    id: number;
+    name: string;
+    harvestTypeName?: string | null;
+    sourceStrainNames?: string | null;
+    dryingLocationName?: string | null;
+    currentWeight?: number;
+    totalWasteWeight?: number;
+    totalWetWeight?: number;
+    plantCount?: number;
+    unitOfWeightAbbreviation?: string | null;
+    isOnHold?: boolean;
+    harvestStartDate?: string | null;
+    isFinished?: boolean;
+    finishedDate?: string | null;
+    lastModified?: string | null;
+}
+
+/** GET /v2/plants/vegetative|flowering|inactive — tagged plants. */
+export interface T3Plant {
+    id: number;
+    label: string;
+    stateName?: string | null;
+    growthPhaseName?: string | null;
+    plantBatchName?: string | null;
+    plantBatchId?: number | null;
+    strainName?: string | null;
+    locationName?: string | null;
+    harvestId?: number | null;
+    harvestedDate?: string | null;
+    isOnHold?: boolean;
+    plantedDate?: string | null;
+    vegetativeDate?: string | null;
+    floweringDate?: string | null;
+    destroyedDate?: string | null;
+    lastModified?: string | null;
+}
+
+const PLANT_BATCH_MASK = [
+    'id', 'name', 'plantBatchTypeName', 'locationName', 'strainName', 'untrackedCount', 'trackedCount',
+    'packagedCount', 'destroyedCount', 'harvestedCount', 'plantedDate', 'isOnHold', 'lastModified',
+].join(',');
+const HARVEST_MASK = [
+    'id', 'name', 'harvestTypeName', 'sourceStrainNames', 'dryingLocationName', 'currentWeight', 'totalWasteWeight',
+    'totalWetWeight', 'plantCount', 'unitOfWeightAbbreviation', 'isOnHold', 'harvestStartDate', 'isFinished', 'finishedDate', 'lastModified',
+].join(',');
+const PLANT_MASK = [
+    'id', 'label', 'stateName', 'growthPhaseName', 'plantBatchName', 'plantBatchId', 'strainName', 'locationName',
+    'harvestId', 'harvestedDate', 'isOnHold', 'plantedDate', 'vegetativeDate', 'floweringDate', 'destroyedDate', 'lastModified',
+].join(',');
+
+const sinceFilter = (since?: Date) => (since ? `lastModified__gte:${since.toISOString()}` : undefined);
+
+export const t3PlantBatchList = (path: string, licenseNumber: string, since?: Date) =>
+    t3Collection<T3PlantBatch>(path, { licenseNumber, filter: sinceFilter(since), collectionMask: PLANT_BATCH_MASK }, SYNC_MAX_PAGES);
+
+export const t3HarvestList = (path: string, licenseNumber: string, since?: Date) =>
+    t3Collection<T3Harvest>(path, { licenseNumber, filter: sinceFilter(since), collectionMask: HARVEST_MASK }, SYNC_MAX_PAGES);
+
+export const t3PlantList = (path: string, licenseNumber: string, since?: Date) =>
+    t3Collection<T3Plant>(path, { licenseNumber, filter: sinceFilter(since), collectionMask: PLANT_MASK }, SYNC_MAX_PAGES);
 
 const PACKAGE_MASK = [
     'id', 'label', 'licenseNumber', 'quantity', 'unitOfMeasureAbbreviation',

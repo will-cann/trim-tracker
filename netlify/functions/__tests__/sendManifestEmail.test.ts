@@ -10,6 +10,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const resolveContext = vi.fn();
+// No database in unit tests: the company has no self-serve connection, so the deploy key + allowlist apply.
+vi.mock('../utils/metrcConnectionStore', () => ({
+    findConnection: async () => null,
+    activeConnectionCompanyIds: async () => [],
+}));
+
 vi.mock('../utils/auth', async () => {
     const actual = await vi.importActual<typeof import('../utils/auth')>('../utils/auth');
     return { ...actual, resolveContext: (...a: unknown[]) => resolveContext(...a) };
@@ -121,5 +127,12 @@ describe('send-manifest-email validation', () => {
         sendManifestEmail.mockResolvedValue({ success: false, error: 'boom', fromAddress: 'x@y.z' });
         const res = await call({ to: 'a@b.co', files: [goodFile] }, auth);
         expect(res.statusCode).toBe(502);
+    });
+
+    it('uses application/octet-stream for .t3csv attachments so clients keep the .t3csv extension', async () => {
+        const { manifestAttachmentType } = await vi.importActual<typeof import('../utils/email')>('../utils/email');
+        expect(manifestAttachmentType('Proper-5718_MAN000043_transfer.t3csv')).toBe('application/octet-stream');
+        expect(manifestAttachmentType('Proper-5718_CUL000030_transfer.T3CSV')).toBe('application/octet-stream');
+        expect(manifestAttachmentType('export.csv')).toBe('text/csv');
     });
 });

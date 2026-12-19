@@ -57,8 +57,7 @@ export function T3StatusCard() {
       {s && !s.configured && (
         <Notice tone="blue">
           <p className="text-xs">
-            Not configured. On the server, set <span className="font-mono">T3_API_KEY</span> to a secret key from api.trackandtrace.tools/v2/pages/secret-key and{' '}
-            <span className="font-mono">T3_MODE</span> to read-only, sandbox or live.
+            Your company has no Metrc connection. A director connects one with their Metrc login (or a T3 secret key) in NeuroCann → Settings → Metrc, or by reloading this page and following the connect screen.
           </p>
         </Notice>
       )}
@@ -72,6 +71,7 @@ export function T3StatusCard() {
           <p className="text-xs text-gray-500">
             T3+ {s.hasT3plus ? `active${s.subscriptionTier ? ` (${s.subscriptionTier})` : ''}` : 'missing'}
             {s.subscriptionStatus && s.subscriptionStatus !== 'active' ? ` · subscription ${s.subscriptionStatus}` : ''}
+            {s.apiAccessLevel ? ` · API access: ${s.apiAccessLevel}` : ''}
           </p>
           <p className="text-xs text-gray-500">{MODE_HINT[s.mode]}</p>
           {s.error && <Notice tone="amber">{s.error}</Notice>}

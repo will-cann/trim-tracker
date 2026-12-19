@@ -225,9 +225,14 @@ export const useAIChat = ({
             }
         } catch (error) {
             const isNetworkError = error instanceof TypeError || (error instanceof Error && error.message.includes('fetch'));
+            const serverDetail = error instanceof Error && error.message.startsWith('AI parsing failed: ')
+                ? error.message.slice('AI parsing failed: '.length)
+                : null;
             const hint = isNetworkError
                 ? 'It looks like there was a connection issue. Check your network and try again.'
-                : 'I had trouble understanding that. Try rephrasing, or use one of these examples:';
+                : serverDetail
+                    ? `The AI service returned an error: ${serverDetail}\n\nTry again in a moment, or use one of these examples:`
+                    : 'I had trouble understanding that. Try rephrasing, or use one of these examples:';
             addMessage('assistant', `${hint}\n\n` +
                 '- **Trim sessions** — "Start a session with OG Kush, 500g"\n' +
                 '- **Batches** — "Add 3 batches of Blue Dream at 750g each"\n' +
@@ -382,6 +387,10 @@ export const useAIChat = ({
                         return { type: action.type, label: 'Planting created', summary: [d.strainName, d.count && `${d.count} plants`].filter(Boolean).join(' · '), navigateTo: 'plant-map' as const };
                     case 'move_plants':
                         return { type: action.type, label: 'Plants moved', summary: [d.strain, d.targetRoomName].filter(Boolean).join(' → '), navigateTo: 'plant-map' as const };
+                    case 'log_plant_health_event':
+                        return { type: action.type, label: 'Plant issue logged', summary: [d.contaminant?.replace(/_/g, ' '), d.strain, d.severity && `severity ${d.severity}/5`].filter(Boolean).join(' · '), navigateTo: 'plant-map' as const };
+                    case 'place_plants':
+                        return { type: action.type, label: 'Plants placed', summary: [d.roomName, d.placements?.length && `${d.placements.length} cells`].filter(Boolean).join(' · '), navigateTo: 'plant-map' as const };
                     case 'change_plant_phase':
                         return { type: action.type, label: 'Phase changed', summary: [d.strain, d.targetPhase].filter(Boolean).join(' → '), navigateTo: 'plant-map' as const };
                     case 'destroy_plants':

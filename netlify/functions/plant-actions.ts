@@ -2,6 +2,7 @@ import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { captureError } from './utils/sentry';
 import { resolveContext, authorize } from './utils/auth';
+import { settleTableScoresForRooms } from './utils/tableScores';
 
 type ActionType = 'destroy' | 'change-phase' | 'change-room' | 'plant-health';
 
@@ -15,6 +16,8 @@ interface ActionPayload {
     uppotCount?: number;        // nursery → veg: how many plants to keep (rest culled)
     // change-room
     targetRoomId?: string;
+    /** Optional grid cells in the target room (from the move planner). */
+    placements?: Array<{ plantId: string; row: number; col: number }>;
     // plant-health
     health?: number;
     contaminants?: string[];
@@ -53,6 +56,7 @@ export const handler: Handler = async (event) => {
         switch (action) {
             case 'destroy': {
                 if (isPlants) {
+                    const leavingRooms = await roomsOf(context.companyId, plantIds);
                     const result = await sql`
                         UPDATE plants
                         SET growth_phase = 'destroyed',
@@ -62,6 +66,7 @@ export const handler: Handler = async (event) => {
                             AND growth_phase != 'destroyed'
                     `;
                     affectedCount = result.rows.length || plantIds.length;
+                    await settleQuietly(context.companyId, leavingRooms);
                 } else {
                     // For plant batches, just delete them
                     const result = await sql`
@@ -172,12 +177,17 @@ export const handler: Handler = async (event) => {
                 }
 
                 // ── Individual plants: phase change queries ──
+                // A grid position belongs to a room: moving rooms clears it.
+                const clearPos = !!targetRoomId;
+                const leavingRooms = targetPhase === 'harvested' || targetPhase === 'destroyed' ? await roomsOf(context.companyId, plantIds) : [];
                 if (targetPhase === 'vegetative') {
                     await sql`
                         UPDATE plants
                         SET growth_phase = 'vegetative',
                             vegetative_date = NOW(),
-                            room_id = COALESCE(${targetRoomId || null}::uuid, room_id)
+                            room_id = COALESCE(${targetRoomId || null}::uuid, room_id),
+                            position_row = CASE WHEN ${clearPos} THEN NULL ELSE position_row END,
+                            position_col = CASE WHEN ${clearPos} THEN NULL ELSE position_col END
                         WHERE id = ANY(${plantIds}::uuid[]) AND company_id = ${context.companyId}
                     `;
                 } else if (targetPhase === 'flowering') {
@@ -186,7 +196,9 @@ export const handler: Handler = async (event) => {
                         SET growth_phase = 'flowering',
                             flowering_date = NOW(),
                             target_harvest_date = COALESCE(${harvestDate}::date, target_harvest_date),
-                            room_id = COALESCE(${targetRoomId || null}::uuid, room_id)
+                            room_id = COALESCE(${targetRoomId || null}::uuid, room_id),
+                            position_row = CASE WHEN ${clearPos} THEN NULL ELSE position_row END,
+                            position_col = CASE WHEN ${clearPos} THEN NULL ELSE position_col END
                         WHERE id = ANY(${plantIds}::uuid[]) AND company_id = ${context.companyId}
                     `;
                 } else if (targetPhase === 'harvested') {
@@ -207,6 +219,7 @@ export const handler: Handler = async (event) => {
                     `;
                 }
                 affectedCount = plantIds.length;
+                await settleQuietly(context.companyId, leavingRooms);
 
                 // ── Automatic tag assignment ──
                 // Check if this transition should assign tags
@@ -321,10 +334,30 @@ export const handler: Handler = async (event) => {
                 }
 
                 if (isPlants) {
+                    // Positions are per-room, so a move clears them unless the
+                    // caller supplied cells in the destination grid.
                     await sql`
-                        UPDATE plants SET room_id = ${targetRoomId}
+                        UPDATE plants SET room_id = ${targetRoomId}, position_row = NULL, position_col = NULL
                         WHERE id = ANY(${plantIds}::uuid[]) AND company_id = ${context.companyId}
                     `;
+                    const placements = (payload.placements ?? []).filter(p =>
+                        plantIds.includes(p.plantId) && Number.isInteger(p.row) && Number.isInteger(p.col) && p.row >= 0 && p.col >= 0);
+                    for (const p of placements) {
+                        // Bump whoever is on the cell, then take it. Out-of-grid cells are ignored.
+                        await sql`
+                            UPDATE plants SET position_row = NULL, position_col = NULL
+                            WHERE company_id = ${context.companyId} AND room_id = ${targetRoomId}
+                              AND position_row = ${p.row} AND position_col = ${p.col}
+                              AND growth_phase IN ('vegetative', 'flowering') AND id != ${p.plantId}::uuid
+                        `;
+                        await sql`
+                            UPDATE plants p SET position_row = ${p.row}, position_col = ${p.col}
+                            FROM rooms r
+                            WHERE p.id = ${p.plantId}::uuid AND p.company_id = ${context.companyId}
+                              AND r.id = p.room_id
+                              AND r.layout_rows > ${p.row} AND r.layout_cols > ${p.col}
+                        `;
+                    }
                 } else {
                     await sql`
                         UPDATE plant_batches SET room_id = ${targetRoomId}
@@ -387,3 +420,25 @@ export const handler: Handler = async (event) => {
         };
     }
 };
+
+/** Rooms the given plants are in right now (before an update moves or ends them). */
+async function roomsOf(companyId: string, plantIds: string[]): Promise<string[]> {
+    const { rows } = await sql`
+        SELECT DISTINCT room_id FROM plants
+        WHERE id = ANY(${plantIds}::uuid[]) AND company_id = ${companyId} AND room_id IS NOT NULL
+    `;
+    return rows.map((r: any) => r.room_id);
+}
+
+/**
+ * Harvested or destroyed plants may have emptied a room tracked by table; its
+ * open bud-rot scores are then over. Never fails the action itself.
+ */
+async function settleQuietly(companyId: string, roomIds: string[]): Promise<void> {
+    if (!roomIds.length) return;
+    try {
+        await settleTableScoresForRooms(companyId, roomIds);
+    } catch (err) {
+        console.warn('[plant-actions] could not settle table scores', err);
+    }
+}

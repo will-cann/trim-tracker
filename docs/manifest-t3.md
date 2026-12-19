@@ -43,11 +43,30 @@ subscription, the licences it can see and whether Metrc grants
 The picker signs in with the same Auth0 application as the main app
 (`src/manifest/auth.tsx`; callbacks return to `/manifest`). Every manifest
 function (`t3-*`, `parse-invoice`, `send-manifest-email`) requires that Bearer
-token **and** the caller's company to be listed in `MANIFEST_COMPANY_IDS`
-(comma-separated company UUIDs). The allowlist is what actually protects the
-Metrc data: `resolveContext()` auto-provisions a company for any new Auth0 signup,
-so a token alone would let anyone who can register read the facility's inventory.
-Unset = every manifest function answers 403.
+token **and** one of:
+
+- the caller's company has its own Metrc connection (a T3 key a director pasted
+  into **Settings → Metrc**; stored encrypted in `metrc_connections`, see
+  `docs/metrc-sync.md`), or
+- the caller's company is listed in `MANIFEST_COMPANY_IDS` (comma-separated
+  company UUIDs) on a deploy that carries `T3_API_KEY`.
+
+The allowlist is what protects a *deploy-wide* key: `resolveContext()`
+auto-provisions a company for any new Auth0 signup, so a token alone would let
+anyone who can register read the facility's inventory through the site's key. A
+company's own key only ever reaches that company's Metrc, so a stored connection
+is enough on its own. With neither, every manifest function answers 403 and the
+message points at Settings → Metrc.
+
+The picker enforces this up front: `ConnectMetrcGate` (`src/manifest/components/`)
+asks `metrc-connection` for the company's status on load and, when there is
+neither a stored connection nor a deploy key, shows a **Connect your Metrc first**
+screen instead of the pick list. A director or admin connects right there (same
+handler and encryption as Settings → Metrc), by **signing in with their Metrc
+login** when the server can mint keys (below) or by pasting a T3 secret key;
+anyone else is told to ask a director. If the status call itself fails the gate
+opens and the per-function 403s take over, so an outage never locks people out
+of a list they already loaded.
 
 Within an allowlisted company any role can scan, read invoices, check packages
 and dry-run a transfer; **submitting** a transfer to Metrc additionally needs the
@@ -63,25 +82,65 @@ message quotes your company id, which is what goes in `MANIFEST_COMPANY_IDS`.
 
 ## Setup
 
-1. Sign in to T3 (dash.trackandtrace.tools) with the Metrc login that owns the
-   facility licences and make sure it has an active T3+ subscription.
+### Self-serve with a Metrc login (preferred)
+
+Set `T3_REGISTRATION_SECRET` on the site to NeuroCann's T3 organisation
+registration secret (dash.trackandtrace.tools → organisation; rotatable). The
+connect form in Settings → Metrc and on the picker's gate then leads with
+**Sign in with Metrc**: state host, username, password (Colorado adds the login
+email, Michigan the authenticator seed) and the mode. `metrc-connection` POSTs
+`{ metrcLogin, mode }` and `mintKeyFromMetrcLogin()` (`utils/metrcConnections.ts`)
+turns it into a key with T3's own auth endpoints (`utils/t3.ts`):
+
+1. `POST /v2/auth/credentials` — a free login check, so a wrong password costs
+   one failed Metrc login and is reported as exactly that (skipped for Michigan,
+   which wants a live OTP rather than the seed).
+2. `POST /v2/auth/register` with the registration secret — T3 validates the
+   login against Metrc, registers it under our T3+ organisation (one seat) and
+   returns a secret key. 409 means it is already in the organisation, so
+3. `POST /v2/auth/secretkey` mints a plain key for the known login.
+
+The key is then verified and stored exactly as a pasted one. The password
+transits the Netlify function and is never stored or logged; T3 keeps the
+credentials encrypted behind the key, the same as a key made on their dash.
+Error codes: `METRC_LOGIN_REJECTED` (400), `REGISTRATION_SECRET` (503, our
+secret is stale), `T3_SEATS` (503, organisation full; the message offers the
+key path). The form's "Paste it instead" link falls back to the key flow.
+Without `T3_REGISTRATION_SECRET` the status reports `metrcLoginAvailable:
+false` and only the key form shows.
+
+### Self-serve with a T3 secret key
+
+1. Sign in to T3 (dash.trackandtrace.tools) with a Metrc login for the facility
+   (a view-only employee if possible) and add an active T3+ subscription.
 2. Generate a secret key at <https://api.trackandtrace.tools/v2/pages/secret-key>
    (or `POST /v2/auth/secretkey`). The key is bound to that Metrc username and
    password; rotating the password invalidates it.
-3. In Netlify env vars set `T3_API_KEY` to the key, `T3_MODE` (below) and
-   `MANIFEST_COMPANY_IDS` (above).
+3. In NeuroCann, a director opens **Settings → Metrc**, pastes the key, picks
+   read-only (default) or transfers allowed, and connects. The server checks the
+   key with T3 before saving it and stores it encrypted. The mode can be changed
+   there later; it plays the role `T3_MODE` plays below.
 4. Open `/manifest`, sign in, then Settings → *Metrc via T3* → **Check connection**.
 
-The key never reaches the browser. All T3 calls go through
+### Deploy key (one site per customer)
+
+1–2 as above, then in that site's Netlify env vars set `T3_API_KEY` to the key,
+`T3_MODE` (below) and `MANIFEST_COMPANY_IDS` (above). This is how Proper was set
+up before self-serve existed and still works.
+
+The key never reaches the browser either way. All T3 calls go through
 `netlify/functions/t3-status.ts`, `t3-verify-packages.ts` and
-`t3-create-transfer.ts`, which share the client in `utils/t3.ts`.
+`t3-create-transfer.ts`, which share the client in `utils/t3.ts`; each handler
+gets the company's credentials from `authorizeManifestRequest` (`auth.t3`) and
+wraps its calls in `withT3(...)`.
 
 ## A dedicated deploy per customer (Proper)
 
-A T3 key is a customer's Metrc login. Don't put it in the shared production
-site's env: give each customer whose Metrc we touch its own Netlify site, deployed
-from the same repo and branch, so the key, the mode and the allowlist are scoped
-to that deploy and the main site never has a T3 key at all.
+Before self-serve connections this was the only way to scope a key: a T3 key is a
+customer's Metrc login, so rather than put it in the shared site's env, give the
+customer its own Netlify site from the same repo and branch, with the key, the
+mode and the allowlist scoped to that deploy. It remains an option for a customer
+who wants their users on a separate hostname.
 
 For Proper:
 
@@ -111,11 +170,12 @@ For Proper:
 The main production site keeps `T3_API_KEY` unset (Metrc card shows "Not set
 up"). Code changes still ship to both sites from `main`; only env differs.
 
-## Read-only, sandbox and live (`T3_MODE`)
+## Read-only, sandbox and live (`T3_MODE` / connection mode)
 
 A T3 secret key has **no permission scoping of its own**: it does whatever the
-Metrc login behind it can do. Limiting what the picker does with it is therefore a
-deploy-level decision:
+Metrc login behind it can do. Limiting what the picker does with it is therefore
+NeuroCann's decision — the connection's mode in Settings → Metrc for a self-serve
+key, `T3_MODE` for a deploy key:
 
 | `T3_MODE`   | Reads real inventory | Transfer "Validate" | Transfer "Submit" |
 |-------------|----------------------|---------------------|-------------------|
@@ -140,6 +200,68 @@ the picker reports `SANDBOX_UNAVAILABLE`. Sandbox licences and packages are not
 the real facility's, so scanned production tags won't be found there — it is for
 rehearsing the create-transfer flow end to end, not for checking real inventory.
 
+## Loading a pick list: PDF, photo or CSV
+
+Apex gives the lead the **invoice PDF** (image-only; it doubles as the pick list
+and carries potency, lot, case ranges and the final line prices); the CSV export
+lives in the orders module and lacks prices. *Load a pick list* (`LoadScreen.tsx`)
+accepts either:
+
+- **CSV / pasted text** is parsed in the browser (`lib/pickList.ts`).
+- **PDF or image** is posted to `parse-pick-list.ts`, which sends it to Claude as
+  a document / image block (`utils/documentParse.ts` is shared with
+  `parse-invoice.ts`; model via `PICKLIST_PARSE_MODEL`, default Sonnet) and
+  returns a `PickListDocument` (`shared/manifest/pickListDocument.ts`): order,
+  buyer and licence, then per line the product, lot tag, recorded case tags or
+  ranges, cases × units, potency and price. `lib/pickListPdf.ts`
+  (`pickLinesFromDocument`) turns that into the same `PickLine[]` the CSV path
+  produces, expanding full-tag ranges with `extractRecordedTags` and keeping
+  the `(#…-…)` case pools as `recordedRanges`, and returns the final line
+  totals (after customer discount) so Review's *Wholesale prices* are
+  pre-filled from the PDF. Lines
+  with no readable quantity are skipped with a warning; a sheet with no lot
+  tags or buyer licence warns too. Reading is a few seconds; the button shows
+  the file name while it runs. Phone photos are downscaled client-side before
+  upload (`lib/documentUpload.ts`).
+
+## Picking: lot digits, scan-first, Apex tag ranges, vault walk
+
+Proper's pickers find a case by its **lot** (the source batch in Apex's Batch ID
+column), not by product name or the case's own tag, and they read the last
+digits. So:
+
+- Every pick line leads with the lot's last **7** digits (`TAG_SUFFIX_LEN` in
+  `src/manifest/lib/metrc.ts`; `LotDigits` / `TagText` in
+  `components/TagDigits.tsx`), leading zeros muted, product name beneath.
+  Scanned tags show in full with the last 7 bold.
+- **Scan any case** (`ScanAnySheet.tsx`, phone/tablet layout) opens the scanner
+  without choosing a line first. A tag Apex recorded for a line routes to it
+  offline (`matchRecorded`); anything else is looked up in Metrc
+  (`t3-verify-packages`, primary licence plus the order's other origin
+  licences) and matched on the parent lot, falling back to the item name
+  (`matchByFacts`, `lib/scanFirst.ts`). The facts are kept
+  (`mergeFacts`) so the Review check doesn't re-fetch them. Ambiguous or
+  unknown cases ask the picker which line it belongs to, or to skip it.
+- When Proper enters a PO in Apex they type the **range of case tags** packed for
+  it. `expandTagRanges` (`lib/pickList.ts`) turns `1A4…146121-1A4…146131` or the
+  shorthand `1A4…146121 to 131` in the Metrc Package ID / Note columns into
+  recorded tags (same prefix, forward only, capped at 500). Apex's own exports
+  (Proper-5718) instead put the run after the lot in **Batch ID** as short
+  suffixes, `#1A40C…128505 (#143967-143980)` or `(#291767-291905,
+  307867-307910)`; `parseSuffixRanges` (`lib/recorded.ts`) keeps those as
+  `PickLine.recordedRanges` and matches scans on trailing digits only, because
+  the cases don't always share the lot's prefix and the run is the lot's whole
+  pool, not this order's cases (so it is never offered for import). Scan-first
+  and wedge routing use `lineRecordsTag`; a scan outside what Apex recorded is
+  flagged in amber (`addScan` warnings), not blocked, since Apex's record can
+  be stale.
+- Pick lists are sorted to the **vault walk** (`lib/vaultOrder.ts`): stops are
+  matched from brand / category / name, and Settings → *Vault walk order*
+  (`VaultWalkCard.tsx`) lets the lead drag the stops into the order the room is
+  actually laid out. The walk is saved per device
+  (`manifest-picker:vault-walk:v1`) and re-sorts the loaded list; lines that
+  match no stop go last.
+
 ## Operational notes
 
 - Package lookups OR up to 40 `label__eq` filters per request, so an order costs
@@ -157,3 +279,40 @@ rehearsing the create-transfer flow end to end, not for checking real inventory.
   the submission and tells the user where to look.
 - Submission is blocked in the UI for the bundled sample order and whenever new
   scans have been added since the last Metrc check.
+- Proper's cases carry two labels: the blue Metrc tag (Code 128, the one the
+  picker needs) on the side and a white Lucid Green "Enhanced CaseID" QR on the
+  front, which is the one a picker sees first. Scanning the QR
+  (`https://qr.lcdg.io/c/<id>`, or a unit's LucidID `https://qr.lcdg.io/<id>`)
+  is recognised by `src/manifest/lib/lucidGreen.ts` and answered with "that's
+  the CaseID label, scan the blue Metrc barcode" instead of the generic
+  "not a Metrc tag". Lucid Green's API could resolve a CaseID to its Metrc tag
+  if Proper has access; not wired.
+
+## Usage visibility and outcome reporting (migration 071)
+
+`migrations/071_manifest_sessions.sql` adds two multi-tenant tables:
+
+- `manifest_sessions` — one idempotent row per picked order (client-generated
+  UUID persisted on `OrderState.telemetry`), tracking source kind, device
+  layout, scan counts/sources, wholesale value, pick duration timestamps,
+  cumulative issues caught before manifesting (retained even after a bad case
+  is swapped out and re-checked clean), and delivery outcomes (exports, emails,
+  Metrc dry-run validations, live submissions and manifest numbers). Sample
+  orders are flagged `is_sample = true` and excluded from outcome totals by
+  default.
+- `manifest_events` — append-only log written automatically by every manifest
+  Netlify function (`parse-pick-list`, `parse-invoice`, `t3-status`,
+  `t3-verify-packages`, `t3-create-transfer`, `send-manifest-email`, linked via
+  `X-Manifest-Session-Id`) plus client milestones posted to
+  `manifest-telemetry.ts`. Writes are best-effort and never block picking.
+
+`get-manifest-analytics.ts` serves the **Reports → Manifest** tab
+(`ManifestOutcomes.tsx`, including CSV export), and `utils/metrics.ts` records
+30-day manifest totals (`manifest.orders_30d`, `manifest.cases_30d`,
+`manifest.issues_caught_30d`, `manifest.transfers_submitted_30d`) in nightly
+`metric_snapshots`. Apply migration 071 to dev and prod:
+
+```bash
+node scripts/run-migration.mjs migrations/071_manifest_sessions.sql
+node scripts/run-migration.mjs --prod migrations/071_manifest_sessions.sql
+```

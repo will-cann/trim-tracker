@@ -3,6 +3,9 @@ import { resolveContext } from './utils/auth';
 import { sql } from './utils/db';
 import { checkRateLimit } from './utils/rateLimit';
 import { withSentry, captureError } from './utils/sentry';
+import { normalizeContaminant } from '../../shared/plantMap/health';
+import { buildHotspotSummary, buildRoomLayout } from './utils/plantMap';
+import { METRIC_DEFINITIONS, METRIC_KEYS, summarizeLatest } from './utils/metrics';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 
@@ -35,13 +38,17 @@ const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 // accumulated string when the block closes.
 
 interface ParsedAnthropicContentBlock {
-    type: 'text' | 'tool_use';
+    type: 'text' | 'tool_use' | 'thinking' | 'redacted_thinking';
     // For text blocks
     text?: string;
     // For tool_use blocks
     id?: string;
     name?: string;
     input?: unknown;
+    // For thinking / redacted_thinking blocks (must be passed back verbatim in tool-use loops)
+    thinking?: string;
+    signature?: string;
+    data?: string;
 }
 
 interface ParsedAnthropicResponse {
@@ -79,6 +86,9 @@ async function consumeAnthropicStream(
         toolInputJson?: string;
     }
     let current: InFlightBlock | null = null;
+    // An `error` event ends the stream with no content; without this the
+    // caller would see an empty reply and never learn why.
+    let streamError: string | null = null;
 
     let buffer = '';
 
@@ -99,12 +109,17 @@ async function consumeAnthropicStream(
             case 'content_block_start': {
                 const index = typeof data.index === 'number' ? data.index : -1;
                 const cb = (data.content_block || {}) as Record<string, unknown>;
-                const type = cb.type === 'tool_use' ? 'tool_use' : 'text';
-                const block: ParsedAnthropicContentBlock =
-                    type === 'tool_use'
-                        ? { type: 'tool_use', id: cb.id as string, name: cb.name as string, input: undefined }
-                        : { type: 'text', text: (cb.text as string) || '' };
-                current = { index, block, toolInputJson: type === 'tool_use' ? '' : undefined };
+                let block: ParsedAnthropicContentBlock;
+                if (cb.type === 'tool_use') {
+                    block = { type: 'tool_use', id: cb.id as string, name: cb.name as string, input: undefined };
+                } else if (cb.type === 'thinking') {
+                    block = { type: 'thinking', thinking: (cb.thinking as string) || '', signature: (cb.signature as string) || '' };
+                } else if (cb.type === 'redacted_thinking') {
+                    block = { type: 'redacted_thinking', data: (cb.data as string) || '' };
+                } else {
+                    block = { type: 'text', text: (cb.text as string) || '' };
+                }
+                current = { index, block, toolInputJson: block.type === 'tool_use' ? '' : undefined };
                 break;
             }
             case 'content_block_delta': {
@@ -116,6 +131,10 @@ async function consumeAnthropicStream(
                     if (textChunk && onTextDelta) onTextDelta(textChunk);
                 } else if (delta.type === 'input_json_delta') {
                     current.toolInputJson = (current.toolInputJson || '') + ((delta.partial_json as string) || '');
+                } else if (delta.type === 'thinking_delta') {
+                    current.block.thinking = (current.block.thinking || '') + ((delta.thinking as string) || '');
+                } else if (delta.type === 'signature_delta') {
+                    current.block.signature = (current.block.signature || '') + ((delta.signature as string) || '');
                 }
                 break;
             }
@@ -147,6 +166,11 @@ async function consumeAnthropicStream(
                 // Terminal event — nothing to do; the reader loop will exit
                 // once the stream closes.
                 break;
+            case 'error': {
+                const e = (data.error || {}) as Record<string, unknown>;
+                streamError = `${e.type || 'error'}: ${e.message || dataJson}`;
+                break;
+            }
         }
     };
 
@@ -187,11 +211,21 @@ async function consumeAnthropicStream(
     buffer += decoder.decode();
     parseBufferedEvents();
 
+    if (streamError) {
+        throw new Error(`Anthropic stream error — ${streamError}`);
+    }
+
     return {
         content: content.filter(Boolean),
         stop_reason: stopReason,
         usage,
     };
+}
+
+/** Whole-number grid dimension for create_room / update_room, or undefined when absent/invalid. */
+function gridDim(v: unknown): number | undefined {
+    const n = typeof v === 'number' ? v : typeof v === 'string' ? parseInt(v, 10) : NaN;
+    return Number.isInteger(n) && n >= 1 && n <= 60 ? n : undefined;
 }
 
 const SYSTEM_PROMPT = `You are an AI assistant for a cannabis cultivation and manufacturing application called Trim Tracker. Your job is to parse user input (natural language, voice transcripts, or CSV data) into structured actions for the application.
@@ -200,7 +234,7 @@ const SYSTEM_PROMPT = `You are an AI assistant for a cannabis cultivation and ma
 
 You have access to two kinds of tools:
 
-1. **Read-only lookup tools** (names starting with \`find_\` or \`plan_\`): find_plants, find_packages, find_human_tasks, find_bins, find_extraction_logs, plan_backward. These run server-side and return query results directly to you in the next turn. Use them to resolve fuzzy references, find specific entities, scan inventory, or compute production plans. **These do NOT consume a user action slot — you can call them freely and use the results to reason about what to do next.**
+1. **Read-only lookup tools** (names starting with \`find_\` or \`plan_\`): find_plants, find_packages, find_human_tasks, find_bins, find_extraction_logs, find_hotspots, find_metrics (daily facility metrics and trends), plan_backward. These run server-side and return query results directly to you in the next turn. Use them to resolve fuzzy references, find specific entities, scan inventory, or compute production plans. **These do NOT consume a user action slot — you can call them freely and use the results to reason about what to do next.**
 
 2. **Mutation tools** (everything else): plants, extraction_run, create_harvest, create_human_tasks, etc. These propose actions that the user will review and confirm. You can call multiple mutation tools in one turn; they all appear in the preview card together.
 
@@ -222,6 +256,8 @@ The application can automate these operations:
 - **Harvest Bins**: Physical containers created during the buck & bin phase. Bins hold one strain from one harvest. Lifecycle: curing → ready → in_trim → completed. Bins need regular burping/aeration during curing (the schedule varies by strain and conditions). When ready, bins are sent to the trim team.
 - **Plants (unified tool)**: Use the \`plants\` tool for all plant operations — create plantings, move between rooms, change growth phase, update health, destroy. The tool has a single \`action\` field that discriminates. Plant health is tracked per **(strain, room, entity)** — all plants of the same strain in the same room share one health value and contaminants list, matching how cultivators reason about plant groups. Don't try to express per-plant health; update the group. For scheduled plantings ("next week we're starting 50 Gelato clones"), set \`plannedFor\` on the create action to produce a scheduled human task instead of an immediate commit.
 - **Fuzzy plant references**: The plant map is NOT pushed into context — call \`find_plants\` with a query before acting on any plant reference. Pass (strainName, roomName, phase, contaminants) as filters, then use the returned IDs in a subsequent \`plants\` call. This applies in both interactive and ambient modes.
+- **Room grids from conversation**: "Flower 1 has 4 benches with 8 plants each" / "set up Veg 2 as 3 tables of 12" → \`update_room\` (or \`create_room\`) with layoutRows = benches and layoutCols = positions per bench. Ask for the two numbers if the user wants a room mapped but gives only one. Positions inside the grid are then set on the plant map ("Auto-place by cohort") or with \`place_plants\`.
+- **Plant mapping / bud rot hot spots**: Rooms can have a bench grid (rows × columns) and each plant a cell (row/col, 1-indexed when people say "bench 2, fourth from the left"). Individual observations go through \`plants\` with action=log_issue — one issue key (e.g. botrytis for "bud rot", "grey mold", "mold on the cola"), a severity 1–5 (1 trace, 3 moderate, 5 critical), optional note, and optionally the cell. This is per-PLANT (unlike update_health, which is per group) and feeds the hot-spot map and the move planner, so prefer log_issue whenever the user describes a specific sick plant or a specific spot. Use \`find_hotspots\` to answer "where is the bud rot", "which rooms/strains keep getting PM", or "what should I move" — pass roomId/roomName to get that room's move plan (cull / isolate / relocate / inspect with target cells). Plants are sorted into benches by feed program, flower length and stretch; those live on the strain (Settings → Strains).
 - **Convert to Trim**: Convert a flower harvest allocation or a ready bin into a trim entry for processing.
 - **Strains**: Create new strains or remove existing ones from the system.
 - **Licenses**: Add, rename, or remove facility license numbers.
@@ -730,6 +766,7 @@ Actions (pick one via the \`action\` field):
 - change_phase: Change the growth phase of individual plants (vegetative → flowering → harvested → destroyed). Only works on individual plants, not batches. May optionally also move rooms via targetRoomName.
 - update_health: Update health score (0-100) and/or contaminants for plants/batches. Plant health is tracked per (strain, room, entity) — all plants of the same strain in the same room share one health record, matching how cultivators reason about plant groups. Identify by (strainName, sourceRoomName).
 - destroy: Destroy/remove plants or plant batches from the system. Requires identification.
+- log_issue: Log a per-plant health observation (bud rot = botrytis, PM = powdery_mildew, mites, etc.) with a severity 1–5, optional note and optional grid cell. Only for individual plants. Use this instead of update_health when the user describes a specific plant or spot — it's what the hot-spot map and the move planner are built from.
 
 Identification model (same across all non-create actions):
 - Preferred: plantBatchIds[] or plantIds[] when the IDs are known from context
@@ -739,7 +776,7 @@ Identification model (same across all non-create actions):
             properties: {
                 action: {
                     type: 'string',
-                    enum: ['create', 'move', 'change_phase', 'update_health', 'destroy'],
+                    enum: ['create', 'move', 'change_phase', 'update_health', 'destroy', 'log_issue'],
                     description: 'Which plant operation to perform.',
                 },
                 entity: {
@@ -826,7 +863,30 @@ Identification model (same across all non-create actions):
                 },
                 note: {
                     type: 'string',
-                    description: 'For update_health: optional note about the observation.',
+                    description: 'For update_health / log_issue: optional note about the observation.',
+                },
+
+                // ── log_issue specific ──
+                issue: {
+                    type: 'string',
+                    enum: ['spider_mites', 'thrips', 'whiteflies', 'aphids', 'fungus_gnats', 'powdery_mildew', 'botrytis', 'fusarium', 'verticillium', 'tobacco_mosaic_virus', 'root_aphids', 'hops_latent_viroid', 'nutrient_deficiency', 'other'],
+                    description: 'For log_issue: the single issue observed. "bud rot", "grey mold", "mold in the cola" → botrytis. "PM" → powdery_mildew.',
+                },
+                severity: {
+                    type: 'number',
+                    description: 'For log_issue: 1 trace, 2 minor, 3 moderate (default), 4 severe, 5 critical. "a little" → 2, "bad" / "took the whole cola" → 4–5.',
+                },
+                row: {
+                    type: 'number',
+                    description: 'For log_issue: 0-indexed grid row (bench) if the user names a spot. "bench 2" → 1.',
+                },
+                col: {
+                    type: 'number',
+                    description: 'For log_issue: 0-indexed grid column if the user names a spot. "fourth from the left" → 3.',
+                },
+                observedAt: {
+                    type: 'string',
+                    description: 'For log_issue: ISO date the issue was seen, if not today.',
                 },
             },
             required: ['action'],
@@ -855,6 +915,35 @@ Returns: { plants: [...], batches: [...], totalMatches } — max 20 results. Nar
                 maxHealth: { type: 'number', description: 'Only include plants with health <= this value.' },
                 entity: { type: 'string', enum: ['plant', 'batch'], description: 'Filter by entity type.' },
                 limit: { type: 'number', description: 'Max results to return (default 20, max 50).' },
+            },
+        },
+    },
+    {
+        name: 'find_hotspots',
+        description: `Where and on what the bud rot (or another spreading issue) is. Returns, per room: active issue count, count in the window, and the hottest grid cells; per strain: plants affected vs plants flowered (incidence). Pass roomId or roomName to also get that room's move plan — cull / isolate / relocate / inspect suggestions with source and destination cells — which you can turn into tasks or \`plants\` action=move calls. Use for "where's the bud rot", "which strain keeps rotting", "what should I move out of flower 1", "any hot spots before we flip".
+
+Returns: { windowDays, contaminant, rooms: [...], strains: [...], totals, plan?: { suggestions: [...], avoidCells: [...], summary } }`,
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                contaminant: { type: 'string', description: 'Issue key (default botrytis). Use "all" for every spreading issue.' },
+                days: { type: 'number', description: 'Look-back window in days (default 90). 0 = all time.' },
+                roomId: { type: 'string', description: 'Room to get a move plan for (preferred when known).' },
+                roomName: { type: 'string', description: 'Room name (fuzzy) to get a move plan for.' },
+            },
+        },
+    },
+    {
+        name: 'find_metrics',
+        description: `Facility metrics computed daily (metric_snapshots): live plants (total, by phase, by room), average plant health, plants with issues, active issues and new issues (7d) by contaminant, bud rot incidence by strain (90d), open harvests by status, harvests completed and wet weight (30d), flower trimmed (30d), active packages and grams, open/overdue tasks. Use for "how are we trending", "is bud rot getting better", "how many plants did we have last month", "what's our average health this week vs last". Returns the latest value per metric with the change vs \`compareDays\` earlier, plus the daily series for \`days\`.
+
+Returns: { latest: [{ key, dimension, date, value, previous, change, changePct }], series: { key: [{ dimension, date, value }] }, definitions }`,
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                keys: { type: 'array', items: { type: 'string' }, description: 'Metric keys to return (default: all). e.g. ["plants.live", "health.botrytis_incidence_90d"]' },
+                days: { type: 'number', description: 'Series window in days (default 30).' },
+                compareDays: { type: 'number', description: 'Change is measured against the snapshot this many days earlier (default 7).' },
             },
         },
     },
@@ -1317,6 +1406,8 @@ Present results as a clear waterfall: Stage 1 → Stage 2 → ... → Final Outp
                 capacity: { type: 'number', description: 'Plant capacity' },
                 squareFootage: { type: 'number', description: 'Square footage of the room' },
                 notes: { type: 'string', description: 'Optional notes about the room' },
+                layoutRows: { type: 'number', description: 'Plant-map grid rows = number of benches/tables ("4 benches" → 4). 1–60.' },
+                layoutCols: { type: 'number', description: 'Plant-map grid columns = plant positions per bench ("8 across" → 8). 1–60.' },
             },
             required: ['name'],
         },
@@ -1333,6 +1424,8 @@ Present results as a clear waterfall: Stage 1 → Stage 2 → ... → Final Outp
                 capacity: { type: 'number', description: 'New plant capacity' },
                 squareFootage: { type: 'number', description: 'New square footage' },
                 notes: { type: 'string', description: 'New notes' },
+                layoutRows: { type: 'number', description: 'Plant-map grid rows = benches/tables in the room ("Flower 1 has 4 benches" → 4). 1–60.' },
+                layoutCols: { type: 'number', description: 'Plant-map grid columns = positions per bench ("8 plants per bench" → 8). 1–60.' },
             },
             required: ['roomName'],
         },
@@ -1872,7 +1965,7 @@ export const handler: Handler = stream(async (event) => {
         // heuristic).
         let model = authContext.role === 'technician'
             ? 'claude-haiku-4-5-20251001'
-            : 'claude-sonnet-4-20250514';
+            : 'claude-sonnet-5-5';
 
         // Build department context for the system prompt
         const deptContext = authContext.role === 'admin' || authContext.role === 'director'
@@ -1995,10 +2088,20 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
 
         // Harvests summary — bin counts kept inline, full bins listing
         // stripped (PR #2). Use the find_bins tool to look up bin details.
-        if (request.context.harvests && request.context.harvests.length > 0) {
-            contextInfo.push(`- Harvests: ${request.context.harvests.map(h => `"${h.batchId}" / ${h.strain} [${h.status}]${h.bins?.length ? ` (${h.bins.length} bins)` : ''} (ID: ${h.id})`).join(', ')}`);
+        // A Metrc-synced facility mirrors every harvest it has ever closed, so
+        // the client can hand us thousands. Push only the open pipeline, capped,
+        // and point the model at the lookup tools for the rest — otherwise the
+        // prompt alone can blow past the context window and the chat never
+        // answers.
+        const MAX_CONTEXT_HARVESTS = 40;
+        const openHarvests = (request.context.harvests ?? []).filter(h => h.status !== 'completed');
+        const completedCount = (request.context.harvests?.length ?? 0) - openHarvests.length;
+        if (openHarvests.length > 0) {
+            const shown = openHarvests.slice(0, MAX_CONTEXT_HARVESTS);
+            const omitted = openHarvests.length - shown.length;
+            contextInfo.push(`- Harvests (open pipeline${omitted > 0 ? `, ${shown.length} of ${openHarvests.length} shown` : ''}): ${shown.map(h => `"${h.batchId}" / ${h.strain} [${h.status}]${h.bins?.length ? ` (${h.bins.length} bins)` : ''} (ID: ${h.id})`).join(', ')}${omitted > 0 ? `; +${omitted} more open harvests not listed` : ''}${completedCount > 0 ? `; ${completedCount} completed harvests not listed` : ''}. For any harvest not listed, ask the user for the batch name or call find_bins.`);
         } else {
-            contextInfo.push(`- Harvests: None`);
+            contextInfo.push(`- Harvests: no open harvests${completedCount > 0 ? ` (${completedCount} completed, not listed)` : ''}`);
         }
 
         // Human tasks full list STRIPPED (PR #2). Call find_human_tasks
@@ -2938,6 +3041,63 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                     });
                 }
 
+                if (name === 'find_metrics') {
+                    const keys = Array.isArray(lookupInput.keys) ? (lookupInput.keys as unknown[]).map(String).filter(k => METRIC_KEYS.includes(k)) : [];
+                    const useKeys = keys.length ? keys : METRIC_KEYS;
+                    const days = typeof lookupInput.days === 'number' && lookupInput.days > 0 ? Math.min(365, Math.round(lookupInput.days)) : 30;
+                    const compareDays = typeof lookupInput.compareDays === 'number' && lookupInput.compareDays > 0 ? Math.min(365, Math.round(lookupInput.compareDays)) : 7;
+                    const { rows } = await sql`
+                        SELECT metric_key, dimension, snapshot_date::text AS snapshot_date, value::float AS value
+                        FROM metric_snapshots
+                        WHERE company_id = ${authContext.companyId}
+                          AND metric_key = ANY(${useKeys}::text[])
+                          AND snapshot_date >= CURRENT_DATE - ${days}::int
+                        ORDER BY snapshot_date ASC
+                    `;
+                    const points = rows.map((r: any) => ({ key: r.metric_key, dimension: r.dimension, date: r.snapshot_date, value: Number(r.value) }));
+                    const series: Record<string, Array<{ dimension: string; date: string; value: number }>> = {};
+                    for (const p of points) (series[p.key] ??= []).push({ dimension: p.dimension, date: p.date, value: p.value });
+                    return lookupOk({
+                        latest: summarizeLatest(points, compareDays),
+                        series,
+                        definitions: METRIC_DEFINITIONS.filter(d => useKeys.includes(d.key)).map(d => ({ key: d.key, label: d.label, kind: d.kind, dimension: d.dimension })),
+                        note: points.length === 0 ? 'No snapshots yet — metrics are computed daily; a director can run "Recompute now" on Reports → Facility metrics.' : undefined,
+                    });
+                }
+                if (name === 'find_hotspots') {
+                    const rawC = typeof lookupInput.contaminant === 'string' ? lookupInput.contaminant : 'botrytis';
+                    const contaminant = rawC === 'all' ? null : (normalizeContaminant(rawC) ?? 'botrytis');
+                    const rawDays = typeof lookupInput.days === 'number' ? lookupInput.days : 90;
+                    const days = rawDays > 0 ? Math.round(rawDays) : null;
+                    const summary = await buildHotspotSummary(authContext.companyId, { days, contaminant });
+
+                    let roomId = typeof lookupInput.roomId === 'string' ? lookupInput.roomId : null;
+                    if (!roomId && typeof lookupInput.roomName === 'string' && lookupInput.roomName.trim()) {
+                        const roomLike = `%${lookupInput.roomName.toLowerCase()}%`;
+                        const { rows } = await sql`
+                            SELECT id FROM rooms WHERE company_id = ${authContext.companyId} AND LOWER(name) LIKE ${roomLike}
+                            ORDER BY name LIMIT 1
+                        `;
+                        roomId = rows[0]?.id ?? null;
+                    }
+                    let plan: unknown = undefined;
+                    if (roomId) {
+                        const layout = await buildRoomLayout(authContext.companyId, roomId);
+                        if (layout) {
+                            plan = {
+                                ...layout.plan,
+                                roomName: layout.room.name,
+                                hasLayout: !!(layout.room.layoutRows && layout.room.layoutCols),
+                                suggestions: layout.plan.suggestions.map(s => ({
+                                    ...s,
+                                    from: s.from ? { ...s.from, cellLabel: `R${s.from.row + 1}·${s.from.col + 1}` } : null,
+                                    to: s.to ? { ...s.to, cellLabel: `R${s.to.row + 1}·${s.to.col + 1}` } : null,
+                                })),
+                            };
+                        }
+                    }
+                    return lookupOk({ ...summary, plan });
+                }
                 return lookupErr(`unknown lookup tool: ${name}`);
             } catch (err) {
                 console.error(`runLookup[${name}] failed:`, err);
@@ -2950,6 +3110,8 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // is mutation — only names listed here are read-only.
         const READONLY_TOOLS = new Set([
             'find_plants',
+            'find_hotspots',
+            'find_metrics',
             'find_packages',
             'find_human_tasks',
             'find_bins',
@@ -3020,6 +3182,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // leading text (e.g. "I'll look that up.| Strain | ...") which breaks
         // markdown table rendering for the common lookup → table pattern.
         let lastTextTurn: number | undefined = undefined;
+        let lastResponse: ParsedAnthropicResponse | undefined;
 
         for (let turn = 0; turn < MAX_AGENT_TURNS; turn++) {
             // Paragraph separator between text-producing turns. Fires BEFORE
@@ -3037,38 +3200,52 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                 if (onTextDelta) onTextDelta('\n\n');
             }
 
+            const requestBody: Record<string, unknown> = {
+                model,
+                max_tokens: model === 'claude-sonnet-5-5' ? 8192 : 4096,
+                // Always stream from Anthropic. The helper reconstructs
+                // the full response object either way; streaming lets
+                // us pipe text deltas through to the frontend in real
+                // time when the caller opts in (onTextDelta passed).
+                stream: true,
+                system: [
+                    { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+                    { type: 'text', text: deptContext },
+                ],
+                tools: cachedTools,
+                messages,
+            };
+            if (model === 'claude-sonnet-5-5') {
+                requestBody.thinking = { type: 'between_tools' };
+            }
+
             const apiResponse = await fetch(ANTHROPIC_API_URL, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-api-key': apiKey,
-                    'anthropic-version': '2023-06-01',
-                    'anthropic-beta': 'prompt-caching-2024-07-31',
+                    'anthropic-version': '2026-10-21',
                 },
-                body: JSON.stringify({
-                    model,
-                    max_tokens: 4096,
-                    // Always stream from Anthropic. The helper reconstructs
-                    // the full response object either way; streaming lets
-                    // us pipe text deltas through to the frontend in real
-                    // time when the caller opts in (onTextDelta passed).
-                    stream: true,
-                    system: [
-                        { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
-                        { type: 'text', text: deptContext },
-                    ],
-                    tools: cachedTools,
-                    messages,
-                }),
+                body: JSON.stringify(requestBody),
             });
 
             if (!apiResponse.ok) {
                 const errText = await apiResponse.text();
                 console.error('Anthropic API error:', apiResponse.status, errText);
-                return { statusCode: 502, body: JSON.stringify({ error: 'AI service error', detail: errText, status: apiResponse.status }) };
+                // Throw so both the streaming (error event) and non-streaming
+                // (500 + detail) paths tell the user what happened. A bare
+                // return here was swallowed by the loop's void signature and
+                // came out as an empty reply.
+                let detail = errText.slice(0, 300);
+                try {
+                    const parsed = JSON.parse(errText);
+                    detail = parsed?.error?.message || detail;
+                } catch { /* keep raw text */ }
+                throw new Error(`AI service error (${apiResponse.status}): ${detail}`);
             }
 
             response = await consumeAnthropicStream(apiResponse, onTextDelta);
+            lastResponse = response;
 
             // Per-turn cache usage log. Turn 0 mirrors pre-PR-2 single-shot
             // behavior; turns 1+ show how the growing messages array affects
@@ -3593,6 +3770,26 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                                 });
                                 break;
                             }
+                            case 'log_issue': {
+                                const issueKey = typeof input.issue === 'string' ? normalizeContaminant(input.issue)
+                                    : Array.isArray(input.contaminants) && input.contaminants[0] ? normalizeContaminant(String(input.contaminants[0])) : null;
+                                if (!issueKey) break;
+                                actions.push({
+                                    type: 'log_plant_health_event',
+                                    data: {
+                                        plantIds: input.plantIds || [],
+                                        roomName: input.sourceRoomName || input.roomName,
+                                        strain: input.strainName,
+                                        contaminant: issueKey,
+                                        severity: typeof input.severity === 'number' ? Math.min(5, Math.max(1, Math.round(input.severity))) : 3,
+                                        note: input.note || '',
+                                        row: Number.isInteger(input.row) ? input.row : undefined,
+                                        col: Number.isInteger(input.col) ? input.col : undefined,
+                                        observedAt: typeof input.observedAt === 'string' ? input.observedAt : undefined,
+                                    },
+                                });
+                                break;
+                            }
                             case 'destroy': {
                                 actions.push({
                                     type: 'destroy_plants',
@@ -3756,6 +3953,8 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                                 capacity: input.capacity,
                                 squareFootage: input.squareFootage,
                                 notes: input.notes,
+                                layoutRows: gridDim(input.layoutRows),
+                                layoutCols: gridDim(input.layoutCols),
                             },
                         });
                         break;
@@ -3769,6 +3968,8 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                                 capacity: input.capacity,
                                 squareFootage: input.squareFootage,
                                 notes: input.notes,
+                                layoutRows: gridDim(input.layoutRows),
+                                layoutCols: gridDim(input.layoutCols),
                             },
                         });
                         break;
@@ -4221,6 +4422,16 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
 
         if (!assistantMessage && actions.length > 0) {
             assistantMessage = `I've prepared ${actions.length} action${actions.length > 1 ? 's' : ''} for you to review.`;
+        } else if (!assistantMessage && toolResults.length === 0) {
+            // The model answered with no text and no tool calls. Say so rather
+            // than returning a blank bubble, and log enough to see why.
+            const r = lastResponse;
+            console.warn(`[ai-parse] empty reply: model=${model} stop_reason=${r?.stop_reason ?? 'none'} blocks=${(r?.content ?? []).map(b => b.type).join(',') || 'none'}`);
+            assistantMessage = r?.stop_reason === 'refusal'
+                ? "I can't help with that request."
+                : r?.stop_reason === 'max_tokens'
+                    ? 'That reply ran out of room before it started. Try asking for less at once.'
+                    : `I didn't get a reply from the model${r?.stop_reason ? ` (stop reason: ${r.stop_reason})` : ''}. Please try again in a moment.`;
         }
         }; // end runAgentLoop
 
@@ -4296,9 +4507,10 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
     } catch (error) {
         console.error('Error in ai-parse:', error);
         captureError(error, { function: 'ai-parse' });
+        const detail = error instanceof Error ? error.message : undefined;
         return {
             statusCode: 500,
-            body: JSON.stringify({ error: 'Failed to parse input' }),
+            body: JSON.stringify({ error: 'Failed to parse input', detail }),
         };
     }
 });

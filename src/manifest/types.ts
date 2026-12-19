@@ -1,4 +1,5 @@
 import type { T3Mode, T3PackageFacts } from '../../shared/manifest/t3'
+import type { ManifestIssueCounts, ManifestSourceKind } from '../../shared/manifest/telemetry'
 
 export interface PickLine {
   id: string
@@ -25,6 +26,18 @@ export interface PickLine {
   potency: string
   /** Tags already recorded in Apex's Note / Metrc Package ID columns */
   recordedTags: string[]
+  /**
+   * Case-tag suffix ranges Apex typed after the lot in the Batch ID, e.g.
+   * "#1A40C…128505 (#143967-143980)": the pool of case tags the lot was packed
+   * into, not this order's cases. Optional for orders saved before it was captured.
+   */
+  recordedRanges?: TagSuffixRange[]
+}
+
+/** Inclusive range of trailing tag digits, both the same width ("143967" to "143980"). */
+export interface TagSuffixRange {
+  from: string
+  to: string
 }
 
 /** camera = phone camera, manual = typed, usb = keyboard-wedge scanner on a laptop, recorded = imported from Apex */
@@ -80,6 +93,25 @@ export interface MetrcTransferRecord {
   mode: T3Mode
 }
 
+/** Durable session identity and cumulative outcome counters persisted with the order. */
+export interface OrderTelemetry {
+  sessionId: string
+  sourceKind: ManifestSourceKind
+  isSample: boolean
+  firstCheckedAt?: number
+  completedAt?: number
+  metrcChecksCount: number
+  issuesCaughtCounts: ManifestIssueCounts
+  issuesResolved: boolean
+  scanWarningsCount: number
+  scanRejectsCount: number
+  exportsCount: number
+  emailsSentCount: number
+  validationsCount: number
+  validationsFailedCount: number
+  transfersSubmittedCount: number
+}
+
 export interface OrderState {
   loadedAt: number
   sourceName: string
@@ -96,6 +128,8 @@ export interface OrderState {
   metrc?: MetrcSnapshot
   /** originLicense -> transfer submitted to Metrc from this order (optional). */
   metrcTransfers?: Record<string, MetrcTransferRecord>
+  /** Outcome tracking counters (optional for orders saved in localStorage before it existed). */
+  telemetry?: OrderTelemetry
 }
 
 export interface PackageRow {

@@ -1,6 +1,8 @@
 import type { OrderState, PackageRow, PickLine, Scan, ScanSource } from '../types'
 import { guessLicenseKind, isMetrcTag, normalizeTag, TAG_HINT } from './metrc'
+import { parseLucidCode } from './lucidGreen'
 import { invoiceNumberFromOrder } from './pickList'
+import { describeRecorded, hasRecorded, lineRecordsTag } from './recorded'
 import type { LicenseDefaults } from './storage'
 
 export const DEFAULT_ROUTE = "See Proper's separate trip plan for detailed directions."
@@ -12,12 +14,41 @@ function todayIso(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/**
+ * Grouping key for `OrderState.licenseByProductType`.
+ *
+ * Apex puts both plain Whole Flower pre-rolls (cultivation) and Live Rosin
+ * Infused Pre-Rolls (manufacturing) under `productType = "Whole Flower"`.
+ * Splitting manufactured lines out of a cultivation-named productType keeps
+ * the two licences separate so toggling one never moves cultivation packages
+ * onto the manufacturing manifest (or vice versa).
+ */
+export function licenseGroupKey(line: PickLine): string {
+  const base = line.productType.trim() || line.category.trim() || 'Other'
+  if (
+    guessLicenseKind(line.productType, line.category) === 'cultivation' &&
+    guessLicenseKind(line.productType, line.category, line.productName) === 'manufacturing'
+  ) {
+    if (/pre-?\s?rolls?\b|preroll/i.test(`${line.category} ${line.productName}`) && /infused/i.test(line.productName)) {
+      return 'Infused Pre-roll'
+    }
+    return `${base} (Manufacturing)`
+  }
+  return base
+}
+
+/** Resolves a line's origin licence, falling back to raw `productType` for orders saved in localStorage before `licenseGroupKey`. */
+export function originLicenseForLine(state: OrderState, line: PickLine): string {
+  return state.licenseByProductType[licenseGroupKey(line)] ?? state.licenseByProductType[line.productType] ?? ''
+}
+
 export function createOrderState(lines: PickLine[], sourceName: string, licenses: LicenseDefaults): OrderState {
   const licenseByProductType: Record<string, string> = {}
   for (const l of lines) {
-    if (!(l.productType in licenseByProductType)) {
-      licenseByProductType[l.productType] =
-        guessLicenseKind(l.productType, l.category) === 'manufacturing' ? licenses.manufacturing : licenses.cultivation
+    const key = licenseGroupKey(l)
+    if (!(key in licenseByProductType)) {
+      licenseByProductType[key] =
+        guessLicenseKind(l.productType, l.category, l.productName) === 'manufacturing' ? licenses.manufacturing : licenses.cultivation
     }
   }
   const first = lines[0]
@@ -62,7 +93,12 @@ export function tagIndex(state: OrderState): Map<string, string[]> {
   return idx
 }
 
-export type ScanFailReason = 'invalid' | 'duplicate-here' | 'duplicate-elsewhere' | 'is-lot-tag'
+export type ScanFailReason = 'invalid' | 'case-id' | 'lucid-id' | 'duplicate-here' | 'duplicate-elsewhere' | 'is-lot-tag'
+
+/** The scan wasn't a Metrc tag at all (as opposed to a tag we won't accept here). */
+export function isNotATag(reason: ScanFailReason | 'no-open-line'): boolean {
+  return reason === 'invalid' || reason === 'case-id' || reason === 'lucid-id'
+}
 
 export type AddScanResult =
   | { ok: true; state: OrderState; warning?: string }
@@ -72,6 +108,10 @@ export function scanFailureMessage(reason: ScanFailReason | 'no-open-line', deta
   switch (reason) {
     case 'invalid':
       return `Not a Metrc tag. ${TAG_HINT}`
+    case 'case-id':
+      return "That's the CaseID label on the front. Scan the blue Metrc barcode on the side of the case."
+    case 'lucid-id':
+      return "That's a LucidID from a unit inside, not the case. Scan the blue Metrc barcode on the case."
     case 'duplicate-here':
       return 'Already scanned on this line.'
     case 'duplicate-elsewhere':
@@ -84,6 +124,10 @@ export function scanFailureMessage(reason: ScanFailReason | 'no-open-line', deta
 }
 
 export function addScan(state: OrderState, lineId: string, raw: string, source: ScanSource): AddScanResult {
+  // Before normalising: normalizeTag would flatten the QR's URL into letters.
+  const lucid = parseLucidCode(raw)
+  if (lucid) return { ok: false, reason: lucid.kind === 'case' ? 'case-id' : 'lucid-id', detail: lucid.id }
+
   const tag = normalizeTag(raw)
   if (!isMetrcTag(tag)) return { ok: false, reason: 'invalid' }
 
@@ -104,11 +148,16 @@ export function addScan(state: OrderState, lineId: string, raw: string, source: 
     ...state,
     scans: { ...state.scans, [lineId]: [...here, { tag, at: Date.now(), source }] },
   }
-  const warning =
-    here.length + 1 > line.packagesExpected
-      ? `That's ${here.length + 1} packages on a line that expects ${line.packagesExpected}.`
-      : undefined
-  return { ok: true, state: next, warning }
+  const warnings: string[] = []
+  if (here.length + 1 > line.packagesExpected) {
+    warnings.push(`That's ${here.length + 1} packages on a line that expects ${line.packagesExpected}.`)
+  }
+  // Apex has the tags (or tag range) this line was packed into; a case from
+  // outside that set is probably the right product from the wrong lot.
+  if (hasRecorded(line) && !lineRecordsTag(line, tag)) {
+    warnings.push(`Not among the cases Apex recorded for this line (${describeRecorded(line)}). Check the case.`)
+  }
+  return { ok: true, state: next, warning: warnings.length ? warnings.join(' ') : undefined }
 }
 
 export function removeScan(state: OrderState, lineId: string, tag: string): OrderState {
@@ -138,20 +187,62 @@ export function importRecordedTags(state: OrderState, lineId?: string): { state:
   return { state: s, added }
 }
 
+const WEIGHT_TO_GRAMS: Record<string, number> = {
+  g: 1,
+  gram: 1,
+  grams: 1,
+  mg: 0.001,
+  kg: 1000,
+  oz: 28.3495,
+  lb: 453.592,
+  lbs: 453.592,
+}
+const COUNT_UNITS = new Set(['ea', 'each', 'unit', 'units', 'pc', 'pcs', 'count', ''])
+
+function parseMoneyInput(raw: string | undefined): number | null {
+  if (!raw) return null
+  const cleaned = raw.replace(/[$,\s]/g, '')
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+function metrcGrossWeightG(state: OrderState, tag: string, fallbackUnits: number): number | null {
+  const f = state.metrc?.byTag[tag]
+  if (!f || f.state === 'not_found') return null
+  if (f.unitWeight != null && f.unitWeight > 0) {
+    const factor = WEIGHT_TO_GRAMS[(f.unitWeightUnit ?? '').toLowerCase()]
+    if (factor !== undefined) {
+      const qty = f.quantity != null && COUNT_UNITS.has((f.unit ?? '').toLowerCase()) ? f.quantity : fallbackUnits
+      return Math.round(f.unitWeight * factor * qty * 1000) / 1000
+    }
+  }
+  if (f.quantity != null && f.quantity > 0) {
+    const factor = WEIGHT_TO_GRAMS[(f.unit ?? '').toLowerCase()]
+    if (factor !== undefined) return Math.round(f.quantity * factor * 1000) / 1000
+  }
+  return null
+}
+
 export function buildPackageRows(state: OrderState): PackageRow[] {
   const rows: PackageRow[] = []
   for (const line of state.lines) {
     const scans = state.scans[line.id] ?? []
-    const total = parseFloat(state.lineTotals[line.id] ?? '')
-    const price = Number.isFinite(total) && scans.length > 0 ? Math.round((total / scans.length) * 100) / 100 : null
+    const total = parseMoneyInput(state.lineTotals[line.id])
+    const price = total !== null && scans.length > 0 ? Math.round((total / scans.length) * 100) / 100 : null
+    const originLicense = originLicenseForLine(state, line)
     for (const s of scans) {
+      const grossWeightG =
+        line.unitWeightG !== null
+          ? Math.round(line.unitWeightG * line.unitsPerPackage * 1000) / 1000
+          : metrcGrossWeightG(state, s.tag, line.unitsPerPackage)
       rows.push({
         lineId: line.id,
-        originLicense: state.licenseByProductType[line.productType] ?? '',
+        originLicense,
         tag: s.tag,
         productName: line.productName,
         units: line.unitsPerPackage,
-        grossWeightG: line.unitWeightG === null ? null : Math.round(line.unitWeightG * line.unitsPerPackage * 1000) / 1000,
+        grossWeightG,
         wholesalePrice: price,
       })
     }

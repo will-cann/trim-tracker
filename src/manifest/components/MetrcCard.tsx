@@ -15,6 +15,7 @@ interface Props {
   onMetrcSnapshot: (snapshot: MetrcSnapshot) => void
   onLicenseForType: (productType: string, license: string) => void
   onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
+  onValidationResult?: (license: string, ok: boolean) => void
 }
 
 type StatusState = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string }
@@ -50,7 +51,7 @@ function describeFacts(f: T3PackageFacts): string {
   return parts.join(' · ')
 }
 
-export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot, onLicenseForType, onTransferRecorded }: Props) {
+export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot, onLicenseForType, onTransferRecorded, onValidationResult }: Props) {
   const [status, setStatus] = useState<StatusState>({ kind: 'loading' })
   const [check, setCheck] = useState<CheckState>({ kind: 'idle' })
   const [showAll, setShowAll] = useState(false)
@@ -106,6 +107,7 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
   const validate = async (license: string) => {
     setTransfer(license, { kind: 'validating' })
     const r = await createTransfer({ licenseNumber: license, header: order.header, transporter, packages: packagesFor(license), submit: false })
+    onValidationResult?.(license, r.ok)
     setTransfer(license, r.ok ? { kind: 'validated', result: r.data } : { kind: 'error', message: r.message, tags: r.tags })
   }
 
@@ -151,8 +153,8 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
       )}
       {t3 && !t3.configured && (
         <Notice tone="blue">
-          <p className="font-bold">Metrc lookups are not enabled on this server.</p>
-          <p className="text-xs mt-1">Whoever runs the deploy sets T3_API_KEY (a Track & Trace Tools secret key). Until then, export the .t3csv files below as usual.</p>
+          <p className="font-bold">Your company has no Metrc connection.</p>
+          <p className="text-xs mt-1">A director connects one with a T3 secret key (NeuroCann → Settings → Metrc, or the connect screen when this page reloads). Until then, export the .t3csv files below as usual.</p>
         </Notice>
       )}
       {t3?.configured && !t3.connected && <Notice tone="red">{t3.error ?? 'T3 is configured but not responding.'}</Notice>}

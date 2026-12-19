@@ -1,3 +1,7 @@
+import type { RoomLayout, PlantHealthEvent, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
+import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
+import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
+import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey } from '../types/definitions';
 
 const API_BASE = '/.netlify/functions';
@@ -273,7 +277,11 @@ export const aiParse = async (request: AiParseRequest): Promise<AiParseResult> =
         body: JSON.stringify({ ...body, streaming }),
         signal: abortSignal,
     });
-    if (!response.ok) throw new Error('AI parsing failed');
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        const detail = err?.detail || err?.error;
+        throw new Error(detail ? `AI parsing failed: ${detail}` : `AI parsing failed (${response.status})`);
+    }
 
     // Non-streaming path: old JSON body, parse and return.
     if (!streaming) {
@@ -360,6 +368,13 @@ export const getDeepgramToken = async (mode: SpeechMode): Promise<{ key: string 
 export const getCompletedSessions = async (): Promise<TrimSession[]> => {
     const response = await fetchWithAuth(`${API_BASE}/get-completed-sessions`);
     if (!response.ok) return [];
+    return await response.json();
+};
+
+/** Same as getCompletedSessions but throws on failure, so Reports can show an error instead of "no data". */
+export const getCompletedSessionsStrict = async (): Promise<TrimSession[]> => {
+    const response = await fetchWithAuth(`${API_BASE}/get-completed-sessions`);
+    if (!response.ok) throw new Error(`Failed to load trim sessions (${response.status})`);
     return await response.json();
 };
 
@@ -766,17 +781,58 @@ export const getPlantMap = async (phase: string): Promise<Record<string, any>> =
     }
 };
 
-export const getPlantsList = async (phase?: string): Promise<any[]> => {
+export interface PlantListQuery {
+    /** nursery | vegetative | flowering | harvested; default nursery + vegetative + flowering */
+    phases?: string[];
+    rooms?: string[];
+    strains?: string[];
+    /** matches label, strain or room */
+    q?: string;
+    limit?: number;
+    offset?: number;
+}
+
+const plantListUrl = (query: PlantListQuery & { group?: string }) => {
+    const params = new URLSearchParams();
+    if (query.phases?.length) params.set('phases', query.phases.join(','));
+    if (query.rooms?.length) params.set('rooms', query.rooms.join(','));
+    if (query.strains?.length) params.set('strains', query.strains.join(','));
+    if (query.q) params.set('q', query.q);
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.offset) params.set('offset', String(query.offset));
+    if (query.group) params.set('group', query.group);
+    const qs = params.toString();
+    return `${API_BASE}/get-plants-list${qs ? `?${qs}` : ''}`;
+};
+
+/** One page of plants (server-side filters; total matching count alongside). */
+export const getPlantsPage = async (query: PlantListQuery = {}): Promise<{ plants: any[]; total: number }> => {
     try {
-        const url = phase
-            ? `${API_BASE}/get-plants-list?phase=${encodeURIComponent(phase)}`
-            : `${API_BASE}/get-plants-list`;
-        const response = await fetchWithAuth(url);
+        const response = await fetchWithAuth(plantListUrl(query));
+        if (!response.ok) return { plants: [], total: 0 };
+        const plants = await response.json();
+        const total = parseInt(response.headers.get('X-Total-Count') ?? '', 10);
+        return { plants, total: Number.isFinite(total) ? total : plants.length };
+    } catch {
+        return { plants: [], total: 0 };
+    }
+};
+
+/** One row per room + strain + phase with counts and earliest dates — for the schedule and calendar. */
+export const getPlantsSchedule = async (): Promise<any[]> => {
+    try {
+        const response = await fetchWithAuth(plantListUrl({ phases: ['nursery', 'vegetative', 'flowering'], group: 'room_strain_phase' }));
         if (!response.ok) return [];
         return await response.json();
     } catch {
         return [];
     }
+};
+
+/** First page of plants in a phase (older callers). */
+export const getPlantsList = async (phase?: string): Promise<any[]> => {
+    const { plants } = await getPlantsPage(phase ? { phases: [phase] } : {});
+    return plants;
 };
 
 export const getRoomMap = async (phase: string, room: string): Promise<Record<string, any>> => {
@@ -791,7 +847,7 @@ export const getRoomMap = async (phase: string, room: string): Promise<Record<st
     }
 };
 
-export const getRooms = async (roomType?: string, detail?: boolean): Promise<Array<{ id: string; name: string; room_type: string; capacity: number; square_footage?: number; notes?: string; equipment?: any[] }>> => {
+export const getRooms = async (roomType?: string, detail?: boolean): Promise<Array<{ id: string; name: string; room_type: string; capacity: number; square_footage?: number; notes?: string; layout_rows?: number | null; layout_cols?: number | null; equipment?: any[] }>> => {
     try {
         const params = new URLSearchParams();
         if (roomType) params.set('type', roomType);
@@ -806,7 +862,102 @@ export const getRooms = async (roomType?: string, detail?: boolean): Promise<Arr
     }
 };
 
-export const createRoom = async (data: { name: string; roomType?: string; capacity?: number; squareFootage?: number; notes?: string }): Promise<any> => {
+// ── Facility metrics (metric_snapshots, computed daily) ──
+
+export interface MetricDefinition {
+    key: string;
+    label: string;
+    description: string;
+    kind: 'count' | 'gauge' | 'ratio' | 'grams';
+    dimension: 'room' | 'phase' | 'strain' | 'issue' | 'status' | null;
+    goodWhenUp: boolean | null;
+}
+
+export interface MetricPoint { key: string; dimension: string; date: string; value: number }
+
+export interface LatestMetric extends MetricPoint {
+    previous: number | null;
+    change: number | null;
+    changePct: number | null;
+}
+
+export interface MetricRun {
+    id: string; date: string; trigger: 'schedule' | 'manual' | 'backfill'; status: 'running' | 'succeeded' | 'failed';
+    metricsWritten: number; error: string | null; startedAt: string; finishedAt: string | null;
+}
+
+export interface MetricsResponse {
+    definitions: MetricDefinition[];
+    windowDays: number;
+    compareDays: number;
+    latest: LatestMetric[];
+    series: Record<string, MetricPoint[]>;
+    runs: MetricRun[];
+}
+
+export const getMetrics = async (opts: { keys?: string[]; days?: number; compare?: number } = {}): Promise<MetricsResponse> => {
+    const params = new URLSearchParams();
+    if (opts.keys?.length) params.set('keys', opts.keys.join(','));
+    if (opts.days) params.set('days', String(opts.days));
+    if (opts.compare) params.set('compare', String(opts.compare));
+    const qs = params.toString();
+    const response = await fetchWithAuth(`${API_BASE}/get-metrics${qs ? `?${qs}` : ''}`);
+    if (!response.ok) throw new Error('Failed to load metrics');
+    return await response.json();
+};
+
+export const getManifestAnalytics = async (opts: { days?: number; includeSamples?: boolean } = {}): Promise<ManifestAnalyticsResponse> => {
+    const params = new URLSearchParams();
+    if (opts.days) params.set('days', String(opts.days));
+    if (opts.includeSamples) params.set('includeSamples', 'true');
+    const qs = params.toString();
+    const response = await fetchWithAuth(`${API_BASE}/get-manifest-analytics${qs ? `?${qs}` : ''}`);
+    if (!response.ok) throw new Error('Failed to load manifest analytics');
+    return await response.json();
+};
+
+/** Recompute one day's snapshot for this company (today by default), or that day and up to 14 days before it. Director+. */
+export const computeMetricsNow = async (opts: { date?: string; backfillDays?: number } = {}): Promise<{ ok: boolean; days: number; written: number; failures: Array<{ date: string; key: string; error: string }> }> => {
+    const response = await fetchWithAuth(`${API_BASE}/compute-metrics`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        const detail = typeof err.detail === 'string' && err.detail ? err.detail : null;
+        const base = err.error || `Failed to compute metrics (${response.status})`;
+        const hint = detail && /does not exist/i.test(detail) ? ' Run migrations/068_metric_snapshots.sql on this database.' : '';
+        throw new Error(`${base}${detail ? `: ${detail}` : ''}${hint}`);
+    }
+    return await response.json();
+};
+
+export interface SchematicRoom {
+    name: string;
+    roomType: 'nursery' | 'veg' | 'flower' | 'dry' | 'storage' | 'general' | null;
+    layoutRows: number | null;
+    layoutCols: number | null;
+    capacity: number | null;
+    squareFootage: number | null;
+    notes: string | null;
+}
+
+/** Read a grow-room schematic (photo, PDF or drawing) into room grid proposals. */
+export const parseRoomSchematic = async (file: { fileName: string; mediaType: string; data: string }): Promise<{ rooms: SchematicRoom[]; notes: string | null }> => {
+    const response = await fetchWithAuth(`${API_BASE}/parse-room-schematic`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(file),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || err.detail || `Could not read the schematic (${response.status})`);
+    }
+    return await response.json();
+};
+
+export const createRoom = async (data: { name: string; roomType?: string; capacity?: number; squareFootage?: number; notes?: string; layoutRows?: number; layoutCols?: number }): Promise<any> => {
     const response = await fetchWithAuth(`${API_BASE}/manage-room`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -819,7 +970,7 @@ export const createRoom = async (data: { name: string; roomType?: string; capaci
     return response.json();
 };
 
-export const updateRoom = async (id: string, updates: { name?: string; roomType?: string; capacity?: number | null; squareFootage?: number | null; notes?: string | null }): Promise<any> => {
+export const updateRoom = async (id: string, updates: { name?: string; roomType?: string; capacity?: number | null; squareFootage?: number | null; notes?: string | null; layoutRows?: number | null; layoutCols?: number | null; layoutMeta?: RoomLayoutMeta | null }): Promise<any> => {
     const response = await fetchWithAuth(`${API_BASE}/manage-room`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -867,6 +1018,7 @@ export const executePlantAction = async (payload: {
     action: string;
     plantIds: string[];
     entityType: 'plants' | 'plantbatches';
+    placements?: Array<{ plantId: string; row: number; col: number }>;
     targetPhase?: string;
     targetRoomId?: string;
     targetHarvestDate?: string;
@@ -883,6 +1035,122 @@ export const executePlantAction = async (payload: {
         const err = await response.json().catch(() => ({ error: 'Action failed' }));
         throw new Error(err.error);
     }
+    return await response.json();
+};
+
+// ── Plant mapping: grid positions, health events, hot spots ──
+
+export const getRoomLayout = async (roomId: string): Promise<RoomLayout> => {
+    const response = await fetchWithAuth(`${API_BASE}/get-room-layout?roomId=${encodeURIComponent(roomId)}`);
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to load room layout' }));
+        // The server's detail is usually the database's own message (e.g. a
+        // column from a migration that hasn't been applied) — show it.
+        const detail = typeof err.detail === 'string' && err.detail ? err.detail : null;
+        const hint = detail && /does not exist/i.test(detail) ? ' This usually means a migration in migrations/ has not been run on this database yet.' : '';
+        throw new Error(`${err.error || 'Failed to load room layout'}${detail ? `: ${detail}` : ''}${hint}`);
+    }
+    return await response.json();
+};
+
+export const setPlantPositions = async (payload: {
+    roomId?: string;
+    placements?: Array<{ plantId: string; row: number; col: number }>;
+    clearPlantIds?: string[];
+}): Promise<{ success: boolean; placed: number; cleared: number; bumped: string[] }> => {
+    const response = await fetchWithAuth(`${API_BASE}/set-plant-positions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to place plants' }));
+        throw new Error(err.error || 'Failed to place plants');
+    }
+    return await response.json();
+};
+
+export const logPlantHealthEvent = async (payload: {
+    plantIds?: string[];
+    /** Table-cell event (no plant ids): room + cell. */
+    roomId?: string;
+    strainName?: string;
+    contaminant: string;
+    severity?: number;
+    /** Operator's bud-rot scale 0.5–3; overrides severity when given. */
+    rotScore?: number;
+    note?: string;
+    observedAt?: string;
+    row?: number;
+    col?: number;
+}): Promise<{ success: boolean; created: PlantHealthEvent[]; affected: number }> => {
+    const response = await fetchWithAuth(`${API_BASE}/plant-health-events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to log plant health event' }));
+        throw new Error(err.error || 'Failed to log plant health event');
+    }
+    return await response.json();
+};
+
+export const resolvePlantHealthEvents = async (payload: {
+    eventIds?: string[];
+    plantIds?: string[];
+    contaminant?: string;
+}): Promise<{ success: boolean; resolved: PlantHealthEvent[]; affected: number }> => {
+    const response = await fetchWithAuth(`${API_BASE}/plant-health-events`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to resolve plant health event' }));
+        throw new Error(err.error || 'Failed to resolve plant health event');
+    }
+    return await response.json();
+};
+
+export const getPlantHealthEvents = async (filters: {
+    roomId?: string; plantId?: string; contaminant?: string; status?: 'active' | 'resolved'; days?: number; limit?: number;
+} = {}): Promise<PlantHealthEvent[]> => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) {
+        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+    }
+    const qs = params.toString();
+    const response = await fetchWithAuth(`${API_BASE}/plant-health-events${qs ? `?${qs}` : ''}`);
+    if (!response.ok) throw new Error('Failed to load plant health events');
+    return await response.json();
+};
+
+export const importRoomSheet = async (payload: {
+    roomId?: string;
+    roomName?: string;
+    observedAt: string | null;
+    sheet: ParsedRoomSheet;
+}): Promise<{ success: boolean; room: { id: string; name: string; created: boolean }; rows: number; cols: number; tables: number; plants: number; events: number }> => {
+    const response = await fetchWithAuth(`${API_BASE}/import-room-sheet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || err.detail || 'Failed to import room sheet');
+    }
+    return await response.json();
+};
+
+export const getHotspots = async (opts: { days?: number | 'all'; contaminant?: string } = {}): Promise<HotspotSummary> => {
+    const params = new URLSearchParams();
+    if (opts.days !== undefined) params.set('days', String(opts.days));
+    if (opts.contaminant) params.set('contaminant', opts.contaminant);
+    const qs = params.toString();
+    const response = await fetchWithAuth(`${API_BASE}/get-hotspots${qs ? `?${qs}` : ''}`);
+    if (!response.ok) throw new Error('Failed to load hot spots');
     return await response.json();
 };
 
@@ -1105,6 +1373,65 @@ export const getMetrcItems = async (licenseNumber?: string): Promise<MetrcItem[]
     const response = await fetchWithAuth(`${API_BASE}/get-metrc-items${qs ? `?${qs}` : ''}`);
     if (!response.ok) return [];
     return await response.json();
+};
+
+// ── Metrc connection (self-serve T3 key; see docs/metrc-sync.md) ────────────
+
+const metrcConnectionRequest = async (init: RequestInit): Promise<MetrcConnectionResponse> => {
+    const response = await fetchWithAuth(`${API_BASE}/metrc-connection`, {
+        ...init,
+        headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const err = new Error(body.error || `Request failed (${response.status})`) as Error & { code?: string };
+        err.code = body.code;
+        throw err;
+    }
+    return body;
+};
+
+/** null when the endpoint is unreachable (e.g. functions not running), so Settings can degrade quietly. */
+export const getMetrcConnection = async (): Promise<MetrcConnectionStatus | null> => {
+    try {
+        const response = await fetchWithAuth(`${API_BASE}/metrc-connection`);
+        if (!response.ok) return null;
+        return await response.json();
+    } catch {
+        return null;
+    }
+};
+
+export const connectMetrc = (req: MetrcConnectRequest) =>
+    metrcConnectionRequest({ method: 'POST', body: JSON.stringify(req) });
+
+export const updateMetrcConnection = (patch: MetrcConnectionPatch) =>
+    metrcConnectionRequest({ method: 'PATCH', body: JSON.stringify(patch) });
+
+export const disconnectMetrc = () => metrcConnectionRequest({ method: 'DELETE' });
+
+// ── Metrc sync (see docs/metrc-sync.md) ──────────────────────────────────────
+
+/** null when the status endpoint is unreachable or refuses, so Settings can degrade quietly. */
+export const getMetrcSyncStatus = async (): Promise<MetrcSyncStatus | null> => {
+    try {
+        const response = await fetchWithAuth(`${API_BASE}/metrc-sync-status`);
+        if (!response.ok) return null;
+        return await response.json();
+    } catch {
+        return null;
+    }
+};
+
+export const startMetrcSync = async (dryRun: boolean): Promise<MetrcSyncStartResponse> => {
+    const response = await fetchWithAuth(`${API_BASE}/metrc-sync-start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `Could not start sync (${response.status})`);
+    return body;
 };
 
 export const upsertMetrcItem = async (data: {
@@ -2002,16 +2329,30 @@ export const apiService = {
     getFloweringPlants,
     getPlantMap,
     getPlantsList,
+    getPlantsPage,
+    getPlantsSchedule,
     getRoomMap,
     getRooms,
     createRoom,
     updateRoom,
+    parseRoomSchematic,
+    getMetrics,
+    getManifestAnalytics,
+    computeMetricsNow,
+    getCompletedSessionsStrict,
     deleteRoom,
     addRoomEquipment,
     updateRoomEquipment,
     deleteRoomEquipment,
     executePlantAction,
     createPlanting,
+    getRoomLayout,
+    setPlantPositions,
+    logPlantHealthEvent,
+    resolvePlantHealthEvents,
+    getPlantHealthEvents,
+    getHotspots,
+    importRoomSheet,
     // Tags
     getTags,
     importTags,
@@ -2033,6 +2374,13 @@ export const apiService = {
     // METRC Items
     getMetrcItems,
     upsertMetrcItem,
+    // Metrc connection + sync
+    getMetrcConnection,
+    connectMetrc,
+    updateMetrcConnection,
+    disconnectMetrc,
+    getMetrcSyncStatus,
+    startMetrcSync,
     // Package Adjustments
     createPackageAdjustment,
     getPackageAdjustments,

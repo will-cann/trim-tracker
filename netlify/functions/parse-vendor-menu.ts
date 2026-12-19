@@ -86,11 +86,12 @@ export const handler: Handler = async (event) => {
             headers: {
                 'Content-Type': 'application/json',
                 'x-api-key': apiKey,
-                'anthropic-version': '2023-06-01',
+                'anthropic-version': '2026-10-21',
             },
             body: JSON.stringify({
-                model: 'claude-sonnet-4-20250514',
-                max_tokens: 8192,
+                model: 'claude-sonnet-5-5',
+                max_tokens: 16384,
+                thinking: { type: 'between_tools' },
                 system: PARSE_PROMPT,
                 messages: [{ role: 'user', content }],
             }),

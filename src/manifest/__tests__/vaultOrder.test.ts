@@ -64,6 +64,16 @@ describe('vaultStop', () => {
   it('leaves unknown products unplaced', () => {
     expect(stop(line('Other Co', 'Topical', 'Balm', 'Other Co - Balm - 500mg'))).toBeNull()
   })
+
+  it('matches order-screen PDF lines even when brand/category/productType are omitted or dashes vary', () => {
+    expect(stop(line('', '', '', 'Proper - Sauce+ - 1g - Skywalker OG'))).toBe('Sauced/Sauce+ Vapes')
+    expect(stop(line('', '', '', "Proper - Sauced - 1g - Tiger's Milk"))).toBe('Sauced/Sauce+ Vapes')
+    expect(stop(line('', '', '', 'Proper Reserve - 3.5g - Dolato'))).toBe('Proper Reserve - Eighths - 3.5g')
+    expect(stop(line('', '', '', 'Proper – Half Oz – 14g – Marshmallowz'))).toBe('Proper - Half Ounce - 14g')
+    // Extracts must not be misclassified as flower eighths even at 3.5g.
+    expect(stop(line('Proper Cannabis', 'Extract', 'Badder', 'Proper - Badder - 3.5g - Black Maple 22'))).toBeNull()
+    expect(stop(line('', '', '', 'Proper - Live Rosin Badder - 3.5g - Black Maple 22'))).toBeNull()
+  })
 })
 
 describe('sortByVaultOrder', () => {

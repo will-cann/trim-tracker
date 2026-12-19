@@ -82,7 +82,25 @@ PostgreSQL on Neon. Multi-tenant via `company_id` on all tables. 24+ migrations 
 ### Type System (`src/types/`)
 
 - `definitions.ts` — All shared frontend types (entities, DTOs, enums, AI/chat types)
-- `plantMap.ts` — Plant map module types, health system, contamination constants, room entities
+- `plantMap.ts` — Plant map module types (room layout, health events, hot-spot summary), room entities. Re-exports the contaminant catalog and planner from `shared/plantMap/`.
+
+### Plant mapping (`src/components/PlantMap/`, `shared/plantMap/`)
+
+The plant map has four views: cards (rooms), table (sortable by feed, flower length, stretch, cell), schedule/calendar, and **map** (`RoomLayoutView.tsx`). The map view is where bud rot gets mapped:
+
+- **Grid:** `rooms.layout_rows/layout_cols` define benches × positions; `plants.position_row/position_col` (0-indexed, unique per live plant per room). Set via Settings → Rooms, the map's setup card, or `manage-room.ts`. `set-plant-positions.ts` places/swaps in one transaction; `plant-actions.ts` clears positions on room moves unless `placements` are passed.
+- **Health events:** `plant_health_events` (migration 067) is the per-plant observation log — contaminant key, severity 1–5, note, and a snapshot of room + cell + flowering day. `plant-health-events.ts` (POST log / PATCH resolve / GET list) keeps `plants.contaminants` and `plant_health` in step. `plants.contaminants` stays the *current* state the AI's `find_plants` reads; the events table is history.
+- **Hot spots:** `shared/plantMap/hotspots.ts` `scoreHotspots()` turns events into a per-cell 0–1 risk surface (severity × recency decay with a floor for active events, plus neighbour bleed). History survives harvests, so a wet corner shows up across cycles. `get-hotspots.ts` is the facility roll-up (per room, per strain incidence).
+- **Move planner:** `shared/plantMap/movePlanner.ts` `planMoves()` → cull / isolate / relocate / inspect suggestions with destination cells (sibling rooms allowed), plus cells to leave empty at the next flip. Served by `get-room-layout.ts`; the UI applies moves directly or creates human tasks with `place_plants` / `destroy_plants` `onCompleteAction`s.
+- **Cohort sorting:** `shared/plantMap/cohorts.ts` groups plants by feed (`strains.feed_profile`), flower length (`default_flowering_days`) and stretch (`stretch_trait`) and `proposeLayout()` fills benches row-major by cohort, skipping hot cells while there's room.
+- **AI:** `plants` tool action `log_issue` → `log_plant_health_event`; read-only `find_hotspots` returns the roll-up plus a room's move plan. Both builders live in `netlify/functions/utils/plantMap.ts`. `create_room` / `update_room` take `layoutRows` / `layoutCols` ("Flower 1 has 4 benches of 8").
+- **Grids from drawings:** Settings → Rooms → Import schematic posts a floor plan / sketch to `parse-room-schematic.ts` (Claude vision, model via `SCHEMATIC_PARSE_MODEL`), which proposes rooms with benches × positions; the operator edits and saves (existing names update, new ones create).
+- **Table-granularity rooms (room sheets):** operators track flower rooms as *tables* (trays of 12–14 plants of one strain) and score bud rot per table on a 0.5 / 1 / 2 / 3 scale (early signs / needs QC / freeze tops / all to frozen; `ROT_SCORE_SCALE` in `shared/plantMap/roomSheet.ts` maps it onto severity 1–5 and back). `parseRoomWorkbook()` reads their workbook (a "room map" sheet of strain codes with counts underneath, a "health report" sheet of scores on the same layout; decks become sections, East/West become axis labels) client-side; `import-room-sheet.ts` sets the room grid + `rooms.layout_meta`, replaces `room_tables` (migration 069), and replaces that day's `source='sheet'` events (`rot_score` column). The map renders these rooms with `TableRoomMap` (one tile per table tinted by score, hover card, room/table panel; the planner, cohort tools and plant overlays don't apply); "Score this table" posts a cell-level event (`plant-health-events` with roomId/row/col and no plant ids). The move planner only works on individually placed plants. Table scores have no plant to end them, so `utils/tableScores.ts` owns their lifecycle: a newer import resolves the previous day's, `settleTableScoresForRooms` closes them once a room's plants are harvested/destroyed (called from `plant-actions` and after a Metrc sync), the nightly `cron-compute-metrics` closes any older than 90 days, and `tableRoomRollups` gives `get-plant-map` a table room's health from its scores so the cards view agrees with the map.
+- **Chat context:** `ai-parse` pushes only the open harvest pipeline, capped at 40, since Metrc-synced facilities mirror every closed harvest.
+
+### Facility metrics (`metric_snapshots`, computed daily)
+
+`netlify/functions/utils/metrics.ts` is the registry: each metric is a SQL query returning (dimension, value) rows for one company as of a snapshot date (windows are anchored on that date so backfills are honest). `cron-compute-metrics.ts` runs on the Netlify schedule in `netlify.toml` (daily, every company, no auth); `compute-metrics.ts` is the director-only POST behind "Recompute now" / `backfillDays`. They must stay separate functions because Netlify answers direct HTTP calls to a scheduled function with an empty 403. Each run writes one `metric_snapshots` row per company × metric × dimension × day (re-running a day replaces it) and a `metric_runs` row for observability. `get-metrics.ts` returns definitions, series, a latest-with-change summary (`summarizeLatest`) and recent runs; Reports → Facility metrics renders it; the AI reads it through the read-only `find_metrics` lookup. Add a metric by adding a definition and a computer in `utils/metrics.ts`; no schema change needed.
 
 ### Email / CRM
 
@@ -101,16 +119,51 @@ schema but are not wired to a provider yet.
 ### Manifest picker (`src/manifest/`, `/manifest`)
 
 Standalone pick-and-scan page (own Auth0 provider in `src/manifest/auth.tsx`; functions require a
-Bearer token from a company listed in `MANIFEST_COMPANY_IDS`, transfer submit needs director+)
-that loads an Apex pick list, scans Metrc case tags, and emits T3 Autofill `.t3csv` transfer files.
-Customers whose Metrc we touch get their own Netlify site from the same branch with their own
-`T3_API_KEY`/`T3_MODE`/allowlist (`docs/manifest-t3.md`). With
-`T3_API_KEY` set it also talks to metrc.com through the T3 API (`netlify/functions/t3-*.ts`,
+Bearer token from a company that has a Metrc connection in Settings → Metrc or is listed in
+`MANIFEST_COMPANY_IDS`, transfer submit needs director+) that loads an Apex pick list, scans Metrc
+case tags, and emits T3 Autofill `.t3csv` transfer files. The pick list comes in as the Apex **invoice
+PDF** (image-only; or a photo of it) read by Claude in `parse-pick-list.ts` and mapped to `PickLine[]` by
+`lib/pickListPdf.ts` (final line prices pre-fill Review), or as the CSV export parsed client-side in
+`lib/pickList.ts`; both readers share `utils/documentParse.ts` with `parse-invoice.ts`. A customer can also get its own Netlify
+site from the same branch with a deploy-wide `T3_API_KEY`/`T3_MODE`/allowlist (`docs/manifest-t3.md`).
+With Metrc credentials it also talks to metrc.com through the T3 API (`netlify/functions/t3-*.ts`,
 client in `utils/t3.ts`): `lib/reconcile.ts` checks each scanned case's Metrc contents (item,
 qty, parent lot, lab state) against the pick list and attached invoice, and
-`t3-create-transfer` validates/submits the transfer. `T3_MODE` (`read-only` default,
-`sandbox`, `live`) decides whether submit is allowed. Wire types live in
-`shared/manifest/t3.ts`; setup in `docs/manifest-t3.md`.
+`t3-create-transfer` validates/submits the transfer. The connection's mode (`read-only` default,
+`sandbox`, `live`; `T3_MODE` for a deploy key) decides whether submit is allowed. Wire types live in
+`shared/manifest/t3.ts`; setup in `docs/manifest-t3.md`. `ConnectMetrcGate` wraps the app: a company
+with no Metrc credentials sees a connect screen instead of the pick list, where a director signs in
+with the facility's Metrc login (`mintKeyFromMetrcLogin` has T3 register it under NeuroCann's T3+ org
+via `T3_REGISTRATION_SECRET` and mint the key) or pastes a T3 key. Pickers work by lot, so every line leads with the lot's last 7 digits (`LotDigits`), and
+**Scan any case** (`ScanAnySheet`, `lib/scanFirst.ts`) matches a scanned tag to a line via Apex's
+recorded tags (full-tag ranges expanded by `expandTagRanges`; the `(#143967-143980)` case pools Apex
+prints after the lot kept as `recordedRanges` and matched on trailing digits by `lib/recorded.ts`) or
+Metrc's parent lot. Lists sort to a
+per-device vault walk (`lib/vaultOrder.ts`, Settings → Vault walk order).
+
+### Metrc sync and self-serve connections
+
+A company's Metrc credentials come from `utils/metrcConnections.ts` →
+`resolveMetrcCredentials(companyId)`: first its own connection (`metrc_connections`, migration
+070 — a T3 secret key a director pasted into Settings → Metrc, or that T3 minted from the Metrc
+login they typed there (`POST /v2/auth/register` under our org with `T3_REGISTRATION_SECRET`, falling
+back to `/v2/auth/secretkey`), verified against T3 then stored AES-256-GCM encrypted under
+`METRC_CONNECTION_KEY`; handler `metrc-connection.ts`, UI `MetrcConnectionSection.tsx`), else the deploy's `T3_API_KEY`/`T3_MODE` for a company in
+`MANIFEST_COMPANY_IDS` (the per-customer-site model). `utils/t3.ts` reads credentials from an
+`AsyncLocalStorage`: handlers wrap T3 calls in `withT3(creds, …)`; `authorizeManifestRequest`
+returns them as `auth.t3`. `cron-metrc-sync` (every 15 min) loops over `syncCompanyIds()` (active
+connections + the single allowlisted env company), queues a `metrc_sync_runs` row per company and
+POSTs its id to `metrc-sync-background` (Netlify background function, 15-min limit), which resolves
+that run's company via `syncGate(companyId)` and pulls items, strains, locations, packages, plant
+batches, harvests and plants per licence through `utils/t3.ts` and upserts them.
+Pure mapping and conflict rules live in `utils/metrcSync.ts` (tested without I/O), batched SQL in
+`utils/metrcSyncStore.ts`, orchestration in `utils/metrcSyncRunner.ts`. Metrc-owned columns are
+named explicitly in the upserts; NeuroCann-owned data (notes, contaminants, harvest links, trim
+data) is never touched, and rows are never deleted. Per-list cursors (`metrc_sync_state`) only
+advance on a clean pull. Settings → Metrc shows the connection card and, once the company can
+sync, the sync panel (`metrc-sync-status`, `metrc-sync-start`) with runs and Sync now / Dry run
+for directors. Design: `docs/briefs/t3-metrc-sync-brief.md`;
+operations: `docs/metrc-sync.md`.
 
 ### LLM Plugin (MCP server)
 
