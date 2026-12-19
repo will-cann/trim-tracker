@@ -211,6 +211,16 @@ export type PlantHealthPhoto = {
   takenAt: string;
 };
 
+/** Vision prefill returned by suggest-plant-health; never auto-logged. */
+export type PlantHealthSuggestion = {
+  contaminant: string | null;
+  severity: number | null;
+  rotScore: number | null;
+  confidence: 'high' | 'medium' | 'low';
+  summary: string;
+  suggestedNote: string | null;
+};
+
 export type PlantHealthEvent = {
   id: string;
   plantId: string | null;
