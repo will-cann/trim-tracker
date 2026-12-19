@@ -901,4 +901,37 @@ describe('ai-parse Haiku routing heuristic', () => {
             signature: 'sig-abc',
         });
     });
+
+    it('sends an attached plant photo as an image block on Sonnet 5.5 without downgrading to Haiku', async () => {
+        responseQueue.push({
+            content: [{ type: 'text', text: 'Looks like powdery mildew on the upper fan leaf.' }],
+            stop_reason: 'end_turn',
+        });
+
+        const res = await handler(
+            makeEvent({
+                message: 'what is this?',
+                image: { mediaType: 'image/jpeg', data: 'data:image/jpeg;base64,QUJD' },
+            }),
+            {} as never,
+            () => undefined,
+        );
+        expect((res as { statusCode: number }).statusCode).toBe(200);
+        expect(modelFromCall(0)).toBe('claude-sonnet-5-5');
+        const firstUser = (fetchBodies[0].messages as Array<{ role: string; content: Array<Record<string, unknown>> }>)[0];
+        expect(firstUser.content[0]).toEqual({
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' },
+        });
+
+        const bad = await handler(
+            makeEvent({
+                message: 'check this',
+                image: { mediaType: 'application/pdf', data: 'QUJD' },
+            }),
+            {} as never,
+            () => undefined,
+        );
+        expect((bad as { statusCode: number }).statusCode).toBe(400);
+    });
 });

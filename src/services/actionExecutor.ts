@@ -542,7 +542,33 @@ export async function executeAction(action: ProposedAction): Promise<ActionOutco
                 row: action.data.row,
                 col: action.data.col,
             });
-            return OK(`Logged ${action.data.contaminant.replace(/_/g, ' ')} on ${res.affected} plant${res.affected === 1 ? '' : 's'}`);
+            const photo = action.data.photo as {
+                mediaType?: string;
+                data?: string;
+                thumb?: string | null;
+                width?: number | null;
+                height?: number | null;
+                takenAt?: string;
+            } | undefined;
+            const eventIds = (res.created ?? []).map(e => e.id).filter(Boolean);
+            let photoSuffix = '';
+            if (photo?.mediaType && photo?.data && eventIds.length > 0) {
+                try {
+                    await apiService.uploadPlantHealthPhoto({
+                        eventIds,
+                        mediaType: photo.mediaType,
+                        data: photo.data,
+                        thumb: photo.thumb ?? null,
+                        width: photo.width ?? null,
+                        height: photo.height ?? null,
+                        takenAt: photo.takenAt,
+                    });
+                    photoSuffix = ' with photo';
+                } catch {
+                    photoSuffix = ' (photo upload failed — attach from Plant Map)';
+                }
+            }
+            return OK(`Logged ${action.data.contaminant.replace(/_/g, ' ')} on ${res.affected} plant${res.affected === 1 ? '' : 's'}${photoSuffix}`);
         }
         case 'place_plants': {
             // Grid placement (from the move planner's tasks or the AI).

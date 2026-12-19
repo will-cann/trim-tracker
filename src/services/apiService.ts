@@ -1,4 +1,4 @@
-import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
+import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, PlantHealthSuggestion, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey } from '../types/definitions';
@@ -243,6 +243,8 @@ export interface AiParseRequest {
     transcriptChunks?: string[];
     recentTranscriptHistory?: string[];
     history?: Array<{ role: string; content: string }>;
+    /** Optional downscaled photo attached to a chat message (e.g. plant health inspection). */
+    image?: { mediaType: string; data: string };
     context: {
         hasActiveSession: boolean;
         sessionId?: string;
@@ -1132,6 +1134,26 @@ export const deletePlantHealthPhoto = async (photoId: string): Promise<void> => 
         const err = await response.json().catch(() => ({ error: 'Failed to delete photo' }));
         throw new Error(err.error || 'Failed to delete photo');
     }
+};
+
+export const suggestPlantHealthFromPhoto = async (payload: {
+    mediaType: string;
+    data: string;
+    strainName?: string;
+    growthPhase?: string;
+    isTableRoom?: boolean;
+}): Promise<PlantHealthSuggestion> => {
+    const response = await fetchWithAuth(`${API_BASE}/suggest-plant-health`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to analyze photo' }));
+        throw new Error(err.error || 'Failed to analyze photo');
+    }
+    const body = await response.json();
+    return body.suggestion as PlantHealthSuggestion;
 };
 
 export const getPlantHealthEvents = async (filters: {
@@ -2373,6 +2395,7 @@ export const apiService = {
     getPlantHealthEvents,
     uploadPlantHealthPhoto,
     deletePlantHealthPhoto,
+    suggestPlantHealthFromPhoto,
     getHotspots,
     importRoomSheet,
     // Tags
