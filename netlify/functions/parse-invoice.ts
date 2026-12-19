@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { authorizeManifestRequest, jsonResponse as json } from './utils/manifestAuth';
 import { askClaudeAboutDocument, DEFAULT_DOC_MODEL, documentContent, extractJson, num, str, type DocumentBody } from './utils/documentParse';
+import { recordManifestEvent, sessionIdFromHeaders } from './utils/manifestTelemetry';
 
 /**
  * Reads a wholesale invoice (Apex PDF, phone photo, or CSV/text export) and
@@ -93,6 +94,8 @@ export const handler: Handler = async (event) => {
         const apiKey = process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY;
         if (!apiKey) return json(500, { error: 'Invoice reading is not configured on this deploy (no Claude API key).' });
 
+        const startedAt = Date.now();
+        const sessionId = sessionIdFromHeaders(event.headers);
         const body: DocumentBody = JSON.parse(event.body || '{}');
         const doc = documentContent(body, 'Invoice', 'Extract the line items from this invoice.');
         if (!doc.ok) return json(400, { error: doc.error });
@@ -100,6 +103,16 @@ export const handler: Handler = async (event) => {
         const res = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content, maxTokens: 8192 });
         if (!res.ok) {
             console.error('parse-invoice: Anthropic error', res.status, res.detail);
+            await recordManifestEvent({
+                companyId: auth.ctx.companyId,
+                userId: auth.ctx.userId,
+                sessionId,
+                eventType: 'invoice_parsed',
+                ok: false,
+                durationMs: Date.now() - startedAt,
+                errorCode: `AI_${res.status}`,
+                details: { fileName: body.fileName ?? null, mediaType: body.mediaType ?? null },
+            });
             return json(502, { error: `Could not read the invoice right now (AI service ${res.status}). Try again in a moment.` });
         }
 
@@ -108,9 +121,34 @@ export const handler: Handler = async (event) => {
             parsed = normalizeParsed(extractJson(res.text));
         } catch (err) {
             console.error('parse-invoice: bad model JSON', err, res.text.slice(0, 300));
+            await recordManifestEvent({
+                companyId: auth.ctx.companyId,
+                userId: auth.ctx.userId,
+                sessionId,
+                eventType: 'invoice_parsed',
+                ok: false,
+                durationMs: Date.now() - startedAt,
+                errorCode: 'BAD_MODEL_JSON',
+                details: { fileName: body.fileName ?? null, mediaType: body.mediaType ?? null },
+            });
             return json(502, { error: 'The invoice came back in a shape I could not read. Try a clearer scan.' });
         }
 
+        await recordManifestEvent({
+            companyId: auth.ctx.companyId,
+            userId: auth.ctx.userId,
+            sessionId,
+            eventType: 'invoice_parsed',
+            orderNumber: parsed.orderNumber,
+            ok: true,
+            durationMs: Date.now() - startedAt,
+            details: {
+                fileName: body.fileName ?? null,
+                invoiceNumber: parsed.invoiceNumber,
+                lineCount: parsed.lines.length,
+                total: parsed.total,
+            },
+        });
         return json(200, parsed);
     } catch (error) {
         console.error('parse-invoice error:', error);

@@ -1,6 +1,7 @@
 import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
+import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey } from '../types/definitions';
 
 const API_BASE = '/.netlify/functions';
@@ -902,6 +903,16 @@ export const getMetrics = async (opts: { keys?: string[]; days?: number; compare
     const qs = params.toString();
     const response = await fetchWithAuth(`${API_BASE}/get-metrics${qs ? `?${qs}` : ''}`);
     if (!response.ok) throw new Error('Failed to load metrics');
+    return await response.json();
+};
+
+export const getManifestAnalytics = async (opts: { days?: number; includeSamples?: boolean } = {}): Promise<ManifestAnalyticsResponse> => {
+    const params = new URLSearchParams();
+    if (opts.days) params.set('days', String(opts.days));
+    if (opts.includeSamples) params.set('includeSamples', 'true');
+    const qs = params.toString();
+    const response = await fetchWithAuth(`${API_BASE}/get-manifest-analytics${qs ? `?${qs}` : ''}`);
+    if (!response.ok) throw new Error('Failed to load manifest analytics');
     return await response.json();
 };
 
@@ -2358,6 +2369,7 @@ export const apiService = {
     updateRoom,
     parseRoomSchematic,
     getMetrics,
+    getManifestAnalytics,
     computeMetricsNow,
     getCompletedSessionsStrict,
     deleteRoom,
