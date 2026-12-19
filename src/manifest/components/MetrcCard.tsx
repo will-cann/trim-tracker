@@ -16,6 +16,7 @@ interface Props {
   onMetrcSnapshot: (snapshot: MetrcSnapshot) => void
   onLicenseForType: (productType: string, license: string) => void
   onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
+  onValidationResult?: (license: string, ok: boolean) => void
 }
 
 type StatusState = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string; httpStatus?: number }
@@ -51,7 +52,7 @@ function describeFacts(f: T3PackageFacts): string {
   return parts.join(' · ')
 }
 
-export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot, onLicenseForType, onTransferRecorded }: Props) {
+export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot, onLicenseForType, onTransferRecorded, onValidationResult }: Props) {
   const [status, setStatus] = useState<StatusState>({ kind: 'loading' })
   const [check, setCheck] = useState<CheckState>({ kind: 'idle' })
   const [showAll, setShowAll] = useState(false)
@@ -108,6 +109,7 @@ export function MetrcCard({ order, rows, transporter, isSample, onMetrcSnapshot,
   const validate = async (license: string) => {
     setTransfer(license, { kind: 'validating' })
     const r = await createTransfer({ licenseNumber: license, header: order.header, transporter, packages: packagesFor(license), submit: false })
+    onValidationResult?.(license, r.ok)
     setTransfer(license, r.ok ? { kind: 'validated', result: r.data } : { kind: 'error', message: r.message, tags: r.tags })
   }
 

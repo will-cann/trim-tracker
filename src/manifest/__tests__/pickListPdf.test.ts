@@ -84,6 +84,14 @@ describe('pickLinesFromDocument', () => {
     ])
   })
 
+  it('keeps $0.00 line totals (e.g. 100%-discounted promos) and splits en-dash names', () => {
+    const { lines, lineTotals } = pickLinesFromDocument(
+      doc([line({ productName: 'Proper – Pre-Roll – 1g – Legend OG', lineTotal: 0, unitPrice: null, casePrice: null })]),
+    )
+    expect(lines[0]).toMatchObject({ brand: 'Proper', category: 'Pre-Roll', productType: 'Pre-Roll' })
+    expect(lineTotals['Proper-4934-1']).toBe('0.00')
+  })
+
   it('reports an empty document with the reader notes', () => {
     const { lines, warnings } = pickLinesFromDocument(doc([], { notes: 'This looks like a lab report.' }))
     expect(lines).toEqual([])

@@ -71,7 +71,15 @@ const HEADER_ROWS: string[][] = [
 ]
 
 export const T3_COLUMN_COUNT = HEADER_ROWS[1].length
+/**
+ * Opaque MIME type so browsers, OS save dialogs, and email clients preserve the
+ * `.t3csv` extension instead of appending `.csv` (`.t3csv.csv` is hidden by
+ * T3's "Load T3 CSV" `.t3csv` file filter).
+ */
+export const T3_CSV_MIME = 'application/octet-stream'
 
+const NON_PACKAGE_COLUMN_COUNT = T3_COLUMN_COUNT - 4
+const BLANK_NON_PACKAGE_CELLS = Array<string>(NON_PACKAGE_COLUMN_COUNT).fill('')
 const GRAMS_PER_POUND = 453.592
 
 /** "2026-09-11" -> "09/11/2026" */
@@ -85,8 +93,12 @@ export function formatMoney(v: number | null): string {
 }
 
 function formatGrams(v: number | null): string {
-  if (v === null) return ''
+  if (v === null || v <= 0) return ''
   return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000)
+}
+
+function sanitizeFilenamePart(s: string): string {
+  return s.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'order'
 }
 
 export interface T3File {
@@ -112,47 +124,61 @@ export function buildT3Files(
     byLicense.set(r.originLicense, list)
   }
 
+  const safeInvoice = sanitizeFilenamePart(invoiceLabel)
   const files: T3File[] = []
   for (const [license, pkgs] of byLicense) {
-    const totalGrossG = pkgs.reduce((s, p) => s + (p.grossWeightG ?? 0), 0)
-    const totalLb = Math.round((totalGrossG / GRAMS_PER_POUND) * 10000) / 10000
+    const totalGrossG = pkgs.reduce((s, p) => s + (p.grossWeightG && p.grossWeightG > 0 ? p.grossWeightG : 0), 0)
+    const totalLb = totalGrossG > 0 ? Math.max(0.0001, Math.round((totalGrossG / GRAMS_PER_POUND) * 10000) / 10000) : 0
     const date = usDate(header.deliveryDate)
     const lines = HEADER_ROWS.map(csvRow)
-    for (const p of pkgs) {
-      lines.push(
-        csvRow([
-          header.recipientLicense,
-          header.plannedRoute,
-          header.transferType,
-          header.invoiceNumber,
-          header.paymentTermDays,
-          date ? `${date} 12:01 AM` : '',
-          date ? `${date} 11:59 PM` : '',
-          totalGrossG > 0 ? totalLb : '',
-          totalGrossG > 0 ? 'Pounds' : '',
-          transporter.transporterLicense,
-          transporter.phone,
-          'False',
-          transporter.driverName,
-          transporter.driverName,
-          transporter.driverOccupationalLicense,
-          transporter.driverLicense,
-          '',
-          transporter.licensePlate,
-          transporter.vehicleMake,
-          transporter.vehicleModel,
-          transporter.licensePlate,
-          transporter.registration,
-          p.tag,
-          formatMoney(p.wholesalePrice),
-          formatGrams(p.grossWeightG),
-          p.grossWeightG === null ? '' : 'Grams',
-        ]),
-      )
-    }
+    pkgs.forEach((p, idx) => {
+      const pkgWeight = formatGrams(p.grossWeightG)
+      const pkgCells: (string | number)[] = [
+        p.tag,
+        formatMoney(p.wholesalePrice),
+        pkgWeight,
+        pkgWeight ? 'Grams' : '',
+      ]
+      if (idx === 0) {
+        // Only the first row populates destination / transporter / driver / vehicle.
+        // Repeating parent scopes on later rows makes T3's "adds new rows before
+        // filling" create a new Destination per package instead of adding packages
+        // under the single destination.
+        lines.push(
+          csvRow([
+            header.recipientLicense,
+            header.plannedRoute,
+            header.transferType,
+            header.invoiceNumber,
+            header.paymentTermDays,
+            date ? `${date} 12:01 AM` : '',
+            date ? `${date} 11:59 PM` : '',
+            totalLb > 0 ? totalLb : '',
+            totalLb > 0 ? 'Pounds' : '',
+            transporter.transporterLicense,
+            transporter.phone,
+            // Checkbox in T3 CSV Form Fill: blank = unchecked; any text (even "False") checks it.
+            '',
+            transporter.driverName,
+            transporter.driverName,
+            transporter.driverOccupationalLicense,
+            transporter.driverLicense,
+            '',
+            transporter.licensePlate,
+            transporter.vehicleMake,
+            transporter.vehicleModel,
+            transporter.licensePlate,
+            transporter.registration,
+            ...pkgCells,
+          ]),
+        )
+      } else {
+        lines.push(csvRow([...BLANK_NON_PACKAGE_CELLS, ...pkgCells]))
+      }
+    })
     files.push({
       originLicense: license,
-      filename: `${invoiceLabel}_${license}_transfer.t3csv`,
+      filename: `${safeInvoice}_${sanitizeFilenamePart(license)}_transfer.t3csv`,
       content: lines.join('\n') + '\n',
       packageCount: pkgs.length,
       totalGrossG,

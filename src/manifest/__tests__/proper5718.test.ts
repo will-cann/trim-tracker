@@ -7,12 +7,13 @@
  */
 import { describe, it, expect } from 'vitest'
 import { parsePickList } from '../lib/pickList'
-import { addScan, createOrderState } from '../lib/order'
+import { addScan, buildPackageRows, createOrderState, originLicenseForLine } from '../lib/order'
 import { matchRecorded } from '../lib/scanFirst'
 import { routeScan } from '../lib/wedge'
 import { describeRecorded, hasRecorded, lineRecordsTag, parseSuffixRanges, tagInSuffixRanges } from '../lib/recorded'
 import { pickLinesFromDocument } from '../lib/pickListPdf'
 import { DEFAULT_LICENSES } from '../lib/storage'
+import { sortByVaultOrder, vaultStopLabel } from '../lib/vaultOrder'
 import type { PickListDocLine, PickListDocument } from '../../../shared/manifest/pickListDocument'
 
 const HEADER = `"Order Number","Brand","Operation","Category","Product Type","Product Name","Product SKU","Batch ID","Metrc Package ID","Storage Location","Potency","Quantity","Buyer","Buyer Shipping Address","Buyer License's","Picked","Note" `
@@ -199,5 +200,93 @@ describe('Proper-5718 invoice PDF → pick lines', () => {
     expect(matchRecorded(state, SCANNED.marshmallowMelt)).toMatchObject({ kind: 'line', how: 'recorded' })
     expect(matchRecorded(state, SCANNED.honeybee100)).toMatchObject({ kind: 'line', how: 'recorded' })
     expect(matchRecorded(state, SCANNED.ratioFocus)).toEqual({ kind: 'none' })
+  })
+
+  it('assigns MAN000043 vs CUL000030 cleanly without mixing infused and plain Whole Flower pre-rolls', () => {
+    const csvLines = parsePickList(CSV).lines
+    const plainPreroll = {
+      ...byName('Marshmallow Melt'),
+      id: 'plain-pr',
+      productName: 'Proper - Pre-Roll - 1g - Legend OG',
+      recordedRanges: [],
+    }
+    const state = createOrderState([...csvLines, plainPreroll], 'Picklist-57184.csv', DEFAULT_LICENSES)
+    expect(originLicenseForLine(state, byName('Marshmallowz'))).toBe('CUL000030')
+    expect(originLicenseForLine(state, plainPreroll)).toBe('CUL000030')
+    // Live Rosin Infused Pre-Roll has Apex productType "Whole Flower" but ships from MAN000043.
+    expect(originLicenseForLine(state, byName('Marshmallow Melt'))).toBe('MAN000043')
+    // Extract / Badder also ships from MAN000043.
+    expect(originLicenseForLine(state, byName('Badder'))).toBe('MAN000043')
+    expect(originLicenseForLine(state, byName('100mg - 20ct - Tangerine'))).toBe('MAN000043')
+    expect(originLicenseForLine(state, byName('Focus 5:1'))).toBe('MAN000043')
+
+    // PDF path produces the same MAN000043 vs CUL000030 split.
+    const pdfLines = pickLinesFromDocument(INVOICE).lines
+    const pdfState = createOrderState(pdfLines, 'Proper-5718.pdf', DEFAULT_LICENSES)
+    expect(originLicenseForLine(pdfState, pdfLines.find((l) => l.productName.includes('Marshmallowz'))!)).toBe('CUL000030')
+    expect(originLicenseForLine(pdfState, pdfLines.find((l) => l.productName.includes('Marshmallow Melt'))!)).toBe('MAN000043')
+    expect(originLicenseForLine(pdfState, pdfLines.find((l) => l.productName.includes('Skywalker'))!)).toBe('MAN000043')
+  })
+
+  it('uses Metrc unitWeight fallback for edibles without a gram weight in the name and parses formatted prices', () => {
+    const { lines } = parsePickList(CSV)
+    let state = createOrderState(lines, 'Picklist-57184.csv', DEFAULT_LICENSES)
+    const gumdrop = byName('100mg - 20ct - Tangerine')
+    const r = addScan(state, gumdrop.id, SCANNED.honeybee100, 'camera')
+    if (!r.ok) throw new Error('scan failed')
+    state = {
+      ...r.state,
+      lineTotals: { [gumdrop.id]: '$1,200.00' },
+      metrc: {
+        checkedAt: Date.now(),
+        mode: 'read-only',
+        byTag: {
+          [SCANNED.honeybee100]: {
+            tag: SCANNED.honeybee100,
+            state: 'eligible',
+            licenseNumber: 'MAN000043',
+            quantity: 10,
+            unit: 'ea',
+            unitWeight: 50,
+            unitWeightUnit: 'g',
+          },
+        },
+      },
+    }
+    const rows = buildPackageRows(state)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      originLicense: 'MAN000043',
+      grossWeightG: 500,
+      wholesalePrice: 1200,
+    })
+  })
+
+  it('sorts PDF lines into the exact same vault walk order as CSV lines (even if order-screen PDF omits category/productType)', () => {
+    const { lines: pdfFull } = pickLinesFromDocument(INVOICE)
+    const sortedFull = sortByVaultOrder(pdfFull)
+    expect(sortedFull.map(vaultStopLabel)).toEqual([
+      'Infused Pre-rolls',
+      'Sauced/Sauce+ Vapes',
+      'Sauced/Sauce+ Vapes',
+      'Honeybee - Gumdrops',
+      'Proper - Half Ounce - 14g',
+    ])
+
+    // Same lines as an Apex order-screen PDF where category & productType were not printed.
+    const bareOrderScreen: PickListDocument = {
+      ...INVOICE,
+      lines: INVOICE.lines.map((l) => ({ ...l, brand: null, category: null, productType: null })),
+    }
+    const { lines: pdfBare } = pickLinesFromDocument(bareOrderScreen)
+    const sortedBare = sortByVaultOrder(pdfBare)
+    expect(sortedBare.map((l) => l.productName)).toEqual(sortedFull.map((l) => l.productName))
+    expect(sortedBare.map(vaultStopLabel)).toEqual(sortedFull.map(vaultStopLabel))
+
+    // Shared lines between CSV and PDF sort into identical vault order.
+    const sharedNeedles = ['Marshmallow Melt', '100mg - 20ct - Tangerine', 'Marshmallowz']
+    const csvShared = sortByVaultOrder(parsePickList(CSV).lines.filter((l) => sharedNeedles.some((n) => l.productName.includes(n))))
+    const pdfShared = sortByVaultOrder(pdfFull.filter((l) => sharedNeedles.some((n) => l.productName.includes(n))))
+    expect(pdfShared.map((l) => l.productName)).toEqual(csvShared.map((l) => l.productName))
   })
 })

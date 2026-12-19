@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Share2, Copy, Check, ChevronDown, ChevronUp, Truck, Mail, Loader2, FileText } from 'lucide-react'
 import { Button, Card, Field, Input, Notice, Pill, Screen, Select, TopBar } from './ui'
 import { buildPackageRows, summarize, TRANSFER_TYPES } from '../lib/order'
-import { buildT3Files, formatMoney } from '../lib/t3csv'
+import { buildT3Files, formatMoney, T3_CSV_MIME } from '../lib/t3csv'
 import { copyText, saveTextFile } from '../lib/download'
 import { EMAIL_RE, sendManifestEmail } from '../lib/email'
 import { INVOICE_ACCEPT, parseInvoiceFile } from '../lib/invoice'
@@ -27,6 +27,9 @@ interface Props {
   onInvoiceLines: (lines: Record<string, InvoiceLineRef>) => void
   onMetrcSnapshot: (snapshot: MetrcSnapshot) => void
   onTransferRecorded: (license: string, record: Omit<MetrcTransferRecord, 'submittedAt'>) => void
+  onValidationResult?: (license: string, ok: boolean) => void
+  onExported?: (kind: 'download' | 'copy', fileCount: number, license?: string) => void
+  onEmailSent?: (fileCount: number) => void
   onEmail: (e: Partial<EmailSettings>) => void
   onEditTransporter: () => void
   onBack: () => void
@@ -47,6 +50,9 @@ export function ReviewScreen({
   onInvoiceLines,
   onMetrcSnapshot,
   onTransferRecorded,
+  onValidationResult,
+  onExported,
+  onEmailSent,
   onEmail,
   onEditTransporter,
   onBack,
@@ -125,6 +131,7 @@ export function ReviewScreen({
       note,
       files,
     })
+    if (r.ok) onEmailSent?.(files.length)
     setSend(r.ok ? { kind: 'sent', to: r.to } : { kind: 'error', message: r.message })
   }
 
@@ -139,7 +146,8 @@ export function ReviewScreen({
             block
             disabled={rows.length === 0}
             onClick={async () => {
-              for (const f of files) await saveTextFile(f.filename, f.content)
+              for (const f of files) await saveTextFile(f.filename, f.content, T3_CSV_MIME)
+              onExported?.('download', files.length)
               flag('all', 'Saved')
             }}
           >
@@ -318,6 +326,7 @@ export function ReviewScreen({
         onMetrcSnapshot={onMetrcSnapshot}
         onLicenseForType={onLicenseForType}
         onTransferRecorded={onTransferRecorded}
+        onValidationResult={onValidationResult}
       />
 
       <Notice tone="blue">
@@ -340,7 +349,11 @@ export function ReviewScreen({
         </Notice>
       )}
 
-      {files.map((f) => (
+      {files.map((f) => {
+        const fileRows = rows.filter((r) => r.originLicense === f.originLicense)
+        const fileMissingWeight = fileRows.filter((r) => r.grossWeightG === null).length
+        const fileMissingPrice = fileRows.filter((r) => r.wholesalePrice === null).length
+        return (
         <Card key={f.originLicense}>
           <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
             <div>
@@ -348,13 +361,19 @@ export function ReviewScreen({
               <p className="text-xs text-gray-500">
                 {f.packageCount} packages · {f.totalGrossG ? `${f.totalGrossG} g` : 'no weights'}
                 {f.totalWholesale > 0 && ` · $${formatMoney(f.totalWholesale)}`}
+                {fileMissingWeight > 0 && <span className="text-amber-700"> · {fileMissingWeight} missing weight</span>}
+                {isWholesale && fileMissingPrice > 0 && <span className="text-amber-700"> · {fileMissingPrice} missing price</span>}
               </p>
             </div>
             <div className="flex gap-1">
               <Button
                 variant="secondary"
                 className="px-3 min-h-10"
-                onClick={async () => flag(f.originLicense, (await copyText(f.content)) ? 'Copied' : 'Copy failed')}
+                onClick={async () => {
+                  const ok = await copyText(f.content)
+                  if (ok) onExported?.('copy', 1, f.originLicense)
+                  flag(f.originLicense, ok ? 'Copied' : 'Copy failed')
+                }}
               >
                 {status[f.originLicense] === 'Copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               </Button>
@@ -362,7 +381,8 @@ export function ReviewScreen({
                 variant="secondary"
                 className="px-3 min-h-10"
                 onClick={async () => {
-                  await saveTextFile(f.filename, f.content)
+                  await saveTextFile(f.filename, f.content, T3_CSV_MIME)
+                  onExported?.('download', 1, f.originLicense)
                   flag(f.originLicense, 'Saved')
                 }}
               >
@@ -370,8 +390,7 @@ export function ReviewScreen({
               </Button>
             </div>
           </div>
-          {rows
-            .filter((r) => r.originLicense === f.originLicense)
+          {fileRows
             .map((r) => (
               <div key={r.tag} className="px-4 py-2 border-b border-gray-100 last:border-b-0 flex items-center gap-3">
                 <div className="min-w-0 flex-1">
@@ -388,7 +407,8 @@ export function ReviewScreen({
               </div>
             ))}
         </Card>
-      ))}
+        )
+      })}
 
       {missingWeight > 0 && (
         <Notice tone="amber">

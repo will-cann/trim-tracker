@@ -35,6 +35,10 @@ const TILE_ACCENT: Record<string, string> = {
     'packages.active_grams': '#FA9E52',
     'packages.active': '#FA9E52',
     'tasks.open': '#5C5C5C',
+    'manifest.orders_30d': '#3BB570',
+    'manifest.cases_30d': '#1C9EFF',
+    'manifest.issues_caught_30d': '#DF5B59',
+    'manifest.transfers_submitted_30d': '#3BB570',
 };
 
 const COMPARE_OPTIONS = [

@@ -37,6 +37,10 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     { key: 'packages.active_grams', label: 'Active inventory (g)', description: 'Quantity on active packages measured in grams.', kind: 'grams', dimension: null, goodWhenUp: null },
     { key: 'tasks.open', label: 'Open tasks', description: 'Human tasks not completed.', kind: 'count', dimension: null, goodWhenUp: false },
     { key: 'tasks.overdue', label: 'Overdue tasks', description: 'Open tasks whose due date has passed.', kind: 'count', dimension: null, goodWhenUp: false },
+    { key: 'manifest.orders_30d', label: 'Manifest orders picked (30d)', description: 'Non-sample orders picked in the manifest picker in the last 30 days.', kind: 'count', dimension: null, goodWhenUp: true },
+    { key: 'manifest.cases_30d', label: 'Manifest cases scanned (30d)', description: 'Cases scanned in the manifest picker in the last 30 days.', kind: 'count', dimension: null, goodWhenUp: true },
+    { key: 'manifest.issues_caught_30d', label: 'Manifest issues caught (30d)', description: 'Mismatches and bad scans caught before manifesting in the last 30 days.', kind: 'count', dimension: null, goodWhenUp: null },
+    { key: 'manifest.transfers_submitted_30d', label: 'Metrc transfers submitted (30d)', description: 'Transfers submitted to Metrc from the manifest picker in the last 30 days.', kind: 'count', dimension: null, goodWhenUp: true },
 ];
 
 export const METRIC_KEYS = METRIC_DEFINITIONS.map(d => d.key);
@@ -169,7 +173,50 @@ const COMPUTERS: Record<string, Computer> = {
         const { rows } = await sql`SELECT COUNT(*)::int AS n FROM human_tasks WHERE company_id = ${c} AND status <> 'completed' AND due_date IS NOT NULL AND due_date < ${asOf}::date`;
         return one('tasks.overdue', rows[0]?.n);
     },
+    'manifest.orders_30d': async (c, asOf) => manifestMetric('manifest.orders_30d', async () => {
+        const { rows } = await sql`
+            SELECT COUNT(*)::int AS n FROM manifest_sessions
+            WHERE company_id = ${c} AND NOT is_sample
+              AND loaded_at > ${asOf}::date - 30 AND loaded_at < ${asOf}::date + 1
+        `;
+        return Number(rows[0]?.n ?? 0);
+    }),
+    'manifest.cases_30d': async (c, asOf) => manifestMetric('manifest.cases_30d', async () => {
+        const { rows } = await sql`
+            SELECT COALESCE(SUM(packages_scanned), 0)::int AS n FROM manifest_sessions
+            WHERE company_id = ${c} AND NOT is_sample
+              AND loaded_at > ${asOf}::date - 30 AND loaded_at < ${asOf}::date + 1
+        `;
+        return Number(rows[0]?.n ?? 0);
+    }),
+    'manifest.issues_caught_30d': async (c, asOf) => manifestMetric('manifest.issues_caught_30d', async () => {
+        const { rows } = await sql`
+            SELECT COALESCE(SUM(issues_caught_total), 0)::int AS n FROM manifest_sessions
+            WHERE company_id = ${c} AND NOT is_sample
+              AND loaded_at > ${asOf}::date - 30 AND loaded_at < ${asOf}::date + 1
+        `;
+        return Number(rows[0]?.n ?? 0);
+    }),
+    'manifest.transfers_submitted_30d': async (c, asOf) => manifestMetric('manifest.transfers_submitted_30d', async () => {
+        const { rows } = await sql`
+            SELECT COALESCE(SUM(transfers_submitted_count), 0)::int AS n FROM manifest_sessions
+            WHERE company_id = ${c} AND NOT is_sample
+              AND loaded_at > ${asOf}::date - 30 AND loaded_at < ${asOf}::date + 1
+        `;
+        return Number(rows[0]?.n ?? 0);
+    }),
 };
+
+/** Emit a manifest metric only when non-zero, and stay silent if migration 071 hasn't run yet. */
+async function manifestMetric(key: string, read: () => Promise<number>): Promise<MetricRow[]> {
+    try {
+        const n = await read();
+        return n > 0 ? one(key, n) : [];
+    } catch (err) {
+        if ((err as { code?: string } | null)?.code === '42P01') return [];
+        throw err;
+    }
+}
 
 export interface ComputeResult {
     rows: MetricRow[];

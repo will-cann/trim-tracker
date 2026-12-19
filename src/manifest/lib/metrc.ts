@@ -67,12 +67,30 @@ export function parseUnitWeightG(productName: string): number | null {
 }
 
 /**
- * Best-effort origin licence guess by product type. Proper ships whole-flower
- * products from the cultivation licence and infused/manufactured products from
- * the manufacturing licence. Editable in the review screen.
+ * Apex taxonomy terms (Product Type / Category) that belong to manufacturing.
+ * These columns never contain strain names, so words like "mint", "sugar",
+ * "chocolate" and "diamond" are safe here.
  */
-export function guessLicenseKind(productType: string, category: string): 'cultivation' | 'manufacturing' {
-  const t = `${productType} ${category}`.toLowerCase()
-  if (/infused|edible|vape|cart|concentrate|rosin|hash|tincture|topical|beverage/.test(t)) return 'manufacturing'
+const MANUFACTURING_TAXONOMY_RE =
+  /infused|edible|vape|cart|concentrate|extract|badder|budder|shatter|wax|sugar|sauce|diamond|distillate|\brso\b|kief|resin|rosin|hash|tincture|topical|beverage|drink|elixir|syrup|gumdrop|gumm|chocolate|\bmints?\b|all[\s-]in[\s-]one|\baio\b|disposable|\bpod\b|capsule|balm|lotion/
+
+/**
+ * Unambiguous manufacturing product descriptors safe to match against
+ * `productName` (excludes words that commonly appear in flower strain names,
+ * like "Kush Mints", "Sugar Cane", "Black Diamond", "Chocolate Thai").
+ */
+const MANUFACTURING_NAME_RE =
+  /\binfused\b|\blive\s+(?:rosin|resin)\b|\bsolventless\s+rosin\b|\bbadder\b|\bbudder\b|\bshatter\b|\bdistillate\b|\bliquid\s+diamonds?\b|\brso\b|\bgumdrops?\b|\bgumm(?:y|ies)\b|all[\s-]in[\s-]one|\baio\b|\bcartridge\b|\bcarts?\b|\bvapes?\b|\bsauce\+|\bsauced\b|\btincture\b|\btopical\b|\bbeverage\b/
+
+/**
+ * Best-effort origin licence guess by product type, category, and (optionally)
+ * product name. Proper ships whole-flower products from the cultivation licence
+ * and infused/extracted/manufactured products from the manufacturing licence.
+ * Editable in the review screen.
+ */
+export function guessLicenseKind(productType: string, category: string, productName = ''): 'cultivation' | 'manufacturing' {
+  const taxonomy = `${productType} ${category}`.toLowerCase()
+  if (MANUFACTURING_TAXONOMY_RE.test(taxonomy)) return 'manufacturing'
+  if (productName && MANUFACTURING_NAME_RE.test(productName.toLowerCase())) return 'manufacturing'
   return 'cultivation'
 }
