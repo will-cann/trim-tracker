@@ -32,11 +32,13 @@ export interface RoomGridProps {
     onPlantClick: (plant: MapPlant, e: React.MouseEvent) => void;
     onTableClick?: (table: RoomTable) => void;
     onCellClick: (row: number, col: number, occupant: MapPlant | null) => void;
+    /** Optional scale factor for mobile grid zoom controls (default 1). */
+    zoom?: number;
 }
 
 export const RoomGrid: React.FC<RoomGridProps> = ({
     rows, cols, plants, tables, tableScores, layoutMeta, cells, overlay, cohortColor, selectedIds, selectedTableKey, movingId, preview, avoidCells, targetCells,
-    onPlantClick, onTableClick, onCellClick,
+    onPlantClick, onTableClick, onCellClick, zoom = 1,
 }) => {
     const byCell = new Map<string, MapPlant>();
     for (const p of plants) {
@@ -65,11 +67,16 @@ export const RoomGrid: React.FC<RoomGridProps> = ({
     const colLabels = Array.from({ length: cols }, (_, i) => i + 1);
     const hasAxis = !!(layoutMeta?.colStartLabel || layoutMeta?.colEndLabel);
 
+    const colMinPx = Math.round(64 * zoom);
+
     return (
         <div className="room-map-scroll">
             <div
                 className="room-map-grid"
-                style={{ gridTemplateColumns: `44px repeat(${cols}, minmax(64px, 1fr))` }}
+                style={{
+                    gridTemplateColumns: `44px repeat(${cols}, minmax(${colMinPx}px, 1fr))`,
+                    ...(zoom !== 1 ? { fontSize: `${Math.round(zoom * 100)}%` } : undefined),
+                }}
             >
                 {hasAxis && (
                     <div className="room-map-axis" style={{ gridColumn: `2 / span ${cols}` }}>
