@@ -73,6 +73,7 @@ Reports close the loop on trim labor.
 
 ## Related internal briefs
 
+- Agentic growth strategy (AEO/MCP distribution, `/manifest` wedge + PR #73 telemetry loops, outbound signals, 30/60/90-day plan): `docs/sales-marketing/agentic-growth-strategy.md`
 - Blog content plan (formats, cadence, schedule, claims checklist): `docs/sales-marketing/blog-content-plan.md`
 - Landing page structure: `docs/briefs/landing-page-brief.md`
 - Demo honesty checklist: `docs/briefs/demo-readiness-apr2026.md`
