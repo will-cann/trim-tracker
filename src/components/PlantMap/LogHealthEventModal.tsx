@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Modal } from '../ui';
 import { apiService } from '../../services/apiService';
+import type { PlantHealthSuggestion } from '../../types/plantMap';
 import { CONTAMINANT_MAP, SEVERITY_LABELS, ROT_SCORE_SCALE, rotScoreToSeverity } from '../../types/plantMap';
 import { SEVERITY_COLOR } from './plantMapColors';
 import { PhotoPicker, type PendingPhoto } from './PhotoPicker';
+import { PhotoSuggestionBanner } from './PhotoSuggestionBanner';
 
 interface LogHealthEventModalProps {
     /** Individually tracked plants to log on. */
@@ -27,13 +29,68 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
     const [photos, setPhotos] = useState<PendingPhoto[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [suggesting, setSuggesting] = useState(false);
+    const [suggestion, setSuggestion] = useState<PlantHealthSuggestion | null>(null);
+    const [suggestError, setSuggestError] = useState<string | null>(null);
+    const [preSuggestionSnapshot, setPreSuggestionSnapshot] = useState<{
+        contaminant: string;
+        severity: number;
+        rotScore: number;
+        note: string;
+    } | null>(null);
     // Set once the event rows exist, so a failed photo upload retries the upload, not the log.
     const [createdEventIds, setCreatedEventIds] = useState<string[] | null>(null);
 
     const budRot = contaminant === 'botrytis';
     const targetCount = cell ? 1 : plants.length;
     const preparing = photos.some(p => p.status === 'preparing');
+    const readyPhoto = photos.find(p => p.status === 'ready' && p.prepared != null)?.prepared ?? null;
     const pendingUploads = photos.filter(p => p.status === 'ready' || p.status === 'error').filter(p => p.prepared);
+
+    const suggestFromPhoto = async () => {
+        if (!readyPhoto || suggesting || locked) return;
+        setSuggesting(true);
+        setSuggestError(null);
+        try {
+            const strainName = cell?.strainName ?? plants[0]?.strainName ?? undefined;
+            const res = await apiService.suggestPlantHealthFromPhoto({
+                mediaType: readyPhoto.mediaType,
+                data: readyPhoto.data,
+                strainName,
+                isTableRoom: !!cell,
+            });
+            setSuggestion(res);
+            if (res.contaminant) {
+                setPreSuggestionSnapshot(prev => prev ?? { contaminant, severity, rotScore, note });
+                setContaminant(res.contaminant);
+                if (res.contaminant === 'botrytis' && res.rotScore != null) {
+                    setRotScore(res.rotScore);
+                    setSeverity(rotScoreToSeverity(res.rotScore));
+                } else if (res.severity != null) {
+                    setSeverity(res.severity);
+                }
+                if (res.suggestedNote && !note.trim()) {
+                    setNote(res.suggestedNote);
+                }
+            }
+        } catch (e) {
+            setSuggestError(e instanceof Error ? e.message : 'Could not analyze photo');
+        } finally {
+            setSuggesting(false);
+        }
+    };
+
+    const resetSuggestion = () => {
+        if (preSuggestionSnapshot) {
+            setContaminant(preSuggestionSnapshot.contaminant);
+            setSeverity(preSuggestionSnapshot.severity);
+            setRotScore(preSuggestionSnapshot.rotScore);
+            setNote(preSuggestionSnapshot.note);
+            setPreSuggestionSnapshot(null);
+        }
+        setSuggestion(null);
+        setSuggestError(null);
+    };
 
     const uploadPhotos = async (eventIds: string[]): Promise<number> => {
         let failed = 0;
@@ -195,6 +252,16 @@ export const LogHealthEventModal: React.FC<LogHealthEventModalProps> = ({ plants
                 )}
 
                 <PhotoPicker photos={photos} onChange={setPhotos} disabled={submitting} />
+
+                <PhotoSuggestionBanner
+                    canSuggest={!!readyPhoto && !locked}
+                    suggesting={suggesting}
+                    suggestion={suggestion}
+                    error={suggestError}
+                    onSuggest={suggestFromPhoto}
+                    onReset={preSuggestionSnapshot ? resetSuggestion : undefined}
+                    disabled={submitting || locked}
+                />
 
                 <div>
                     <label className="field-label">Observed on</label>

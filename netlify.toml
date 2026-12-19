@@ -37,6 +37,9 @@
 [functions."parse-room-schematic"]
   timeout = 60
 
+[functions."suggest-plant-health"]
+  timeout = 60
+
 # Scheduled: supplier outreach cadence reminders (daily 14:00 UTC / 09:00 CT)
 [functions."cron-supplier-reminders"]
   schedule = "0 14 * * *"
