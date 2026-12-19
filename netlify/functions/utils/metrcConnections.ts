@@ -62,17 +62,18 @@ export const keyHint = (apiKey: string) => apiKey.slice(-4);
 // ── Minting a key from a Metrc login ───────────────────────────────────────
 
 /**
- * NeuroCann's T3 organisation registration secret (dash.trackandtrace.tools →
- * organisation settings). With it, a director can connect by typing their
- * Metrc login: T3 registers that login under our T3+ organisation (one seat)
- * and mints the key, so the facility never has to visit T3 or pay for T3+.
+ * Optional T3 organisation registration secret (dash.trackandtrace.tools →
+ * organisation settings). When set, mintKeyFromMetrcLogin() registers the
+ * login under NeuroCann's T3+ organisation (claiming a seat) before minting.
+ * Without it, POST /v2/auth/secretkey still mints a key directly for any Metrc
+ * login — including users manually added to a T3+ organisation in the dash.
  */
 export const registrationSecret = (): string | null => {
     const s = process.env.T3_REGISTRATION_SECRET?.trim();
     return s ? s : null;
 };
 
-export const metrcLoginAvailable = () => selfServeAvailable() && registrationSecret() !== null;
+export const metrcLoginAvailable = () => selfServeAvailable();
 
 /**
  * Turn a Metrc login into a T3 secret key. Order matters for the error the
