@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import { authorize } from '../utils/auth';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const sqlMock = vi.fn();
+vi.mock('../utils/db', () => ({
+    sql: (strings: TemplateStringsArray, ...values: unknown[]) => sqlMock(strings.join('?').replace(/\s+/g, ' ').trim(), values),
+    pool: {},
+}));
+const ensureBillingAccount = vi.fn();
+vi.mock('../utils/billing', () => ({ ensureBillingAccount: (...a: unknown[]) => ensureBillingAccount(...a) }));
+const grantCredits = vi.fn();
+vi.mock('../utils/aiCredits', () => ({ grantCredits: (...a: unknown[]) => grantCredits(...a) }));
+
+import { authorize, contextForAuth0User, emailVerifiedFromClaims, isDisposableEmail } from '../utils/auth';
 import type { AuthenticatedContext } from '../utils/auth';
 
 function makeContext(role: string, departments: string[] = []): AuthenticatedContext {
@@ -100,5 +111,143 @@ describe('authorize', () => {
             const ctx = makeContext('unknown');
             expect(authorize(ctx, 'technician')).not.toBeNull();
         });
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Provisioning (self-serve billing, plan §9.2)
+// ---------------------------------------------------------------------------
+
+const SUB = 'auth0|new-user';
+const NEW_COMPANY = 'cccccccc-0000-0000-0000-000000000001';
+const NEW_USER = 'uuuuuuuu-0000-0000-0000-000000000001';
+
+/**
+ * In-memory stand-in for the handful of queries contextForAuth0User runs.
+ * `users` / `profiles` are the rows the fake finds; `legacySchema` makes the
+ * 074 permission columns throw 42703 like a database before the migration.
+ */
+function fakeDb(opts: { users?: Array<Record<string, unknown>>; profiles?: Array<Record<string, unknown>>; legacySchema?: boolean } = {}) {
+    const users = opts.users ?? [];
+    const profiles = opts.profiles ?? [];
+    const writes: Array<{ text: string; values: unknown[] }> = [];
+    sqlMock.mockImplementation(async (text: string, values: unknown[]) => {
+        const undefinedColumn = Object.assign(new Error('column does not exist'), { code: '42703' });
+        if (text.startsWith('SELECT') && text.includes('FROM users')) {
+            if (opts.legacySchema && text.includes('can_view_financials')) throw undefinedColumn;
+            const byExternal = text.includes('external_id');
+            const row = users.find(u => (byExternal ? u.external_id === values[0] : u.email === values[0]));
+            return { rows: row ? [row] : [] };
+        }
+        if (text.startsWith('SELECT') && text.includes('FROM trimmer_profiles')) {
+            if (opts.legacySchema && text.includes('can_view_financials')) throw undefinedColumn;
+            const row = profiles.find(p => String(p.email).toLowerCase() === String(values[0]).toLowerCase());
+            return { rows: row ? [row] : [] };
+        }
+        writes.push({ text, values });
+        if (text.startsWith('INSERT INTO companies')) return { rows: [{ id: NEW_COMPANY }] };
+        if (text.startsWith('INSERT INTO users')) {
+            const profile = profiles[0];
+            return { rows: [{ id: NEW_USER, company_id: profile?.company_id ?? NEW_COMPANY, role: profile?.role ?? 'admin', departments: profile?.departments ?? [] }] };
+        }
+        if (text.startsWith('UPDATE users SET license_scope') && opts.legacySchema) throw undefinedColumn;
+        return { rows: [] };
+    });
+    return writes;
+}
+
+const claims = (over: Record<string, unknown> = {}) => ({ sub: SUB, email: 'owner@greenvalley.com', name: 'Sarah', email_verified: true, ...over });
+
+beforeEach(() => {
+    sqlMock.mockReset();
+    ensureBillingAccount.mockReset().mockResolvedValue({});
+    grantCredits.mockReset();
+    delete process.env.BILLING_DISPOSABLE_DOMAINS;
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+describe('trial anti-abuse helpers', () => {
+    it('reads email_verified from the standard or namespaced claim', () => {
+        expect(emailVerifiedFromClaims({ sub: 'x', email_verified: true })).toBe(true);
+        expect(emailVerifiedFromClaims({ sub: 'x', 'https://neurocann.app/email_verified': 'true' })).toBe(true);
+        expect(emailVerifiedFromClaims({ sub: 'x', email_verified: false })).toBe(false);
+        expect(emailVerifiedFromClaims({ sub: 'x' })).toBe(false);
+    });
+
+    it('knows disposable domains, including extras from BILLING_DISPOSABLE_DOMAINS', () => {
+        expect(isDisposableEmail('a@mailinator.com')).toBe(true);
+        expect(isDisposableEmail('a@GreenValley.com')).toBe(false);
+        expect(isDisposableEmail('a@burner.example')).toBe(false);
+        process.env.BILLING_DISPOSABLE_DOMAINS = ' burner.example, other.test';
+        expect(isDisposableEmail('a@burner.example')).toBe(true);
+        expect(isDisposableEmail(null)).toBe(false);
+    });
+});
+
+describe('contextForAuth0User provisioning', () => {
+    it('gives a brand-new company a trialing billing account with the starter credits', async () => {
+        const writes = fakeDb();
+        const ctx = await contextForAuth0User(claims());
+        expect(ctx).toMatchObject({ userId: NEW_USER, companyId: NEW_COMPANY, role: 'admin' });
+        expect(writes.map(w => w.text.split(' ').slice(0, 3).join(' '))).toEqual(['INSERT INTO companies', 'INSERT INTO users', 'INSERT INTO trimmer_profiles']);
+        expect(ensureBillingAccount).toHaveBeenCalledTimes(1);
+        const [companyId, opts, deps] = ensureBillingAccount.mock.calls[0];
+        expect(companyId).toBe(NEW_COMPANY);
+        expect(opts).toEqual({ billingEmail: 'owner@greenvalley.com', startTrial: true });
+        // The ledger's grantCredits is what ensureBillingAccount receives.
+        await deps.grantCredits({ companyId: NEW_COMPANY });
+        expect(grantCredits).toHaveBeenCalledWith({ companyId: NEW_COMPANY });
+    });
+
+    it('withholds the starter credits for an unverified or disposable email but still opens the trial row', async () => {
+        fakeDb();
+        await contextForAuth0User(claims({ email_verified: false }));
+        expect(ensureBillingAccount.mock.calls[0][1]).toEqual({ billingEmail: 'owner@greenvalley.com', startTrial: false });
+
+        fakeDb();
+        await contextForAuth0User(claims({ email: 'x@mailinator.com' }));
+        expect(ensureBillingAccount.mock.calls[1][1]).toEqual({ billingEmail: 'x@mailinator.com', startTrial: false });
+    });
+
+    it('never fails sign-in when billing provisioning throws (tables not migrated yet)', async () => {
+        fakeDb();
+        ensureBillingAccount.mockRejectedValue(Object.assign(new Error('relation "billing_accounts" does not exist'), { code: '42P01' }));
+        const ctx = await contextForAuth0User(claims());
+        expect(ctx?.companyId).toBe(NEW_COMPANY);
+    });
+
+    it('does not provision billing for an existing user, and exposes the 074 permission columns on the context', async () => {
+        fakeDb({ users: [{ id: 'u1', company_id: 'c1', external_id: SUB, role: 'technician', departments: ['trim'], license_scope: ['CUL000030'], can_view_financials: false, metrc_write_seat: true }] });
+        const ctx = await contextForAuth0User(claims());
+        expect(ctx).toEqual({ userId: 'u1', companyId: 'c1', role: 'technician', departments: ['trim'], licenseScope: ['CUL000030'], canViewFinancials: false, metrcWriteSeat: true });
+        expect(ensureBillingAccount).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the pre-074 select and leaves the permission fields undefined', async () => {
+        fakeDb({ legacySchema: true, users: [{ id: 'u1', company_id: 'c1', external_id: SUB, role: 'director', departments: [] }] });
+        const ctx = await contextForAuth0User(claims());
+        expect(ctx).toEqual({ userId: 'u1', companyId: 'c1', role: 'director', departments: [] });
+    });
+
+    it('copies licence scope and financial visibility from the invite profile to the new users row', async () => {
+        const writes = fakeDb({
+            profiles: [{ profile_id: 'p1', company_id: 'c9', role: 'department_manager', profile_name: 'Pat', departments: ['compliance'], email: 'Pat@GreenValley.com', license_scope: ['CUL000030', 'MAN000043'], can_view_financials: true, metrc_write_seat_requested: true }],
+        });
+        const ctx = await contextForAuth0User(claims({ email: 'pat@greenvalley.com', name: 'Pat' }));
+        expect(ctx).toEqual({ userId: NEW_USER, companyId: 'c9', role: 'department_manager', departments: ['compliance'], licenseScope: ['CUL000030', 'MAN000043'], canViewFinancials: true, metrcWriteSeat: false });
+        const copy = writes.find(w => w.text.startsWith('UPDATE users SET license_scope'));
+        expect(copy?.values).toEqual([['CUL000030', 'MAN000043'], true, NEW_USER]);
+        // The paid seat is never copied: only billing-metrc-seats may set users.metrc_write_seat.
+        expect(writes.some(w => /metrc_write_seat\b/.test(w.text))).toBe(false);
+        // Joining an existing company never opens a new billing account.
+        expect(ensureBillingAccount).not.toHaveBeenCalled();
+    });
+
+    it('accepts an invite on a pre-074 database without the permission copy', async () => {
+        const writes = fakeDb({ legacySchema: true, profiles: [{ profile_id: 'p1', company_id: 'c9', role: 'technician', profile_name: 'Pat', departments: ['trim'], email: 'pat@greenvalley.com' }] });
+        const ctx = await contextForAuth0User(claims({ email: 'pat@greenvalley.com' }));
+        expect(ctx).toEqual({ userId: NEW_USER, companyId: 'c9', role: 'technician', departments: ['trim'] });
+        expect(writes.some(w => w.text.startsWith('UPDATE users SET license_scope'))).toBe(false);
     });
 });

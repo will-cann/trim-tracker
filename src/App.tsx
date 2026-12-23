@@ -14,11 +14,11 @@ import { TasksPanel } from './components/TasksPanel';
 import { Sidebar } from './components/Sidebar';
 import { RightPanel } from './components/RightPanel';
 import { SettingsPanel } from './components/SettingsPanel';
-import { Auth0Wrapper, useAuth } from './contexts/authContext';
+import { Auth0Wrapper, useAuth, AUTH_RETURN_EVENT } from './contexts/authContext';
 import { BillingProvider } from './contexts/BillingContext';
 import { TrialBanner } from './components/TrialBanner';
 import { OnboardingWizard } from './components/OnboardingWizard';
-import { requestSettingsSection, type SettingsSection } from './components/settings/SettingsNav';
+import { isSettingsSection, requestSettingsSection, type SettingsSection } from './components/settings/SettingsNav';
 import { LandingPage } from './components/LandingPage';
 import { PublicSite } from './components/public/PublicSite';
 import { usePathname, matchPublicRoute } from './lib/publicRouter';
@@ -82,6 +82,19 @@ function AppContent() {
     setCurrentView('settings');
   }, []);
   const openBilling = useCallback(() => openSettingsSection('billing'), [openSettingsSection]);
+  // Auth0 callback restored a `/settings?section=…` deep link (authContext) after this view state was initialised.
+  useEffect(() => {
+    const onAuthReturn = (e: Event) => {
+      const path = (e as CustomEvent<{ path?: string }>).detail?.path;
+      if (!path) return;
+      const url = new URL(path, window.location.origin);
+      if (url.pathname !== '/settings') return;
+      const section = url.searchParams.get('section');
+      openSettingsSection(isSettingsSection(section) ? section : 'licenses');
+    };
+    window.addEventListener(AUTH_RETURN_EVENT, onAuthReturn);
+    return () => window.removeEventListener(AUTH_RETURN_EVENT, onAuthReturn);
+  }, [openSettingsSection]);
   const [trimmerProfiles, setTrimmerProfiles] = useState<TrimmerProfile[]>([]);
   const [harvests, setHarvests] = useState<Harvest[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);

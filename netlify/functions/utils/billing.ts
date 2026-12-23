@@ -1,5 +1,6 @@
 import { sql } from './db';
 import type { Role } from './auth';
+import { getCreditBalance, getUsageBreakdown, grantCredits } from './aiCredits';
 import {
     countAssignedMetrcSeats,
     findBillingAccount,
@@ -48,8 +49,8 @@ import type {
  * Billing rules: trial provisioning, the workspace gate, status for the UI,
  * and turning provider-neutral webhook events into account state. Database
  * access is in billingStore.ts (WS-A); the AI credit ledger is in
- * aiCredits.ts (WS-B) and reached only through `BillingDeps.grantCredits` /
- * `creditEngine()` so this module can be tested without either.
+ * aiCredits.ts (WS-B) and reached through `BillingDeps.grantCredits` /
+ * `creditEngine()` so this module can be tested with a fake ledger.
  *
  * Shadow mode (plan §0.6): nothing is refused unless BILLING_SHADOW_MODE=false
  * (and, under DEV_BYPASS_AUTH, DEV_ENFORCE_BILLING=true). Non-self_serve
@@ -233,11 +234,11 @@ export interface CreditEngine {
     grantCredits: GrantCreditsFn;
     getCreditBalance(companyId: string): Promise<CreditBalance>;
     getUsageBreakdown(companyId: string, periodStart: string, periodEnd: string): Promise<CreditUsageBreakdown>;
-    /** False for the fallback below. */
+    /** False for a test double that has no ledger. */
     available: boolean;
 }
 
-/** Balance from the cached column only — what the UI sees until the ledger engine is wired. */
+/** Balance from the cached column only — what the UI sees when the ledger read fails. */
 export function fallbackCreditBalance(account: BillingAccountRow | null): CreditBalance {
     const included = account?.included_monthly_microcredits || INCLUDED_MONTHLY_MICROCREDITS;
     const available = Math.max(0, account?.cached_microcredit_balance ?? 0);
@@ -253,35 +254,17 @@ export function fallbackCreditBalance(account: BillingAccountRow | null): Credit
     };
 }
 
-const fallbackEngine: CreditEngine = {
-    available: false,
-    async grantCredits(input) {
-        throw new Error(`AI credit engine is not wired (utils/aiCredits); refusing to drop grant ${input.idempotencyKey}.`);
-    },
-    async getCreditBalance(companyId) {
-        return fallbackCreditBalance(await findBillingAccount(companyId));
-    },
-    async getUsageBreakdown(_companyId, periodStart, periodEnd) {
-        return { periodStart, periodEnd, totalMicrocredits: 0, byWorkflow: [], byUser: [], byDay: [], ledger: [] };
-    },
-};
+/** The ledger engine (utils/aiCredits, WS-B). `setCreditEngine` swaps it for tests. */
+const ledgerEngine: CreditEngine = { grantCredits, getCreditBalance, getUsageBreakdown, available: true };
 
-let engine: CreditEngine = fallbackEngine;
+let engine: CreditEngine = ledgerEngine;
 
-/**
- * WS-G: after merging billing/ws-b-ai-credits replace the fallback with the
- * real engine here (a literal import of a file that does not exist on this
- * branch breaks vitest's import analysis, hence the seam):
- *
- *   import { grantCredits, getCreditBalance, getUsageBreakdown } from './aiCredits';
- *   let engine: CreditEngine = { grantCredits, getCreditBalance, getUsageBreakdown, available: true };
- */
 export function creditEngine(): CreditEngine {
     return engine;
 }
 
 export function setCreditEngine(next: CreditEngine | null): void {
-    engine = next ?? fallbackEngine;
+    engine = next ?? ledgerEngine;
 }
 
 // ---------------------------------------------------------------------------
@@ -364,11 +347,23 @@ export function invoiceDto(row: BillingInvoiceRow): BillingInvoiceDto {
 // ---------------------------------------------------------------------------
 
 /**
- * Whether the 15-minute Metrc mirror is paid for. Mirrors WS-D's
- * `isMetrcSyncBillable` without credentials; WS-G may swap this for the real
- * one once both branches are merged.
+ * Whether the 15-minute Metrc mirror is paid for. With a resolvable Metrc
+ * credential this is exactly `metrcAuthz.isMetrcSyncBillable` (the rule the
+ * sync cron and Sync now apply). Without one there is nothing to sync, so the
+ * answer is derived from the account alone. The Metrc modules are loaded
+ * lazily because metrcAuthz imports this file for the workspace gate.
  */
 export async function syncBillability(companyId: string, account: BillingAccountRow | null): Promise<{ ok: boolean; reason: string }> {
+    try {
+        const [{ resolveMetrcCredentials }, { isMetrcSyncBillable }] = await Promise.all([import('./metrcConnections'), import('./metrcAuthz')]);
+        const creds = await resolveMetrcCredentials(companyId);
+        if (creds) {
+            const billable = await isMetrcSyncBillable(companyId, creds);
+            return billable.ok ? { ok: true, reason: billable.reason } : { ok: false, reason: 'no_seat' };
+        }
+    } catch (err) {
+        console.warn('[billing] could not resolve Metrc credentials for sync billability; using account only:', (err as Error).message);
+    }
     if (account && account.billing_mode !== 'self_serve') return { ok: true, reason: 'grandfathered' };
     if (!account) return { ok: true, reason: 'grandfathered' };
     if (account.paid_metrc_seats >= 1) return { ok: true, reason: 'paid_seat' };

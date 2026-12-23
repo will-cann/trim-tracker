@@ -1,8 +1,33 @@
 import React, { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { useAuth0, Auth0Provider } from '@auth0/auth0-react';
+import { useAuth0, Auth0Provider, type AppState } from '@auth0/auth0-react';
 import { apiService } from '../services/apiService';
+import { readTrialIntent } from '../services/billingApi';
 
 const DEV_BYPASS = import.meta.env.VITE_DEV_BYPASS_AUTH === 'true';
+
+/** Fired after the Auth0 callback when the sign-in started on a deep link; `detail.path` is that link. */
+export const AUTH_RETURN_EVENT = 'neurocann:auth-return';
+
+/**
+ * Auth0's redirect_uri is the site origin, so a signed-out visitor who opened
+ * `/settings?section=billing` (402 upgradePath, dunning email) would land on
+ * `/` after login. Only the Settings deep link is carried through; public
+ * pages (/pricing, /demo) intentionally return to the app root.
+ */
+function deepLinkToRestore(): string | undefined {
+    const { pathname, search } = window.location;
+    return pathname === '/settings' ? `${pathname}${search}` : undefined;
+}
+
+function restoreDeepLink(appState?: AppState): void {
+    const returnTo = typeof appState?.returnTo === 'string' ? appState.returnTo : null;
+    if (!returnTo || !returnTo.startsWith('/') || returnTo.startsWith('//')) {
+        window.history.replaceState({}, '', window.location.pathname);
+        return;
+    }
+    window.history.replaceState({}, '', returnTo);
+    window.dispatchEvent(new CustomEvent(AUTH_RETURN_EVENT, { detail: { path: returnTo } }));
+}
 
 interface User {
     id: string;
@@ -69,11 +94,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const [dbDepartments, setDbDepartments] = React.useState<string[]>([]);
 
     const login = () => {
-        loginWithRedirect();
+        loginWithRedirect({ appState: { returnTo: deepLinkToRestore() } });
     };
 
     const signup = () => {
-        loginWithRedirect({ authorizationParams: { screen_hint: 'signup' } });
+        loginWithRedirect({ appState: { returnTo: deepLinkToRestore() }, authorizationParams: { screen_hint: 'signup' } });
     };
 
     const logout = () => {
@@ -96,11 +121,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (isAuthenticated && !isLoading) {
             getToken().then(() => {
                 setTokenReady(true);
-                // Sync Auth0 profile info to backend and get DB role/departments
+                // Sync Auth0 profile info to backend and get DB role/departments.
+                // The pricing page's plan choice rides along so the new
+                // workspace's billing row remembers it (plan §9.2).
                 if (auth0User?.name || auth0User?.email) {
+                    const trialIntent = readTrialIntent();
                     apiService.syncUser({
                         name: auth0User.name,
                         email: auth0User.email,
+                        ...(trialIntent ? { trialIntent: { planCode: trialIntent.planCode, metrcSeats: trialIntent.metrcSeats } } : {}),
                     }).then((res) => {
                         if (res.role) setDbRole(res.role);
                         if (res.departments) setDbDepartments(res.departments);
@@ -160,6 +189,7 @@ export const Auth0Wrapper: React.FC<{ children: ReactNode }> = ({ children }) =>
                 audience: audience,
                 scope: 'openid profile email',
             }}
+            onRedirectCallback={restoreDeepLink}
         >
             <AuthProvider>
                 {children}

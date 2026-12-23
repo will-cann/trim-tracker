@@ -85,6 +85,10 @@ function defaultScope(ctx: AuthenticatedContext): ReadScope {
 export async function loadReadScope(ctx: AuthenticatedContext): Promise<ReadScope> {
     const fallback = defaultScope(ctx);
     if (isPrivilegedRole(ctx.role)) return { licenseScope: null, canViewFinancials: true };
+    // auth.ts already selected the columns (post-074) — no second query needed.
+    if (ctx.canViewFinancials !== undefined) {
+        return { licenseScope: normalizeLicenseScope(ctx.licenseScope), canViewFinancials: ctx.canViewFinancials };
+    }
     try {
         const { rows } = await sql`
             SELECT license_scope, can_view_financials

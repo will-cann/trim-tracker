@@ -1,4 +1,6 @@
 import type { AuthenticatedContext, Department, Role } from './auth';
+import { isShadowMode } from './aiCredits';
+import { assertWorkspaceActive, enforcementFor as billingEnforcementFor, UPGRADE_PATH } from './billing';
 import { findBillingAccount, userHasMetrcSeat, type BillingAccountRow } from './billingStore';
 import { isPersonalCredentials, resolveMetrcCredentials, type MetrcCredentials } from './metrcConnections';
 import { grantsAction, t3PackagePermissions, withT3 } from './t3';
@@ -22,18 +24,14 @@ import type { BillingEnforcement, BillingErrorBody, BillingErrorCode } from '../
 
 /**
  * Enforcement is off unless BILLING_SHADOW_MODE=false; with DEV_BYPASS_AUTH
- * the developer must also opt in with DEV_ENFORCE_BILLING=true. Same rule as
- * utils/aiCredits.isShadowMode (WS-B); kept local so this module has no
- * dependency on the credits engine.
+ * the developer must also opt in with DEV_ENFORCE_BILLING=true. One rule for
+ * the whole app: utils/aiCredits.isShadowMode.
  */
-export function billingShadowMode(): boolean {
-    if (process.env.BILLING_SHADOW_MODE !== 'false') return true;
-    return process.env.DEV_BYPASS_AUTH === 'true' && process.env.DEV_ENFORCE_BILLING !== 'true';
-}
+export const billingShadowMode = isShadowMode;
 
 // ── Workspace subscription ─────────────────────────────────────────────────
 
-export const UPGRADE_PATH = '/settings?section=billing';
+export { UPGRADE_PATH };
 
 /** A billing refusal, shaped for a 402 body (`BillingErrorBody`). */
 export interface BillingRefusal {
@@ -50,26 +48,8 @@ export interface BillingRefusal {
 export const billingBypassed = (account: BillingAccountRow | null): boolean =>
     account === null || account.billing_mode !== 'self_serve' || billingShadowMode();
 
-const subscriptionLive = (account: BillingAccountRow, now: Date): boolean => {
-    switch (account.subscription_status) {
-        case 'trialing':
-        case 'active':
-            return true;
-        case 'past_due':
-            return account.grace_period_ends_at === null || new Date(account.grace_period_ends_at) > now;
-        default:
-            return false;
-    }
-};
-
-export function enforcementFor(account: BillingAccountRow | null, now = new Date()): BillingEnforcement {
-    const shadow = billingShadowMode();
-    if (billingBypassed(account)) {
-        return { shadowMode: shadow, writesAllowed: true, aiAllowed: true, metrcMutationsAllowed: true };
-    }
-    const live = subscriptionLive(account!, now);
-    return { shadowMode: shadow, writesAllowed: live, aiAllowed: live, metrcMutationsAllowed: live };
-}
+/** utils/billing.enforcementFor (WS-C) — the one place the subscription rule lives. */
+export const enforcementFor = (account: BillingAccountRow | null, now = new Date()): BillingEnforcement => billingEnforcementFor(account, now);
 
 const billingRefusal = (account: BillingAccountRow | null, code: BillingErrorCode, error: string): BillingRefusal => ({
     statusCode: 402,
@@ -88,18 +68,14 @@ export type WorkspaceGate =
     | ({ ok: false } & BillingRefusal);
 
 /**
- * Is the workspace subscription in a state that allows writes? Same rule as
- * utils/billing.assertWorkspaceActive (WS-C), implemented here against the
- * store so this branch stands alone; WS-G may swap the import.
+ * Is the workspace subscription in a state that allows writes? Delegates to
+ * utils/billing.assertWorkspaceActive (WS-C) and reshapes its refusal into
+ * the flat `{ code, error, body }` the Metrc gates return.
  */
-export async function workspaceGate(companyId: string, now = new Date()): Promise<WorkspaceGate> {
-    const account = await findBillingAccount(companyId);
-    const enforcement = enforcementFor(account, now);
-    if (billingBypassed(account) || subscriptionLive(account!, now)) return { ok: true, account, enforcement };
-    if (account!.subscription_status === 'trial_expired') {
-        return { ok: false, ...billingRefusal(account, 'TRIAL_EXPIRED', 'Your free trial has ended. Activate the workspace in Settings → Billing to keep writing to Metrc.') };
-    }
-    return { ok: false, ...billingRefusal(account, 'SUBSCRIPTION_INACTIVE', 'The workspace subscription is not active. A director can fix this in Settings → Billing.') };
+export async function workspaceGate(companyId: string): Promise<WorkspaceGate> {
+    const gate = await assertWorkspaceActive(companyId, { write: true });
+    if (gate.ok) return gate;
+    return { ok: false, statusCode: 402, code: gate.body.code, error: gate.body.error, body: gate.body };
 }
 
 // ── Seats ──────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 # Design Brief: Self-Serve Paid Workspaces, Metrc Writer Seats & AI Credits
 
-**Status:** Planned, not built.
+**Status:** Phase 1–3 built (shadow mode); Phase 4 enforcement awaits rate calibration; Phase 5 (Polypay) not started. Operations runbook: `docs/billing.md`.
 **Last updated:** 2026-12-22
 **Related:** `docs/metrc-sync.md`, `docs/manifest-t3.md`, `docs/briefs/t3-metrc-sync-brief.md`, `docs/briefs/role-department-system-brief.md`, `docs/briefs/free-tier-plg-funnels.md`, `docs/llm-plugin.md`
 

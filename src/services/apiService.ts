@@ -1698,7 +1698,26 @@ export const amendExtractionRunInputs = async (data: {
     return response.json();
 };
 
-export const syncUser = async (data: { name?: string; email?: string }): Promise<{ role?: string; departments?: string[] }> => {
+export interface SyncUserResponse {
+    ok?: boolean;
+    role?: string;
+    departments?: string[];
+    /** Present for companies with a billing row (self-serve trial / subscription). */
+    billingSummary?: {
+        billingMode: string;
+        subscriptionStatus: string;
+        trialEndsAt: string | null;
+        creditBalance: number;
+        metrcWriteSeat: boolean;
+    } | null;
+}
+
+export const syncUser = async (data: {
+    name?: string;
+    email?: string;
+    /** Plan the visitor picked on /pricing before signing up; remembered on the billing row. */
+    trialIntent?: { planCode: 'workspace_monthly' | 'workspace_annual'; metrcSeats: number };
+}): Promise<SyncUserResponse> => {
     const response = await fetchWithAuth(`${API_BASE}/sync-user`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

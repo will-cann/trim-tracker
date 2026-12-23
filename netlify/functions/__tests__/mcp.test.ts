@@ -6,7 +6,7 @@
  *
  * Run with: npx vitest run netlify/functions/__tests__/mcp.test.ts
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { HandlerEvent } from '@netlify/functions';
 
 const sqlMock = vi.fn();
@@ -441,6 +441,56 @@ describe('tools', () => {
         }), { authorization: `Bearer ${key}` });
         expect(res.json.result.isError).toBe(true);
         expect(poolQuery).not.toHaveBeenCalled();
+    });
+});
+
+describe('workspace billing gate (self-serve)', () => {
+    /** Same key lookup as installApiKey, plus a billing_accounts row for the company. */
+    function installApiKeyWithBilling(account: Record<string, unknown> | null) {
+        const key = installApiKey(['read', 'write']);
+        const base = sqlMock.getMockImplementation()!;
+        sqlMock.mockImplementation(async (text: string, values: unknown[]) => {
+            if (text.includes('FROM billing_accounts')) return { rows: account ? [{ company_id: COMPANY, ...account }] : [] };
+            return base(text, values);
+        });
+        return key;
+    }
+    const expiredTrial = { billing_mode: 'self_serve', payment_provider: 'stripe', plan_code: 'trial', subscription_status: 'trial_expired', trial_ends_at: '2026-12-01T00:00:00Z', provider_metadata: '{}' };
+
+    afterEach(() => {
+        delete process.env.BILLING_SHADOW_MODE;
+        delete process.env.DEV_BYPASS_AUTH;
+    });
+
+    it('answers facility tools for an expired trial with the BillingErrorBody as a tool error when enforcing', async () => {
+        process.env.BILLING_SHADOW_MODE = 'false';
+        const key = installApiKeyWithBilling(expiredTrial);
+        const res = await call(rpc('tools/call', { name: 'list_harvests', arguments: {} }), { authorization: `Bearer ${key}` });
+        expect(res.status).toBe(200);
+        expect(res.json.result.isError).toBe(true);
+        expect(res.json.result.structuredContent).toMatchObject({ code: 'TRIAL_EXPIRED', upgradePath: '/settings?section=billing', billing: { subscriptionStatus: 'trial_expired' } });
+        expect(res.json.result.content[0].text).toMatch(/trial has ended/);
+        expect(res.json.result._meta['neurocann/billing'].code).toBe('TRIAL_EXPIRED');
+    });
+
+    it('still serves facility tools in shadow mode, for grandfathered companies, and without a billing row', async () => {
+        process.env.BILLING_SHADOW_MODE = 'false';
+        for (const account of [{ ...expiredTrial, billing_mode: 'grandfathered' }, null]) {
+            const key = installApiKeyWithBilling(account);
+            const res = await call(rpc('tools/call', { name: 'list_harvests', arguments: {} }), { authorization: `Bearer ${key}` });
+            expect(res.json.result.isError).toBeUndefined();
+        }
+        delete process.env.BILLING_SHADOW_MODE;
+        const key = installApiKeyWithBilling(expiredTrial);
+        const res = await call(rpc('tools/call', { name: 'list_harvests', arguments: {} }), { authorization: `Bearer ${key}` });
+        expect(res.json.result.isError).toBeUndefined();
+    });
+
+    it('never gates the anonymous public tools', async () => {
+        process.env.BILLING_SHADOW_MODE = 'false';
+        const res = await call(rpc('tools/call', { name: 'estimate_dry_weight', arguments: { wetWeight: 1000 } }));
+        expect(res.status).toBe(200);
+        expect(res.json.result.isError).toBeUndefined();
     });
 });
 
