@@ -4,7 +4,9 @@ import type { Room } from '../../types/plantMap';
 import { apiService } from '../../services/apiService';
 import { CenteredSpinner } from '../Spinner';
 import { DeleteConfirmationModal } from '../DeleteConfirmationModal';
-import { SettingsNav, type SettingsSection } from './SettingsNav';
+import { SettingsNav, consumeRequestedSettingsSection, type SettingsSection } from './SettingsNav';
+import { BillingSection } from './BillingSection';
+import { useBilling } from '../../contexts/BillingContext';
 import { LicenseSection } from './LicenseSection';
 import { StrainSection } from './StrainSection';
 import { RoomSection } from './RoomSection';
@@ -23,8 +25,10 @@ interface SettingsPanelProps {
 }
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) => {
-    const [activeSection, setActiveSection] = useState<SettingsSection>('licenses');
+    // `/settings?section=billing` deep links and in-app requests pick the opening section.
+    const [activeSection, setActiveSection] = useState<SettingsSection>(() => consumeRequestedSettingsSection() ?? 'licenses');
     const [loading, setLoading] = useState(true);
+    const billing = useBilling();
 
     // Data state
     const [licenses, setLicenses] = useState<License[]>([]);
@@ -193,6 +197,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
                         {metrcSync && <MetrcSyncSection key={metrcSync.source ?? 'sync'} initialStatus={metrcSync} />}
                     </>
                 );
+            case 'billing':
+                return <BillingSection onViewChange={onViewChange} onOpenSection={setActiveSection} />;
         }
     };
 
@@ -222,7 +228,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
                             rooms: rooms.length,
                             team: profiles.filter(p => p.status === 'active').length,
                         }}
-                        hidden={metrcConnection || metrcSync ? [] : ['metrc-sync']}
+                        hidden={[
+                            ...(metrcConnection || metrcSync ? [] : ['metrc-sync' as const]),
+                            // No billing account (grandfathered deploys before the functions ship) → no Billing tab.
+                            ...(billing.status || billing.loading ? [] : ['billing' as const]),
+                        ]}
                     />
                 </aside>
 

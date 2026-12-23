@@ -48,17 +48,20 @@ export function navigate(path: string, { replace = false }: { replace?: boolean 
 
 export const BLOG_BASE_PATH = '/blog';
 export const DEMO_PATH = '/demo';
+export const PRICING_PATH = '/pricing';
 
 export type PublicRoute =
   | { kind: 'blog-index' }
   | { kind: 'blog-post'; slug: string }
   | { kind: 'demo' }
+  | { kind: 'pricing' }
   | null;
 
 /** Resolve a pathname to a public route, or `null` if it is not a public page. */
 export function matchPublicRoute(pathname: string): PublicRoute {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === DEMO_PATH) return { kind: 'demo' };
+  if (normalized === PRICING_PATH) return { kind: 'pricing' };
   if (normalized === BLOG_BASE_PATH) return { kind: 'blog-index' };
   if (normalized.startsWith(`${BLOG_BASE_PATH}/`)) {
     const slug = decodeURIComponent(normalized.slice(BLOG_BASE_PATH.length + 1));
