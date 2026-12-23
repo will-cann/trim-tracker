@@ -1,6 +1,38 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { isUndefinedColumn } from './utils/readScope';
+import { profilePermissionFields } from './utils/teamInvite';
+
+/**
+ * Roster with the §2.6 permission fields; the paid seat (`metrc_write_seat`,
+ * `metrc_seat_granted_at`) is joined from `users` for linked members. Before
+ * migration 074 (42703 undefined_column) the legacy column list is used and
+ * the new fields come back as their defaults.
+ */
+async function selectProfiles(companyId: string) {
+    try {
+        return await sql`
+            SELECT tp.id, tp.name, tp.status, tp.role, tp.email, tp.departments, tp.user_id,
+                   tp.invited_at, tp.invite_status, tp.created_at,
+                   tp.license_scope, tp.can_view_financials, tp.metrc_write_seat_requested,
+                   u.metrc_write_seat, u.metrc_seat_granted_at
+            FROM trimmer_profiles tp
+            LEFT JOIN users u ON u.id = tp.user_id AND u.company_id = tp.company_id
+            WHERE tp.company_id = ${companyId}
+            ORDER BY tp.name ASC
+        `;
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+        console.warn('trimmer_profiles permission columns missing; run migrations/074_metrc_writer_seats_and_permissions.sql');
+        return sql`
+            SELECT id, name, status, role, email, departments, user_id, invited_at, invite_status, created_at
+            FROM trimmer_profiles
+            WHERE company_id = ${companyId}
+            ORDER BY name ASC
+        `;
+    }
+}
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -41,12 +73,7 @@ export const handler: Handler = async (event) => {
             `;
         }
 
-        const result = await sql`
-            SELECT id, name, status, role, email, departments, user_id, invited_at, invite_status, created_at
-            FROM trimmer_profiles
-            WHERE company_id = ${context.companyId}
-            ORDER BY name ASC
-        `;
+        const result = await selectProfiles(context.companyId);
 
         const profiles = result.rows.map((row: any) => ({
             id: row.id,
@@ -59,6 +86,7 @@ export const handler: Handler = async (event) => {
             invitedAt: row.invited_at || undefined,
             inviteStatus: row.invite_status || 'none',
             createdAt: row.created_at,
+            ...profilePermissionFields(row),
         }));
 
         return {

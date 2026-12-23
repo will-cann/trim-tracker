@@ -9,6 +9,8 @@ import {
     type DbManifestSessionRow,
 } from './utils/manifestAnalytics';
 import { isMissingTelemetryTable } from './utils/manifestTelemetry';
+import { loadReadScope, requireRead } from './utils/readScope';
+import { redactFinancialRecord } from '../../shared/rbac/readMatrix';
 
 /**
  * GET /.netlify/functions/get-manifest-analytics?days=30&includeSamples=false
@@ -26,6 +28,10 @@ export const handler: Handler = async (event) => {
     try {
         const ctx = await resolveContext(event.headers.authorization);
         if (!ctx) return json(401, { error: 'Unauthorized' });
+
+        const denied = requireRead(ctx, 'manifest_analytics');
+        if (denied) return denied;
+        const scope = await loadReadScope(ctx);
 
         const q = event.queryStringParameters ?? {};
         const days = Math.min(365, Math.max(1, parseInt(q.days ?? '30', 10) || 30));
@@ -82,12 +88,22 @@ export const handler: Handler = async (event) => {
                  GROUP BY event_type
             `;
 
+            // Without financial access the wholesale value never enters the
+            // aggregate (summary, per-order rows), and the key is stripped from
+            // the response as a second line of defence.
+            const sessions = (sessionRows as unknown as DbManifestSessionRow[]).map((r) =>
+                scope.canViewFinancials ? r : { ...r, wholesale_value: null },
+            );
             const analytics = aggregateManifestAnalytics(
-                sessionRows as unknown as DbManifestSessionRow[],
+                sessions,
                 eventRows as unknown as DbManifestEventCountRow[],
                 { windowDays: days, includeSamples },
             );
-            return json(200, analytics);
+            return json(200, redactFinancialRecord(
+                analytics as unknown as Record<string, unknown>,
+                'manifest_analytics',
+                scope.canViewFinancials,
+            ));
         } catch (err) {
             if (isMissingTelemetryTable(err)) {
                 return json(200, emptyManifestAnalytics(days, includeSamples, true));

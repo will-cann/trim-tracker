@@ -1,7 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext, authorize } from './utils/auth';
-import { inviteTeamMember } from './utils/teamInvite';
+import { inviteTeamMember, parseProfilePermissions } from './utils/teamInvite';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -17,10 +17,18 @@ export const handler: Handler = async (event) => {
         const denied = authorize(context, 'director');
         if (denied) return denied;
 
-        const { profileId, email } = JSON.parse(event.body || '{}');
+        const body = JSON.parse(event.body || '{}');
+        const { profileId, email } = body;
 
         if (!profileId && !email) {
             return { statusCode: 400, body: JSON.stringify({ error: 'profileId or email is required' }) };
+        }
+
+        // Optional §2.6 fields (licenseScope, canViewFinancials, metrcWriteSeatRequested)
+        // stamped on the profile so the accepted account inherits them.
+        const parsedPerms = parseProfilePermissions(body);
+        if (!parsedPerms.ok) {
+            return { statusCode: 400, body: JSON.stringify({ error: parsedPerms.error }) };
         }
 
         // Look up the profile
@@ -48,7 +56,14 @@ export const handler: Handler = async (event) => {
             return { statusCode: 400, body: JSON.stringify({ error: 'This team member has already accepted their invitation.' }) };
         }
 
-        const result = await inviteTeamMember({ email: profile.email, name: profile.name, companyId: context.companyId, inviterUserId: context.userId });
+        const result = await inviteTeamMember({
+            email: profile.email,
+            name: profile.name,
+            companyId: context.companyId,
+            inviterUserId: context.userId,
+            profileId: profile.id,
+            permissions: parsedPerms.provided ? parsedPerms.value : undefined,
+        });
 
         if (!result.success) {
             return {
@@ -60,7 +75,13 @@ export const handler: Handler = async (event) => {
         return {
             statusCode: 200,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ success: true, email: profile.email, emailed: result.emailed, emailError: result.emailError }),
+            body: JSON.stringify({
+                success: true,
+                email: profile.email,
+                emailed: result.emailed,
+                emailError: result.emailError,
+                permissionsApplied: result.permissionsApplied,
+            }),
         };
     } catch (error) {
         console.error('Error sending invitation:', error);
