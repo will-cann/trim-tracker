@@ -1,11 +1,15 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
     Users, Mail, Plus, Check, Trash2,
     ArrowUp, ArrowDown, ChevronsUpDown, Send, Copy, CheckCircle,
-    UserCheck, UserX,
+    UserCheck, UserX, ShieldCheck, DollarSign, Loader2,
 } from 'lucide-react';
-import type { TrimmerProfile, TeamRole, Department } from '../types/definitions';
+import type { TrimmerProfile, TeamRole, Department, License } from '../types/definitions';
+import type { MetrcSeatSummary, ProrationPreview } from '../../shared/billing/types';
+import { METRC_SEAT } from '../../shared/billing/plans';
 import { apiService } from '../services/apiService';
+import { formatSeatPrice, getMetrcSeats, isMetrcSeatsError, previewMetrcSeats, setMetrcSeat, updateTeamPermissions } from '../services/metrcSeatsApi';
+import { useAuth } from '../contexts/authContext';
 import { Modal, FilterToolbar } from './ui';
 import type { FilterDef, SortOption } from './ui';
 
@@ -45,6 +49,10 @@ const DEPARTMENT_LABELS: Record<Department, string> = {
 const ALL_DEPARTMENTS = Object.keys(DEPARTMENT_LABELS) as Department[];
 
 const showDepartments = (role: TeamRole) => role === 'department_manager' || role === 'technician';
+
+/** Admins and directors always see financials; the toggle only applies below that. */
+const alwaysSeesFinancials = (role: TeamRole) => role === 'admin' || role === 'director';
+const canManageSeats = (role: string | undefined) => role === 'admin' || role === 'director';
 
 function formatRelativeTime(dateStr: string): string {
     const date = new Date(dateStr);
@@ -221,18 +229,204 @@ const InlineDeptCell = ({
     );
 };
 
+// ── Permission cells (self-serve billing: seats, licence scope, financials) ──
+
+/** Small on/off switch used for the Metrc Writer and Financials toggles. */
+const Switch = ({ on, disabled, busy, label, onChange }: { on: boolean; disabled?: boolean; busy?: boolean; label: string; onChange: () => void }) => (
+    <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        title={label}
+        disabled={disabled || busy}
+        onClick={onChange}
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            on ? 'bg-[#3BB570] border-[#3BB570]' : 'bg-gray-200 border-gray-200'
+        }`}
+    >
+        <span className={`inline-flex h-4 w-4 items-center justify-center rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`}>
+            {busy && <Loader2 size={10} className="animate-spin text-gray-400" />}
+        </span>
+    </button>
+);
+
+const InlineLicenseScopeCell = ({
+    scope,
+    licenses,
+    canEdit,
+    onSave,
+}: {
+    scope: string[] | null;
+    licenses: License[];
+    canEdit: boolean;
+    onSave: (scope: string[] | null) => void;
+}) => {
+    const [open, setOpen] = useState(false);
+    const all = scope === null;
+    const labelFor = (num: string) => licenses.find(l => l.licenseNumber === num)?.label || num;
+
+    const toggle = (num: string) => {
+        const current = scope ?? licenses.map(l => l.licenseNumber);
+        const next = current.includes(num) ? current.filter(n => n !== num) : [...current, num];
+        // Selecting every licence is the same as no restriction.
+        onSave(next.length >= licenses.length && licenses.every(l => next.includes(l.licenseNumber)) ? null : next);
+    };
+
+    const summary = all
+        ? <span className="text-xs text-[#959595]">All licences</span>
+        : scope.length === 0
+            ? <span className="text-xs text-[#DF5B59]">No licences</span>
+            : scope.map(n => (
+                <span key={n} className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#1C9EFF]/8 text-[#1680d0] max-w-[120px] truncate" title={n}>
+                    {labelFor(n)}
+                </span>
+            ));
+
+    if (!canEdit || licenses.length === 0) {
+        return <div className="flex flex-wrap gap-1 items-center min-h-[28px]">{summary}</div>;
+    }
+
+    return (
+        <div className="relative">
+            <button type="button" onClick={() => setOpen(!open)} className="flex flex-wrap gap-1 items-center min-h-[28px] text-left" title="Which licences this person can see">
+                {summary}
+            </button>
+            {open && (
+                <>
+                    <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+                    <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-gray-200 py-1.5 w-60">
+                        <button
+                            type="button"
+                            onClick={() => { onSave(null); setOpen(false); }}
+                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${all ? 'text-[#2a8a54] font-medium' : 'text-gray-700'}`}
+                        >
+                            <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${all ? 'bg-[#3BB570] border-[#3BB570]' : 'border-gray-300'}`}>
+                                {all && <Check size={10} className="text-white" />}
+                            </span>
+                            All licences
+                        </button>
+                        <div className="my-1 border-t border-gray-100" />
+                        {licenses.map(l => {
+                            const selected = all || scope.includes(l.licenseNumber);
+                            return (
+                                <button
+                                    key={l.id}
+                                    type="button"
+                                    onClick={() => toggle(l.licenseNumber)}
+                                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${selected ? 'text-[#2a8a54] font-medium' : 'text-gray-700'}`}
+                                >
+                                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${selected ? 'bg-[#3BB570] border-[#3BB570]' : 'border-gray-300'}`}>
+                                        {selected && <Check size={10} className="text-white" />}
+                                    </span>
+                                    <span className="truncate">{l.label || l.licenseNumber}</span>
+                                    {l.label && <span className="ml-auto text-[10px] text-gray-400 font-mono">{l.licenseNumber.slice(-6)}</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
+
+interface SeatChange {
+    profile: TrimmerProfile;
+    enable: boolean;
+    /** Present when enabling needs a new paid seat; absent when a paid-but-unassigned seat is reused or when disabling. */
+    preview: ProrationPreview | null;
+}
+
+const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null);
+
+/** Confirms a Metrc Writer seat change, showing the proration before money moves. */
+const SeatChangeModal = ({ change, seatPriceCents, busy, error, onConfirm, onClose }: {
+    change: SeatChange;
+    seatPriceCents: number;
+    busy: boolean;
+    error: string | null;
+    onConfirm: () => void;
+    onClose: () => void;
+}) => {
+    const { profile, enable, preview } = change;
+    const price = formatSeatPrice(seatPriceCents);
+    return (
+        <Modal
+            title={enable ? 'Add Metrc Writer seat' : 'Remove Metrc Writer seat'}
+            titleIcon={<ShieldCheck size={20} className={enable ? 'text-emerald-500' : 'text-amber-500'} />}
+            contentClassName="creation-modal"
+            onClose={onClose}
+            footer={
+                <div className="flex items-center gap-2 justify-end">
+                    <button className="btn-cancel" onClick={onClose} disabled={busy}>Cancel</button>
+                    <button className={enable ? 'btn-primary' : 'btn-delete-confirm'} onClick={onConfirm} disabled={busy}>
+                        {busy ? 'Saving…' : enable ? (preview && preview.immediateChargeCents > 0 ? `Confirm · ${formatSeatPrice(preview.immediateChargeCents)} now` : 'Confirm') : 'Remove seat'}
+                    </button>
+                </div>
+            }
+        >
+            <div className="space-y-3">
+                {enable ? (
+                    <>
+                        <p className="text-sm text-gray-600">
+                            <strong>{profile.name}</strong> will be able to write to Metrc through NeuroCann — submit transfers, create packages and the like — under their own Metrc login. Reading the synced mirror and floor work stay free for everyone.
+                        </p>
+                        {preview ? (
+                            <dl className="text-sm bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 grid grid-cols-2 gap-y-1.5">
+                                <dt className="text-gray-500">Paid seats</dt>
+                                <dd className="text-right text-gray-800">{preview.seatsBefore} → {preview.seatsAfter}</dd>
+                                <dt className="text-gray-500">Charged now (prorated)</dt>
+                                <dd className="text-right text-gray-800 font-medium">{formatSeatPrice(preview.immediateChargeCents)}</dd>
+                                <dt className="text-gray-500">Next invoice{preview.nextInvoiceAt ? ` · ${formatDate(preview.nextInvoiceAt)}` : ''}</dt>
+                                <dd className="text-right text-gray-800">{formatSeatPrice(preview.nextInvoiceCents)}</dd>
+                            </dl>
+                        ) : (
+                            <p className="text-sm text-[#2a8a54] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5">
+                                You already pay for an unassigned seat, so this costs nothing extra.
+                            </p>
+                        )}
+                        <p className="text-xs text-gray-500">{price}/mo per named writer. They will be asked to connect their Metrc login in Settings → Metrc before their first write.</p>
+                    </>
+                ) : (
+                    <>
+                        <p className="text-sm text-gray-600">
+                            <strong>{profile.name}</strong> will no longer be able to write to Metrc through NeuroCann. Their personal Metrc connection is kept but unused; they can still read everything they could before.
+                        </p>
+                        <p className="text-xs text-gray-500">The paid seat stays on the subscription until the end of the billing period and can be given to someone else.</p>
+                    </>
+                )}
+                {error && <p className="text-sm text-[#DF5B59] bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">{error}</p>}
+            </div>
+        </Modal>
+    );
+};
+
 // ── Member Row ──────────────────────────────────────────────────────────────
+
+interface PermissionProps {
+    /** Signed-in user may change seats, financials and licence scope (admin/director). */
+    canManage: boolean;
+    licenses: License[];
+    seatPriceCents: number;
+    /** Busy flag for this row's seat switch. */
+    seatBusy: boolean;
+    onSeatToggle: (profile: TrimmerProfile, enable: boolean) => void;
+    onPermissions: (profile: TrimmerProfile, patch: { licenseScope?: string[] | null; canViewFinancials?: boolean; metrcWriteSeatRequested?: boolean }) => Promise<void>;
+}
 
 const MemberRow = ({
     profile,
     onUpdate,
     onSendInvite,
     onDelete,
+    permissions,
 }: {
     profile: TrimmerProfile;
     onUpdate: (id: string, updates: Partial<TrimmerProfile>) => Promise<void>;
     onSendInvite: (id: string) => Promise<InviteOutcome>;
     onDelete: (id: string) => Promise<void>;
+    permissions: PermissionProps;
 }) => {
     const [showActions, setShowActions] = useState(false);
     const [inviting, setInviting] = useState(false);
@@ -351,6 +545,11 @@ const MemberRow = ({
                     />
                 </td>
 
+                {/* Metrc Writer seat · licence scope · financials */}
+                <td className="px-3 py-3 hidden lg:table-cell">
+                    <MetrcAccessCell profile={profile} permissions={permissions} />
+                </td>
+
                 {/* Invite Status */}
                 <td className="px-3 py-3 hidden lg:table-cell">
                     {inviteStatusBadge()}
@@ -408,7 +607,7 @@ const MemberRow = ({
 
             {confirmDelete && (
                 <tr>
-                    <td colSpan={7}>
+                    <td colSpan={8}>
                         <Modal
                             title="Remove Team Member"
                             contentClassName="delete-modal"
@@ -430,7 +629,7 @@ const MemberRow = ({
 
             {inviteUrl && (
                 <tr>
-                    <td colSpan={7}>
+                    <td colSpan={8}>
                         <Modal
                             title="Invite Link"
                             titleIcon={<Mail size={20} className="text-emerald-500" />}
@@ -462,6 +661,77 @@ const MemberRow = ({
                 </tr>
             )}
         </>
+    );
+};
+
+/**
+ * One member's Metrc access: the Writer seat switch, which licences they see
+ * and whether they see money. Read-only below director; technicians without
+ * a seat are labelled free so nobody goes hunting for a charge.
+ */
+const MetrcAccessCell = ({ profile, permissions }: { profile: TrimmerProfile; permissions: PermissionProps }) => {
+    const { canManage, licenses, seatPriceCents, seatBusy, onSeatToggle, onPermissions } = permissions;
+    const role = profile.role || 'technician';
+    const seated = profile.metrcWriteSeat === true;
+    const requested = !seated && profile.metrcWriteSeatRequested === true;
+    const hasSignIn = Boolean(profile.userId);
+    const financials = alwaysSeesFinancials(role) || profile.canViewFinancials === true;
+    const [financialsBusy, setFinancialsBusy] = useState(false);
+
+    const seatLabel = seated
+        ? `Metrc Writer (${formatSeatPrice(seatPriceCents)}/mo)`
+        : requested
+            ? 'Metrc Writer seat reserved — granted when they sign in'
+            : hasSignIn
+                ? `Give ${profile.name} a Metrc Writer seat (${formatSeatPrice(seatPriceCents)}/mo)`
+                : `Reserve a Metrc Writer seat for ${profile.name} (charged once they sign in)`;
+
+    const toggleFinancials = async () => {
+        setFinancialsBusy(true);
+        try { await onPermissions(profile, { canViewFinancials: !financials }); } finally { setFinancialsBusy(false); }
+    };
+
+    return (
+        <div className="flex flex-col gap-1.5 min-w-[150px]">
+            <div className="flex items-center gap-2">
+                <Switch
+                    on={seated || requested}
+                    disabled={!canManage}
+                    busy={seatBusy}
+                    label={seatLabel}
+                    onChange={() => onSeatToggle(profile, !(seated || requested))}
+                />
+                {seated ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2a8a54]" title={profile.metrcSeatGrantedAt ? `Seat since ${formatDate(profile.metrcSeatGrantedAt)}` : undefined}>
+                        <ShieldCheck size={12} /> Metrc Writer <span className="font-normal text-gray-400">{formatSeatPrice(seatPriceCents)}/mo</span>
+                    </span>
+                ) : requested ? (
+                    <span className="text-[11px] font-medium text-[#c07428]" title="The seat is assigned, and billed, once they accept their invite">Writer on sign-in</span>
+                ) : (
+                    <span className="text-[11px] text-[#959595]" title="Reading the Metrc mirror, tasks and floor work cost nothing">
+                        {role === 'technician' ? 'Floor / task user · Free' : 'Read-only · Free'}
+                    </span>
+                )}
+            </div>
+            <div className="flex items-center gap-2">
+                <Switch
+                    on={financials}
+                    disabled={!canManage || alwaysSeesFinancials(role)}
+                    busy={financialsBusy}
+                    label={alwaysSeesFinancials(role) ? `${ROLE_LABELS[role]}s always see financials` : financials ? 'Can see prices and invoices' : 'Prices and invoices hidden'}
+                    onChange={toggleFinancials}
+                />
+                <span className={`inline-flex items-center gap-1 text-[11px] ${financials ? 'text-gray-600' : 'text-[#959595]'}`}>
+                    <DollarSign size={11} /> Financials
+                </span>
+            </div>
+            <InlineLicenseScopeCell
+                scope={profile.licenseScope ?? null}
+                licenses={licenses}
+                canEdit={canManage}
+                onSave={(scope) => { void onPermissions(profile, { licenseScope: scope }); }}
+            />
+        </div>
     );
 };
 
@@ -723,11 +993,96 @@ interface TeamDashboardProps {
 }
 
 export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload }) => {
+    const { user } = useAuth();
+    const canManage = canManageSeats(user?.role);
     const [showAddModal, setShowAddModal] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({ role: [], status: [], invite: [] });
     const [sortField, setSortField] = useState<SortField | null>(null);
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+    // ── Metrc seats, licences ───────────────────────────────────────────────
+    const [seats, setSeats] = useState<MetrcSeatSummary | null>(null);
+    const [licenses, setLicenses] = useState<License[]>([]);
+    const [seatChange, setSeatChange] = useState<SeatChange | null>(null);
+    const [seatBusyId, setSeatBusyId] = useState<string | null>(null);
+    const [seatError, setSeatError] = useState<string | null>(null);
+    const [rowError, setRowError] = useState<string | null>(null);
+    const seatPriceCents = seats?.seatPriceCents ?? METRC_SEAT.priceCents;
+
+    const reloadSeats = useCallback(async () => { setSeats(await getMetrcSeats()); }, []);
+    useEffect(() => {
+        void reloadSeats();
+        apiService.getAllLicenses().then(setLicenses).catch(() => setLicenses([]));
+    }, [reloadSeats]);
+
+    const describeError = (err: unknown) => {
+        if (isMetrcSeatsError(err)) {
+            if (err.code === 'PAYMENT_METHOD_REQUIRED' || err.code === 'TRIAL_EXPIRED' || err.code === 'SUBSCRIPTION_INACTIVE') {
+                return `${err.message} Open Settings → Billing to fix this.`;
+            }
+            return err.message;
+        }
+        return err instanceof Error ? err.message : 'Something went wrong.';
+    };
+
+    /** Opens the confirmation (with a proration preview when a seat must be bought) or flips the request flag for members without a sign-in. */
+    const handleSeatToggle = async (profile: TrimmerProfile, enable: boolean) => {
+        setRowError(null);
+        if (!profile.userId) {
+            setSeatBusyId(profile.id);
+            try {
+                await updateTeamPermissions(profile.id, { metrcWriteSeatRequested: enable });
+                onReload();
+            } catch (err) {
+                setRowError(describeError(err));
+            } finally {
+                setSeatBusyId(null);
+            }
+            return;
+        }
+        if (!enable) {
+            setSeatChange({ profile, enable, preview: null });
+            return;
+        }
+        setSeatBusyId(profile.id);
+        try {
+            const paid = seats?.paidSeats ?? 0;
+            const assigned = seats?.assignedSeats ?? 0;
+            const preview = assigned < paid ? null : await previewMetrcSeats(paid + 1);
+            setSeatChange({ profile, enable, preview });
+        } catch (err) {
+            setRowError(describeError(err));
+        } finally {
+            setSeatBusyId(null);
+        }
+    };
+
+    const confirmSeatChange = async () => {
+        if (!seatChange?.profile.userId) return;
+        setSeatBusyId(seatChange.profile.id);
+        setSeatError(null);
+        try {
+            const result = await setMetrcSeat(seatChange.profile.userId, seatChange.enable);
+            setSeats(result.seats);
+            setSeatChange(null);
+            onReload();
+        } catch (err) {
+            setSeatError(describeError(err));
+        } finally {
+            setSeatBusyId(null);
+        }
+    };
+
+    const handlePermissions = async (profile: TrimmerProfile, patch: { licenseScope?: string[] | null; canViewFinancials?: boolean; metrcWriteSeatRequested?: boolean }) => {
+        setRowError(null);
+        try {
+            await updateTeamPermissions(profile.id, patch);
+            onReload();
+        } catch (err) {
+            setRowError(describeError(err));
+        }
+    };
 
     // ── Filter defs ─────────────────────────────────────────────────────────
     const roleFilter: FilterDef = {
@@ -851,9 +1206,41 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
     };
 
     const hasActiveFilters = Object.values(activeFilters).some(v => v.length > 0);
+    const seatedCount = profiles.filter(p => p.metrcWriteSeat).length;
+    const permissionProps = (profile: TrimmerProfile): PermissionProps => ({
+        canManage,
+        licenses,
+        seatPriceCents,
+        seatBusy: seatBusyId === profile.id,
+        onSeatToggle: handleSeatToggle,
+        onPermissions: handlePermissions,
+    });
 
     return (
         <div className="team-dashboard">
+            {/* Seats strip */}
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-gray-700">
+                    <ShieldCheck size={14} className="text-[#2a8a54]" />
+                    Metrc Writer seats
+                </span>
+                <span className="text-gray-600">
+                    {seats ? <>{seats.assignedSeats} assigned · {seats.paidSeats} paid</> : <>{seatedCount} assigned</>}
+                    <span className="text-gray-400"> · {formatSeatPrice(seatPriceCents)}/mo each</span>
+                </span>
+                {seats && seats.paidSeats > seats.assignedSeats && (
+                    <span className="text-[#c07428]">{seats.paidSeats - seats.assignedSeats} paid seat{seats.paidSeats - seats.assignedSeats === 1 ? '' : 's'} unassigned</span>
+                )}
+                {seats && !seats.syncBillable && (
+                    <span className="text-[#DF5B59]" title={seats.syncBillableReason}>Metrc sync paused until a seat is added</span>
+                )}
+                <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#3BB570]/20 bg-[#3BB570]/8 px-2.5 py-0.5 font-semibold text-[#2a8a54]" title="Anyone can read the Metrc mirror, run tasks and work the floor without a seat">
+                    Floor / task users: Free
+                </span>
+                {!canManage && <span className="basis-full text-gray-400">Only a director or admin can change seats, financials or licence scope.</span>}
+                {rowError && <span className="basis-full text-[#DF5B59]">{rowError}</span>}
+            </div>
+
             {/* Filters */}
             <FilterToolbar
                 search={searchQuery}
@@ -912,6 +1299,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
                                 <SortableHeader label="Role" field="role" activeSort={sortField} sortDir={sortDir} onSort={handleSort} />
                                 <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">Departments</th>
                                 <SortableHeader label="Email" field="email" activeSort={sortField} sortDir={sortDir} onSort={handleSort} className="hidden md:table-cell" />
+                                <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell">Metrc &amp; access</th>
                                 <SortableHeader label="Invite" field="inviteStatus" activeSort={sortField} sortDir={sortDir} onSort={handleSort} className="hidden lg:table-cell" />
                                 <SortableHeader label="Status" field="status" activeSort={sortField} sortDir={sortDir} onSort={handleSort} className="hidden sm:table-cell" />
                                 <th className="px-3 py-3 w-28" />
@@ -925,6 +1313,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
                                     onUpdate={handleUpdate}
                                     onSendInvite={handleSendInvite}
                                     onDelete={handleDelete}
+                                    permissions={permissionProps(profile)}
                                 />
                             ))}
                         </tbody>
@@ -936,6 +1325,17 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
                 <AddMemberModal
                     onClose={() => setShowAddModal(false)}
                     onSubmit={handleAdd}
+                />
+            )}
+
+            {seatChange && (
+                <SeatChangeModal
+                    change={seatChange}
+                    seatPriceCents={seatPriceCents}
+                    busy={seatBusyId === seatChange.profile.id}
+                    error={seatError}
+                    onConfirm={confirmSeatChange}
+                    onClose={() => { if (seatBusyId === null) { setSeatChange(null); setSeatError(null); } }}
                 />
             )}
         </div>
