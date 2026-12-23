@@ -4,6 +4,9 @@
  * from the picker and need the same request shape, limits and JSON unwrapping.
  */
 
+import { anthropicUsage } from './aiCredits';
+import type { TokenUsage } from '../../../shared/billing/plans';
+
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 export const DEFAULT_DOC_MODEL = 'claude-sonnet-5-5';
 const ANTHROPIC_VERSION = '2026-10-21';
@@ -53,7 +56,9 @@ export function extractJson(text: string): unknown {
     return JSON.parse(candidate.slice(start, end + 1));
 }
 
-export type ClaudeDocResult = { ok: true; text: string } | { ok: false; status: number; detail: string };
+export type ClaudeDocResult =
+    | { ok: true; text: string; usage?: TokenUsage; model: string }
+    | { ok: false; status: number; detail: string };
 
 export async function askClaudeAboutDocument(opts: { apiKey: string; model: string; system: string; content: unknown[]; maxTokens?: number }): Promise<ClaudeDocResult> {
     const body: Record<string, unknown> = {
@@ -73,8 +78,13 @@ export async function askClaudeAboutDocument(opts: { apiKey: string; model: stri
         body: JSON.stringify(body),
     });
     if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 500) };
-    const payload = (await res.json()) as { content?: { type: string; text?: string }[] };
-    return { ok: true, text: (payload.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('\n') };
+    const payload = (await res.json()) as { content?: { type: string; text?: string }[]; model?: string };
+    return {
+        ok: true,
+        text: (payload.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('\n'),
+        usage: anthropicUsage(payload) ?? undefined,
+        model: typeof payload.model === 'string' && payload.model ? payload.model : opts.model,
+    };
 }
 
 export function num(v: unknown): number | null {

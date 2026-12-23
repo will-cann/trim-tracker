@@ -2,6 +2,9 @@ import { Handler } from '@netlify/functions';
 import { resolveContext } from './utils/auth';
 import { captureError } from './utils/sentry';
 import { checkRateLimit } from './utils/rateLimit';
+import { AiCreditsError, billingErrorResponse, withAiCredits } from './utils/aiCredits';
+import { DEFAULT_TEMP_KEY_TTL_SECONDS, mintTemporaryDeepgramKey } from './utils/deepgramKeys';
+import { microcreditsForSttSeconds } from '../../shared/billing/plans';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -19,7 +22,7 @@ export const handler: Handler = async (event) => {
         if (!rateLimit.allowed) {
             return {
                 statusCode: 429,
-                headers: { 'Retry-After': String(rateLimit.retryAfterSeconds || 60) },
+                headers: { 'Content-Type': 'application/json', 'Retry-After': String(rateLimit.retryAfterSeconds || 60) } as Record<string, string>,
                 body: JSON.stringify({ error: 'Rate limit exceeded' }),
             };
         }
@@ -33,16 +36,35 @@ export const handler: Handler = async (event) => {
             };
         }
 
-        // Return the API key gated behind auth.
-        // For production, upgrade to Deepgram's temporary scoped keys API:
-        // POST https://api.deepgram.com/v1/projects/{projectId}/keys
+        // Each token is good for one ~10 minute session, so the session is
+        // metered as that estimate up front. Exact per-minute metering needs
+        // Deepgram usage callbacks (Phase 4 follow-up).
+        const ttlSeconds = DEFAULT_TEMP_KEY_TTL_SECONDS;
+        let minted;
+        try {
+            minted = await withAiCredits({ companyId: authContext.companyId, userId: authContext.userId, workflow: 'voice_stt' }, async (meter) => {
+                const result = await mintTemporaryDeepgramKey({
+                    apiKey,
+                    projectId: process.env.DEEPGRAM_PROJECT_ID,
+                    comment: `neurocann stt company=${authContext.companyId} user=${authContext.userId}`,
+                    ttlSeconds,
+                });
+                meter.addMicrocredits(microcreditsForSttSeconds(ttlSeconds));
+                return result;
+            });
+        } catch (err) {
+            if (err instanceof AiCreditsError) return billingErrorResponse(err);
+            throw err;
+        }
+
         return {
             statusCode: 200,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: apiKey }),
+            body: JSON.stringify(minted.expiresAt ? { key: minted.key, expiresAt: minted.expiresAt } : { key: minted.key }),
         };
     } catch (error) {
         console.error('Error in deepgram-token:', error);
+        captureError(error, { function: 'deepgram-token' });
         return {
             statusCode: 500,
             body: JSON.stringify({ error: 'Failed to generate token' }),

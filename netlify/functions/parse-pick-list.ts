@@ -2,6 +2,7 @@ import { Handler } from '@netlify/functions';
 import { authorizeManifestRequest, jsonResponse as json } from './utils/manifestAuth';
 import { askClaudeAboutDocument, DEFAULT_DOC_MODEL, documentContent, extractJson, num, str, type DocumentBody } from './utils/documentParse';
 import { recordManifestEvent, sessionIdFromHeaders } from './utils/manifestTelemetry';
+import { AiCreditsError, billingErrorResponse, withAiCredits } from './utils/aiCredits';
 import type { PickListDocLine, PickListDocument } from '../../shared/manifest/pickListDocument';
 
 /**
@@ -145,7 +146,17 @@ export const handler: Handler = async (event) => {
         const doc = documentContent(body, 'Pick list', 'Extract every product line from this Apex document (all pages) for the picker.');
         if (!doc.ok) return json(400, { error: doc.error });
 
-        const res = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content, maxTokens: 16384 });
+        let res;
+        try {
+            res = await withAiCredits({ companyId: auth.ctx.companyId, userId: auth.ctx.userId, workflow: 'pick_list_parse' }, async (meter) => {
+                const out = await askClaudeAboutDocument({ apiKey, model: MODEL, system: SYSTEM_PROMPT, content: doc.content, maxTokens: 16384 });
+                if (out.ok && out.usage) meter.usage(out.model, out.usage);
+                return out;
+            });
+        } catch (err) {
+            if (err instanceof AiCreditsError) return billingErrorResponse(err);
+            throw err;
+        }
         if (!res.ok) {
             console.error('parse-pick-list: Anthropic error', res.status, res.detail);
             await recordManifestEvent({
