@@ -16495,6 +16495,47 @@ select.settings-inline-input {
 .room-map-severity-btn { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #e5e7eb; background: white; font-size: 0.75rem; font-weight: 600; color: #374151; cursor: pointer; }
 .room-map-severity-btn.active { color: white; }
 
+/* Photos on health events: thumbnail strip, picker, lightbox */
+.room-map-photo-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.room-map-photo-thumb { position: relative; width: var(--photo-size, 56px); height: var(--photo-size, 56px); flex-shrink: 0; padding: 0; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; background: #f3f4f6; cursor: zoom-in; }
+.room-map-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.room-map-photo-thumb:hover { border-color: #9ca3af; }
+.room-map-photo-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(17, 24, 39, 0.55); color: #fff; font-size: 0.75rem; font-weight: 600; }
+.trm-photos { margin-top: 8px; }
+
+.room-map-photo-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.room-map-photo-add { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px dashed #d1d5db; border-radius: 8px; background: #fff; color: #374151; font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
+.room-map-photo-add:hover:not(:disabled) { border-color: #3BB570; color: #1f7a4a; background: #f3fbf6; }
+.room-map-photo-add:disabled { opacity: 0.5; cursor: default; }
+.room-map-photo-pending { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; list-style: none; padding: 0; }
+.room-map-photo-pending-item { position: relative; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; border: 1px solid #e5e7eb; background: #f3f4f6; }
+.room-map-photo-pending-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.room-map-photo-pending-item.uploaded img { opacity: 0.85; }
+.room-map-photo-pending-item.error { border-color: #fca5a5; }
+.room-map-photo-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #9ca3af; }
+.room-map-photo-status { position: absolute; left: 4px; bottom: 4px; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.92); color: #1f7a4a; }
+.room-map-photo-status:empty { display: none; }
+.room-map-photo-pending-item.error .room-map-photo-status { color: #b91c1c; }
+.room-map-photo-remove { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 10px; border: 0; background: rgba(17, 24, 39, 0.65); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+
+.room-map-lightbox { position: fixed; inset: 0; z-index: 1100; background: rgba(10, 10, 10, 0.95); display: flex; flex-direction: column; animation: fadeIn 0.15s ease-out; }
+.room-map-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); color: #e5e7eb; font-size: 0.8125rem; }
+.room-map-lightbox-meta strong { color: #fff; font-weight: 600; }
+.room-map-lightbox-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; border: 0; background: transparent; color: #e5e7eb; cursor: pointer; }
+.room-map-lightbox-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.room-map-lightbox-btn:disabled { opacity: 0.4; cursor: default; }
+.room-map-lightbox-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 56px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+.room-map-lightbox-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.room-map-lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(255, 255, 255, 0.14); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.room-map-lightbox-nav:hover { background: rgba(255, 255, 255, 0.26); }
+.room-map-lightbox-nav.left { left: 8px; }
+.room-map-lightbox-nav.right { right: 8px; }
+.room-map-lightbox-error { text-align: center; color: #fca5a5; font-size: 0.75rem; padding: 0 14px 12px; }
+@media (max-width: 640px) {
+  .room-map-lightbox-stage { padding: 4px 4px; }
+  .room-map-lightbox-nav { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); transform: none; }
+}
+
 /* ============================================================================
    REPORTS — FACILITY METRICS (daily snapshots)
    ============================================================================ */
