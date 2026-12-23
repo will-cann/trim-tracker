@@ -13,6 +13,10 @@ import { AmbientStatusPill } from './AmbientStatusPill';
 import logo from '../assets/logo.png';
 import { apiService } from '../services/apiService';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
+import { useBilling } from '../contexts/BillingContext';
+import { LowCreditPill } from './billing/LowCreditPill';
+import { CreditTopUpCard } from './billing/CreditTopUpCard';
+import { requestSettingsSection } from './settings/SettingsNav';
 import type { TrimSession, TrimmerProfile, Harvest, ChatMessage, License, HumanTask, SpeechMode, ConversationSummary, ProposedAction } from '../types/definitions';
 
 interface AIHomeProps {
@@ -436,8 +440,33 @@ export const AIHome: React.FC<AIHomeProps> = ({
     // in from a slight scale. The brand block above never moves.
     const bodyKey = showAmbientCenter ? 'ambient' : hasMessages ? 'chat' : 'empty';
 
+    const billing = useBilling();
+    const billingCredits = billing.status?.billingMode === 'self_serve' ? billing.status.credits : null;
+    const outOfCredits = billing.billingError?.code === 'INSUFFICIENT_CREDITS';
+    const openBilling = () => {
+        requestSettingsSection('billing');
+        onViewChange?.('settings');
+    };
+
     return (
         <div className="ai-home">
+            {billingCredits?.lowCredit && !outOfCredits && (
+                <div className="ai-home-billing">
+                    <LowCreditPill credits={billingCredits} onClick={openBilling} />
+                </div>
+            )}
+            {outOfCredits && billing.billingError && (
+                <div className="ai-home-topup">
+                    <CreditTopUpCard
+                        canManage={billing.status?.canManage ?? false}
+                        checkoutAvailable={billing.status?.checkoutAvailable ?? true}
+                        availableMicrocredits={billing.billingError.billing?.availableMicrocredits ?? billingCredits?.availableMicrocredits}
+                        description={billing.billingError.error}
+                        onOpenBilling={openBilling}
+                        onDismiss={billing.dismissBillingError}
+                    />
+                </div>
+            )}
             {/* Brand block — persistent across empty / ambient states. Skipped
                 for the chat view which owns its own full-bleed scroll layout. */}
             {!hasMessages && (

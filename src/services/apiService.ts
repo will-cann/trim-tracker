@@ -19,8 +19,16 @@ const getAuthHeaders = (): Record<string, string> => {
     return { 'Authorization': `Bearer ${authToken}` };
 };
 
+/** Name of the window event fired when any API call answers 402 (billing). */
+export const BILLING_ERROR_EVENT = 'neurocann:billing-error';
+
 /**
- * Generic fetch wrapper to handle auth headers
+ * Generic fetch wrapper to handle auth headers.
+ *
+ * A 402 carries a structured `BillingErrorBody` (shared/billing/types.ts). It is
+ * broadcast as a `neurocann:billing-error` window event so BillingContext can
+ * surface it (trial expired, out of credits, seat required) without every
+ * caller having to know about billing. The response is returned untouched.
  */
 export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
     const authHeaders = getAuthHeaders();
@@ -31,6 +39,16 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
             ...authHeaders,
         }
     });
+    if (response.status === 402 && typeof window !== 'undefined') {
+        try {
+            const detail = await response.clone().json();
+            if (detail && typeof detail === 'object' && typeof detail.code === 'string') {
+                window.dispatchEvent(new CustomEvent(BILLING_ERROR_EVENT, { detail }));
+            }
+        } catch {
+            // Not a billing body; leave the response for the caller.
+        }
+    }
     return response;
 };
 

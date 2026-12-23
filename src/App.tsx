@@ -15,6 +15,10 @@ import { Sidebar } from './components/Sidebar';
 import { RightPanel } from './components/RightPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { Auth0Wrapper, useAuth } from './contexts/authContext';
+import { BillingProvider } from './contexts/BillingContext';
+import { TrialBanner } from './components/TrialBanner';
+import { OnboardingWizard } from './components/OnboardingWizard';
+import { requestSettingsSection, type SettingsSection } from './components/settings/SettingsNav';
 import { LandingPage } from './components/LandingPage';
 import { PublicSite } from './components/public/PublicSite';
 import { usePathname, matchPublicRoute } from './lib/publicRouter';
@@ -58,6 +62,8 @@ function AppContent() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [currentView, setCurrentView] = useState<ViewType>(() => {
+    // `/settings?section=billing` deep link (402 upgradePath, billing emails, Stripe return).
+    if (window.location.pathname === '/settings') return 'settings';
     const saved = sessionStorage.getItem('currentView');
     return saved && saved in VIEW_SCREEN_CONTEXT ? saved as ViewType : 'ai';
   });
@@ -67,6 +73,15 @@ function AppContent() {
     sessionStorage.setItem('currentView', v);
     setCurrentView(v);
   };
+  // Remounts SettingsPanel so a requested section applies even when Settings is already open.
+  const [settingsNonce, setSettingsNonce] = useState(0);
+  const openSettingsSection = useCallback((section: SettingsSection) => {
+    requestSettingsSection(section);
+    setSettingsNonce(n => n + 1);
+    sessionStorage.setItem('currentView', 'settings');
+    setCurrentView('settings');
+  }, []);
+  const openBilling = useCallback(() => openSettingsSection('billing'), [openSettingsSection]);
   const [trimmerProfiles, setTrimmerProfiles] = useState<TrimmerProfile[]>([]);
   const [harvests, setHarvests] = useState<Harvest[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -333,6 +348,11 @@ function AppContent() {
       <div className="main-content">
         <header className="app-header">
         </header>
+        <TrialBanner onOpenBilling={openBilling} />
+        <OnboardingWizard
+          userName={user?.name}
+          onNavigate={(view, section) => (section ? openSettingsSection(section) : handleViewChange(view))}
+        />
 
         {currentView === 'ai' ? (
           <AIHome
@@ -378,7 +398,7 @@ function AppContent() {
         ) : currentView === 'tag-list' ? (
           <TagListView onBack={() => handleViewChange('settings')} />
         ) : currentView === 'settings' ? (
-          <SettingsPanel onViewChange={handleViewChange} />
+          <SettingsPanel key={settingsNonce} onViewChange={handleViewChange} />
         ) : currentView === 'harvest-day' ? (
           <HarvestDayCockpit onExit={() => handleViewChange('harvests')} />
         ) : currentView === 'harvests' ? (
@@ -462,6 +482,7 @@ function AppContent() {
             screenContext={VIEW_SCREEN_CONTEXT[currentView]}
             plantMapSummary={plantMapSummary}
             onCreateHumanTasks={handleCreateHumanTasks}
+            onOpenBilling={openBilling}
           />
         )}
 
@@ -495,7 +516,9 @@ function ChatPanelGate(props: React.ComponentProps<typeof ChatPanel>) {
 export default function App() {
   return (
     <Auth0Wrapper>
-      <AppContent />
+      <BillingProvider>
+        <AppContent />
+      </BillingProvider>
     </Auth0Wrapper>
   );
 }
