@@ -4,6 +4,7 @@ import { resolveContext, authorize } from './utils/auth';
 import { CONTAMINANT_MAP, normalizeContaminant, clampSeverity, computeHealthFromIssues } from '../../shared/plantMap/health';
 import { rotScoreToSeverity, rotScoreLabel } from '../../shared/plantMap/roomSheet';
 import { serializeEvent } from './utils/plantMap';
+import { attachPhotos } from './utils/plantHealthPhotos';
 
 /**
  * Plant health event log.
@@ -20,7 +21,7 @@ import { serializeEvent } from './utils/plantMap';
  *         Resolves matching active events. When a plant has no more active
  *         events for a contaminant, it's removed from plants.contaminants.
  *   GET   ?roomId=&plantId=&contaminant=&status=&days=&limit=
- *         Lists events, newest first.
+ *         Lists events, newest first, each with its photos (signed URLs).
  */
 export const handler: Handler = async (event) => {
     try {
@@ -52,7 +53,7 @@ export const handler: Handler = async (event) => {
                 ORDER BY e.observed_at DESC
                 LIMIT ${limit}
             `;
-            return json(200, rows.map(serializeEvent));
+            return json(200, await attachPhotos(context.companyId, rows.map(serializeEvent)));
         }
 
         const denied = authorize(context, 'technician');

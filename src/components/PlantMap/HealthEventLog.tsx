@@ -4,6 +4,7 @@ import type { PlantHealthEvent } from '../../types/plantMap';
 import { contaminantLabel, SEVERITY_LABELS, rotScoreLabel } from '../../types/plantMap';
 import { apiService } from '../../services/apiService';
 import { SEVERITY_COLOR } from './plantMapColors';
+import { PhotoStrip } from './EventPhotos';
 
 interface HealthEventLogProps {
     events: PlantHealthEvent[];
@@ -61,6 +62,7 @@ export const HealthEventLog: React.FC<HealthEventLogProps> = ({ events, onChange
                                     {fmt(e.observedAt)}{e.floweringDay != null ? ` · flower day ${e.floweringDay}` : ''}{e.status === 'resolved' && e.resolvedAt ? ` · resolved ${fmt(e.resolvedAt)}` : ''}
                                 </div>
                                 {e.note && <div className="text-[11px] text-gray-600 mt-0.5">{e.note}</div>}
+                                <PhotoStrip photos={e.photos} onDeleted={onChanged} className="mt-1.5" />
                             </div>
                             {e.status === 'active' && (
                                 <button className="room-map-icon-btn" title="Mark resolved" onClick={() => resolve(e)} disabled={busy === e.id}>

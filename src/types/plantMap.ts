@@ -199,6 +199,18 @@ export type MapPlant = {
   activeIssues: Array<{ contaminant: string; severity: number; observedAt: string }>;
 };
 
+/** A photo attached to a health event. URLs are signed and expire; reload events to refresh them. */
+export type PlantHealthPhoto = {
+  id: string;
+  eventId: string;
+  url: string;
+  thumbUrl: string;
+  width: number | null;
+  height: number | null;
+  caption: string | null;
+  takenAt: string;
+};
+
 export type PlantHealthEvent = {
   id: string;
   plantId: string | null;
@@ -219,6 +231,7 @@ export type PlantHealthEvent = {
   source: 'app' | 'ai' | 'sheet';
   observedAt: string;
   resolvedAt: string | null;
+  photos?: PlantHealthPhoto[];
 };
 
 /** A tray of plants on one grid cell (rooms tracked at table granularity). */

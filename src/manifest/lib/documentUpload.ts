@@ -4,8 +4,12 @@
  * PDFs and images, with phone photos downsized to fit Netlify's body cap.
  */
 
+import { blobToBase64, downscaleImage } from '../../lib/imagePrep'
+
 const IMAGE_MAX_EDGE = 2000
 const IMAGE_QUALITY = 0.85
+/** Phone photos are 3–8 MB; the function body cap is 6 MB, so shrink before upload. */
+const IMAGE_KEEP_BELOW_BYTES = 2_500_000
 const TEXT_TYPES = new Set(['text/csv', 'text/plain', 'application/vnd.ms-excel'])
 
 export interface DocumentBody {
@@ -23,41 +27,14 @@ export function isPdfFile(file: File): boolean {
   return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
 }
 
-function toBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onerror = () => reject(r.error)
-    r.onload = () => resolve(String(r.result).split(',')[1] ?? '')
-    r.readAsDataURL(blob)
-  })
-}
-
-/** Phone photos are 3–8 MB; the function body cap is 6 MB, so shrink before upload. */
-async function downscaleImage(file: File): Promise<{ blob: Blob; mediaType: string }> {
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return { blob: file, mediaType: file.type }
-  try {
-    const bmp = await createImageBitmap(file)
-    const scale = Math.min(1, IMAGE_MAX_EDGE / Math.max(bmp.width, bmp.height))
-    if (scale === 1 && file.size < 2_500_000) return { blob: file, mediaType: file.type }
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(bmp.width * scale)
-    canvas.height = Math.round(bmp.height * scale)
-    canvas.getContext('2d')?.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', IMAGE_QUALITY))
-    return blob ? { blob, mediaType: 'image/jpeg' } : { blob: file, mediaType: file.type }
-  } catch {
-    return { blob: file, mediaType: file.type }
-  }
-}
-
 export async function fileToDocumentBody(file: File): Promise<DocumentBody> {
   if (isTextFile(file)) return { fileName: file.name, text: await file.text() }
   if (file.type.startsWith('image/')) {
-    const { blob, mediaType } = await downscaleImage(file)
-    return { fileName: file.name, mediaType, data: await toBase64(blob) }
+    const { blob, mediaType } = await downscaleImage(file, { maxEdge: IMAGE_MAX_EDGE, quality: IMAGE_QUALITY, keepBelowBytes: IMAGE_KEEP_BELOW_BYTES })
+    return { fileName: file.name, mediaType, data: await blobToBase64(blob) }
   }
   const mediaType = isPdfFile(file) ? 'application/pdf' : file.type || 'application/pdf'
-  return { fileName: file.name, mediaType, data: await toBase64(file) }
+  return { fileName: file.name, mediaType, data: await blobToBase64(file) }
 }
 
 export type DocumentResult<T> = { ok: true; data: T } | { ok: false; message: string }
