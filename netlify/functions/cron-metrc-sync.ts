@@ -2,7 +2,8 @@ import type { Handler } from '@netlify/functions';
 import { pool } from './utils/db';
 import { MetrcSyncStore } from './utils/metrcSyncStore';
 import { kickBackgroundSync } from './utils/metrcSyncRunner';
-import { syncCompanyIds } from './utils/metrcConnections';
+import { resolveMetrcCredentials, syncCompanyIds } from './utils/metrcConnections';
+import { isMetrcSyncBillable } from './utils/metrcAuthz';
 
 /**
  * Every 15 minutes: for each company with a Metrc connection, queue a sync run
@@ -14,6 +15,11 @@ import { syncCompanyIds } from './utils/metrcConnections';
  * deploy's own key when MANIFEST_COMPANY_IDS names exactly one company. With
  * neither this is a no-op. Paused connections are skipped here but can still
  * be run by hand from Settings.
+ *
+ * A company whose sync nobody pays for (metrcAuthz.isMetrcSyncBillable — a
+ * self-serve account with no Metrc Writer seat on a NeuroCann-registered key,
+ * with billing enforced) is logged and skipped rather than failed, so the
+ * moment a seat is bought the next tick picks it up.
  */
 export const handler: Handler = async () => {
     const companies = await syncCompanyIds();
@@ -27,6 +33,17 @@ export const handler: Handler = async () => {
         const store = new MetrcSyncStore(client);
         for (const companyId of companies) {
             try {
+                const creds = await resolveMetrcCredentials(companyId);
+                if (!creds) {
+                    results.push({ companyId, skipped: 'NOT_CONFIGURED' });
+                    continue;
+                }
+                const billable = await isMetrcSyncBillable(companyId, creds);
+                if (!billable.ok) {
+                    console.warn(`cron-metrc-sync: ${companyId} skipped — ${billable.code}: ${billable.error}`);
+                    results.push({ companyId, skipped: billable.code });
+                    continue;
+                }
                 await store.failStaleRuns(companyId);
                 if (await store.hasActiveRun(companyId)) {
                     results.push({ companyId, skipped: 'RUN_ACTIVE' });
