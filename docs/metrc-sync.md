@@ -40,6 +40,22 @@ Deploy order does not matter: until migration 070 has run, every read of
 in the function log, so the picker and the sync behave exactly as before; only
 connecting a key answers `503 MIGRATION_PENDING`.
 
+**Scopes and seats (migration 074, self-serve billing).** A company row is
+`scope='company'` and drives the read sync. Each **Metrc Writer** (a user with a paid
+`$20/mo` seat, `users.metrc_write_seat`, toggled in Settings → Team through
+`billing-metrc-seats`) can add a `scope='user'` row with their own Metrc login from the
+"Your Metrc writer login" card; `resolveMetrcCredentials(companyId, { userId, forMutation: true })`
+returns it ahead of the company row, so every Metrc write is attributed to the person who made
+it. `utils/metrcAuthz.authorizeMetrcMutation` is the gate in front of `t3-create-transfer`
+(workspace active → role/department → seat → personal connection → T3 permission). The sync
+itself only runs when `isMetrcSyncBillable` finds someone paying for the T3+ seat: a paid
+writer seat, a pasted BYO key (`t3_seat_registered=false`), the deploy key, or a
+grandfathered/enterprise account; otherwise `cron-metrc-sync` logs and skips the company and
+**Sync now** answers `402 METRC_SYNC_UNBILLABLE`. `canRegisterMetrcLogin` stops a free trial
+from having T3 register a login under our organisation (that consumes one of our seats); trials
+can still paste a BYO key. All of this is shadow (never refuses) until `BILLING_SHADOW_MODE=false`
+— see `docs/billing.md`.
+
 How the credentials flow: `utils/t3.ts` keeps them in an `AsyncLocalStorage`.
 Handlers call `withT3(creds, () => …)` and every T3 helper inside that scope uses
 them; outside any scope the env vars apply. `authorizeManifestRequest` resolves the

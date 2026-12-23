@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/authContext';
 import { NeurocannLogo } from './NeurocannLogo';
 import { Link } from './Link';
-import { BLOG_BASE_PATH, demoPath } from '../../lib/publicRouter';
+import { BLOG_BASE_PATH, PRICING_PATH, demoPath } from '../../lib/publicRouter';
 
 interface PublicNavProps {
   /**
@@ -11,7 +11,7 @@ interface PublicNavProps {
    */
   variant?: 'transparent' | 'solid';
   /** Which nav item to highlight as current. */
-  active?: 'blog';
+  active?: 'blog' | 'pricing';
 }
 
 export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', active }) => {
@@ -49,6 +49,9 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
           </Link>
           <Link href="/#how-it-works" className={linkClass(false)}>
             How It Works
+          </Link>
+          <Link href={PRICING_PATH} className={linkClass(active === 'pricing')} aria-current={active === 'pricing' ? 'page' : undefined}>
+            Pricing
           </Link>
           <Link href={BLOG_BASE_PATH} className={linkClass(active === 'blog')} aria-current={active === 'blog' ? 'page' : undefined}>
             Blog

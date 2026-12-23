@@ -18,6 +18,9 @@ import { SILENCE_FLUSH_MS, retainTail } from '../lib/ambientChunker';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
 import type { TrimSession, TrimmerProfile, Harvest, SpeechMode, ProposedAction, ChatMessage } from '../types/definitions';
 import logo from '../assets/logo.png';
+import { useBilling } from '../contexts/BillingContext';
+import { LowCreditPill } from './billing/LowCreditPill';
+import { CreditTopUpCard } from './billing/CreditTopUpCard';
 
 // Stable localStorage key for ChatPanel's persistent conversation. The chat
 // modal carries one ongoing conversation that survives close/reopen and page
@@ -62,6 +65,8 @@ interface ChatPanelProps {
     plantMapSummary?: Array<{ roomName: string; roomId: string; strains: string[]; plantIds: string[]; entityType: 'plants' | 'plantbatches'; plantHealth: number; contaminants: string[] }>;
     // Task creation (used by ambient mode)
     onCreateHumanTasks?: (tasks: Array<{ title: string; description?: string; priority: string; category: string; dueDate?: string; assignee?: string; location?: string }>) => Promise<void>;
+    /** Open Settings → Billing (low-credit pill, top-up card). */
+    onOpenBilling?: () => void;
 }
 
 // --- Context-aware suggestions per screen ---
@@ -120,9 +125,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
     screenContext,
     plantMapSummary,
     onCreateHumanTasks,
+    onOpenBilling,
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<PanelTab>('chat');
+    const billing = useBilling();
+    const billingCredits = billing.status?.billingMode === 'self_serve' ? billing.status.credits : null;
+    const outOfCredits = billing.billingError?.code === 'INSUFFICIENT_CREDITS';
+    const openBilling = () => { setIsOpen(false); onOpenBilling?.(); };
     const [inputText, setInputText] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const transcriptEndRef = useRef<HTMLDivElement>(null);
@@ -615,6 +625,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     <div className="flex-1">
                         <h3 className="chatpanel-brand"><span className="chatpanel-brand-accent">neuro</span>cann</h3>
                     </div>
+                    {billingCredits?.lowCredit && (
+                        <LowCreditPill credits={billingCredits} onClick={openBilling} className="mr-2" />
+                    )}
                     <button
                         onClick={() => setIsOpen(false)}
                         className="chatpanel-close"
@@ -651,6 +664,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                     {/* === CHAT TAB === */}
                     {activeTab === 'chat' && (
                         <div className="px-4 py-3 space-y-3">
+                            {outOfCredits && billing.billingError && (
+                                <CreditTopUpCard
+                                    canManage={billing.status?.canManage ?? false}
+                                    checkoutAvailable={billing.status?.checkoutAvailable ?? true}
+                                    availableMicrocredits={billing.billingError.billing?.availableMicrocredits ?? billingCredits?.availableMicrocredits}
+                                    description={billing.billingError.error}
+                                    onOpenBilling={openBilling}
+                                    onDismiss={billing.dismissBillingError}
+                                />
+                            )}
                             {messages.length === 0 && (
                                 <div className="chatpanel-empty">
                                     <p className="chatpanel-empty-text">

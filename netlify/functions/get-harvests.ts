@@ -1,6 +1,8 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { licenseScopeParam, loadReadScope, requireRead } from './utils/readScope';
+import { redactFinancials } from '../../shared/rbac/readMatrix';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -13,6 +15,11 @@ export const handler: Handler = async (event) => {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
+        const denied = requireRead(context, 'harvests');
+        if (denied) return denied;
+        const scope = await loadReadScope(context);
+        const lic = licenseScopeParam(scope);
+
         const statusFilter = event.queryStringParameters?.status;
 
         let harvests;
@@ -20,6 +27,7 @@ export const handler: Handler = async (event) => {
             const result = await sql`
                 SELECT * FROM harvests
                 WHERE company_id = ${context.companyId} AND status = ${statusFilter}
+                  AND (${lic}::text[] IS NULL OR license_number = ANY(${lic}::text[]))
                 ORDER BY created_at DESC
             `;
             harvests = result.rows;
@@ -27,6 +35,7 @@ export const handler: Handler = async (event) => {
             const result = await sql`
                 SELECT * FROM harvests
                 WHERE company_id = ${context.companyId}
+                  AND (${lic}::text[] IS NULL OR license_number = ANY(${lic}::text[]))
                 ORDER BY created_at DESC
             `;
             harvests = result.rows;
@@ -133,7 +142,7 @@ export const handler: Handler = async (event) => {
         return {
             statusCode: 200,
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(result),
+            body: JSON.stringify(redactFinancials(result, 'harvests', scope.canViewFinancials)),
         };
     } catch (error) {
         console.error('Error fetching harvests:', error);

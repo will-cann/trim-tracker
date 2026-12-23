@@ -1,7 +1,53 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext, authorize } from './utils/auth';
-import { inviteTeamMember } from './utils/teamInvite';
+import { inviteTeamMember, parseProfilePermissions, profilePermissionFields, type ProfilePermissionInput } from './utils/teamInvite';
+import { isUndefinedColumn } from './utils/readScope';
+
+/**
+ * Insert with the §2.6 permission columns; before migration 074 (42703) fall
+ * back to the legacy column list and report `permissionsApplied: false`.
+ */
+async function insertProfile(input: {
+    companyId: string; name: string; role: string; email: string | null; departments: string[]; perms: ProfilePermissionInput;
+}): Promise<{ row: any; permissionsApplied: boolean }> {
+    const { perms } = input;
+    try {
+        const { rows } = await sql`
+            INSERT INTO trimmer_profiles (company_id, name, status, role, email, departments, license_scope, can_view_financials, metrc_write_seat_requested)
+            VALUES (
+                ${input.companyId},
+                ${input.name},
+                'active',
+                ${input.role},
+                ${input.email},
+                ${input.departments},
+                ${perms.licenseScope ?? null}::text[],
+                ${perms.canViewFinancials ?? false},
+                ${perms.metrcWriteSeatRequested ?? false}
+            )
+            RETURNING id, name, status, role, email, departments, user_id, invited_at, invite_status, created_at,
+                      license_scope, can_view_financials, metrc_write_seat_requested
+        `;
+        return { row: rows[0], permissionsApplied: true };
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+        console.warn('trimmer_profiles permission columns missing; run migrations/074_metrc_writer_seats_and_permissions.sql');
+        const { rows } = await sql`
+            INSERT INTO trimmer_profiles (company_id, name, status, role, email, departments)
+            VALUES (
+                ${input.companyId},
+                ${input.name},
+                'active',
+                ${input.role},
+                ${input.email},
+                ${input.departments}
+            )
+            RETURNING id, name, status, role, email, departments, user_id, invited_at, invite_status, created_at
+        `;
+        return { row: rows[0], permissionsApplied: false };
+    }
+}
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -14,14 +60,21 @@ export const handler: Handler = async (event) => {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const { name, role, email, departments } = JSON.parse(event.body || '{}');
+        const body = JSON.parse(event.body || '{}');
+        const { name, role, email, departments } = body;
 
         if (!name) {
             return { statusCode: 400, body: JSON.stringify({ error: 'Name is required' }) };
         }
 
-        // Inviting users (with email) requires director+; adding roster-only profiles is open
-        if (email) {
+        const parsedPerms = parseProfilePermissions(body);
+        if (!parsedPerms.ok) {
+            return { statusCode: 400, body: JSON.stringify({ error: parsedPerms.error }) };
+        }
+
+        // Inviting users (with email) requires director+; adding roster-only profiles is open.
+        // Financial access and seat requests are director+ whichever way the profile is added.
+        if (email || parsedPerms.needsDirector) {
             const denied = authorize(context, 'director');
             if (denied) return denied;
         }
@@ -29,20 +82,14 @@ export const handler: Handler = async (event) => {
         const validRoles = ['admin', 'director', 'department_manager', 'technician'];
         const assignedRole = validRoles.includes(role) ? role : 'technician';
 
-        const { rows } = await sql`
-            INSERT INTO trimmer_profiles (company_id, name, status, role, email, departments)
-            VALUES (
-                ${context.companyId},
-                ${name},
-                'active',
-                ${assignedRole},
-                ${email || null},
-                ${departments || []}
-            )
-            RETURNING id, name, status, role, email, departments, user_id, invited_at, invite_status, created_at
-        `;
-
-        const row = rows[0];
+        const { row, permissionsApplied } = await insertProfile({
+            companyId: context.companyId,
+            name,
+            role: assignedRole,
+            email: email || null,
+            departments: departments || [],
+            perms: parsedPerms.value,
+        });
 
         // Send Auth0 invitation if email was provided
         let invited = false;
@@ -82,6 +129,8 @@ export const handler: Handler = async (event) => {
                 invitedAt: invited ? new Date().toISOString() : undefined,
                 inviteStatus: invited ? 'pending' : 'none',
                 createdAt: row.created_at,
+                ...profilePermissionFields(row),
+                permissionsApplied: parsedPerms.provided ? permissionsApplied : undefined,
                 invited,
                 inviteUrl,
                 inviteError,

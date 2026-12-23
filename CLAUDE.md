@@ -144,12 +144,16 @@ per-device vault walk (`lib/vaultOrder.ts`, Settings → Vault walk order).
 ### Metrc sync and self-serve connections
 
 A company's Metrc credentials come from `utils/metrcConnections.ts` →
-`resolveMetrcCredentials(companyId)`: first its own connection (`metrc_connections`, migration
+`resolveMetrcCredentials(companyId, { userId?, forMutation? })`: first its own connection (`metrc_connections`, migration
 070 — a T3 secret key a director pasted into Settings → Metrc, or that T3 minted from the Metrc
 login they typed there (`POST /v2/auth/register` under our org with `T3_REGISTRATION_SECRET`, falling
 back to `/v2/auth/secretkey`), verified against T3 then stored AES-256-GCM encrypted under
 `METRC_CONNECTION_KEY`; handler `metrc-connection.ts`, UI `MetrcConnectionSection.tsx`), else the deploy's `T3_API_KEY`/`T3_MODE` for a company in
-`MANIFEST_COMPANY_IDS` (the per-customer-site model). `utils/t3.ts` reads credentials from an
+`MANIFEST_COMPANY_IDS` (the per-customer-site model). Since migration 074 a company can hold one
+`scope='company'` row (the read sync) plus one `scope='user'` row per Metrc Writer (their own Metrc
+login, `t3_seat_registered` when T3 minted it under our org); with `forMutation` the writer's personal
+row wins, so Metrc's audit trail names them. Writes go through `utils/metrcAuthz.authorizeMetrcMutation`
+and the sync only runs when `isMetrcSyncBillable` says someone pays for the T3+ seat (see "Billing & AI credits"). `utils/t3.ts` reads credentials from an
 `AsyncLocalStorage`: handlers wrap T3 calls in `withT3(creds, …)`; `authorizeManifestRequest`
 returns them as `auth.t3`. `cron-metrc-sync` (every 15 min) loops over `syncCompanyIds()` (active
 connections + the single allowlisted env company), queues a `metrc_sync_runs` row per company and
@@ -164,6 +168,61 @@ advance on a clean pull. Settings → Metrc shows the connection card and, once 
 sync, the sync panel (`metrc-sync-status`, `metrc-sync-start`) with runs and Sync now / Dry run
 for directors. Design: `docs/briefs/t3-metrc-sync-brief.md`;
 operations: `docs/metrc-sync.md`.
+
+### Billing & AI credits (self-serve workspaces)
+
+Design: `docs/briefs/self-serve-billing-brief.md`; operations (Stripe catalog, webhook, shadow → enforce
+runbook, Polypay notes): `docs/billing.md`. Three levers: a 14-day cardless trial with 500 starter credits, the
+$50/mo workspace (1,000 included AI credits/month, unlimited free floor users), $20/mo **Metrc Writer seats** per
+named user who mutates Metrc, and prepaid credit packs. Money is integer cents; credits are integer
+**microcredits** (1 credit = 1,000 µcr; $1 retail = 100 credits).
+
+- **Contracts:** `shared/billing/plans.ts` (catalog, `RESERVE_CEILINGS`, placeholder `MODEL_RATES`, credit math:
+  `microcreditsForUsd = max(100, ceil(usd × 3 × 100_000))`) and `shared/billing/types.ts` (`BillingStatus`,
+  `BillingErrorBody`, `NormalizedBillingEvent`, …). Change a contract there, not in a consumer.
+- **Schema:** migrations 072 (`billing_accounts`, `billing_invoices`, `payment_webhook_events`; backfills every
+  existing company as `billing_mode='grandfathered'` so nobody is paywalled), 073 (`ai_credit_grants`,
+  `ai_credit_ledger`), 074 (`users.metrc_write_seat / license_scope / can_view_financials`, the same on
+  `trimmer_profiles`, `metrc_connections.scope / user_id / t3_seat_registered`). `utils/billingStore.ts` is the only
+  SQL for the billing tables; reads return null/[] on 42P01/42703 so a deploy ahead of the migrations means "no billing".
+- **Shadow mode** (`utils/aiCredits.isShadowMode`, the one rule): enforcement is off unless
+  `BILLING_SHADOW_MODE=false`, and with `DEV_BYPASS_AUTH=true` also `DEV_ENFORCE_BILLING=true`. Grandfathered /
+  enterprise_manual / internal accounts and companies with no `billing_accounts` row are never refused but are
+  still metered. In shadow every gate logs what it would have refused (`[billing] shadow: would refuse …`).
+- **Rules layer** `utils/billing.ts` (WS-C): `ensureBillingAccount` (trial row + 500 credits once, key
+  `trial:<companyId>`), `assertWorkspaceActive` (trialing/active/past_due-in-grace pass; trial_expired / unpaid /
+  canceled refuse writes with a 402 `BillingErrorBody`), `getBillingStatus`, `applyBillingEvent` (exactly-once via
+  `payment_webhook_events`; `invoice_paid` grants the month's included credits keyed `inv:<invoiceId>`),
+  `expireTrials`. Payment providers sit behind `utils/payments/` (`stripe.ts`, `mock.ts`; `getBillingProvider()`
+  picks `BILLING_PROVIDER`, else Stripe when `STRIPE_SECRET_KEY` is set, else mock). Handlers: `billing-status`
+  (any role), `billing-checkout`, `billing-portal`, `billing-invoices`, `billing-credits`, `billing-metrc-seats`
+  (director+), `stripe-webhook`.
+- **Credit ledger** `utils/aiCredits.ts` + `aiCreditsStore.ts` (WS-B): `withAiCredits(reserve → run → settle in
+  finally)`. Reserve rows carry `delta = −ceiling`; settle/release rows `delta = reserved − actual` so a pair nets
+  to `−actual`; grants are consumed FIFO (trial → monthly → top-up). Shadow rows log tokens but never touch grants
+  or `cached_microcredit_balance`. Fail-open: tables missing → one warning and an unpersisted shadow reservation;
+  any other DB failure → `captureError` and the call continues. One log line per call:
+  `[ai-credits] settle workflow=… shadow=… reserved=… charged=… balance=… model=… tokens=in/out/cr/cw`. All nine
+  AI workflows (`ai_chat`, the document/menu parsers, `product_match`, `report_generate`, `voice_stt`) are wrapped;
+  refusals are HTTP 402 `BillingErrorBody` on every endpoint including streaming chat, except
+  `parse-inbound-menu` which marks the message `parsed_as.status='skipped_no_credits'` and returns 200.
+- **Metrc seats** `utils/metrcAuthz.ts` (WS-D): `authorizeMetrcMutation(ctx, action, license)` checks workspace →
+  role/department → paid seat (`users.metrc_write_seat`) → personal `scope='user'` connection → T3 permission and
+  returns the credentials the write must use (the writer's own key). `isMetrcSyncBillable` decides whether the
+  15-minute mirror runs (paid seat / BYO key / deploy key / grandfathered / shadow). `canRegisterMetrcLogin` keeps a
+  trial from drawing down NeuroCann's T3+ seat pool. The paid seat is toggled only through `billing-metrc-seats`.
+- **Provisioning & cron** (WS-G): `auth.ts` gives a brand-new company a trialing row via
+  `provisionTrialForNewCompany` (credits only for a verified, non-disposable email; `BILLING_DISPOSABLE_DOMAINS`
+  extends the list) and copies `license_scope` / `can_view_financials` from the invite profile to `users` on
+  acceptance; `AuthenticatedContext` carries `licenseScope` / `canViewFinancials` / `metrcWriteSeat` post-074.
+  `cron-compute-metrics` also reaps stale reservations, expires lapsed grants and reconciles cached balances;
+  `cron-billing-daily` (06:15 UTC) runs `runBillingDaily` (trial expiry, day-7/12/14 reminders, auto-reload,
+  annual plans' monthly grants). `sync-user` records the pricing page's plan choice on the billing row and returns
+  `billingSummary`. MCP facility tools run `assertWorkspaceActive` and return the `BillingErrorBody` as a tool error.
+- **Frontend** (WS-F): `/pricing` (`PricingPage`), `BillingContext` (status + the `neurocann:billing-error` window
+  event that `fetchWithAuth` dispatches on any 402), Settings → Billing (`BillingSection`; deep link
+  `/settings?section=billing`, which `authContext` carries through the Auth0 callback), `TrialBanner`,
+  `OnboardingWizard`, `LowCreditPill` / `CreditTopUpCard` on the AI surfaces.
 
 ### LLM Plugin (MCP server)
 
@@ -201,6 +260,8 @@ The `ai-parse` function sends conversation + context to Claude with a detailed s
 ## Key Patterns
 
 - **Multi-tenancy:** Every DB query must filter by `company_id` from auth context
+- **Read scoping & financial redaction:** `shared/rbac/readMatrix.ts` (department → entity matrix, `FINANCIAL_FIELDS`, `redactFinancials`) + `utils/readScope.ts` (`requireRead`, `loadReadScope`, licence filter) on the synced-data `get-*` endpoints. Users with zero departments keep full read until `RBAC_STRICT_READS=true`.
+- **Billing gates are shadow by default:** meter and log, never refuse, until `BILLING_SHADOW_MODE=false` (see "Billing & AI credits")
 - **Action preview → confirm → execute:** AI proposes actions, user confirms, `actionExecutor.ts` runs them
 - **Dev auth bypass:** Set `VITE_DEV_BYPASS_AUTH=true` (frontend) and `DEV_BYPASS_AUTH=true` (backend) to skip Auth0 and use seed admin user
 - **Status workflows:** Trim entries: `upcoming` → `active` → `submitted`. Harvests: `planning` → `active` → `submitted` → `drying` → `ready` → `completed`

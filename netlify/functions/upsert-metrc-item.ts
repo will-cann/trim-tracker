@@ -15,7 +15,8 @@ export const handler: Handler = async (event) => {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const denied = authorize(context, 'lead');
+        // 'lead' was removed in migration 041; department managers own the item catalog.
+        const denied = authorize(context, 'department_manager');
         if (denied) return denied;
 
         const { name, licenseNumber, category, strain, unitOfMeasure, packageType } = JSON.parse(event.body || '{}');

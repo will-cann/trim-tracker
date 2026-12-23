@@ -28,6 +28,105 @@ export interface AuthenticatedContext {
     companyId: string;
     role: Role;
     departments: Department[];
+    /** Licence numbers this user may read (`null` = all). Present once migration 074 has run. */
+    licenseScope?: string[] | null;
+    canViewFinancials?: boolean;
+    /** Holds a paid Metrc Writer seat (users.metrc_write_seat). */
+    metrcWriteSeat?: boolean;
+}
+
+/** Row shape the user lookups below return (permission columns arrive with migration 074). */
+interface UserContextRow {
+    id: string;
+    company_id: string;
+    role: Role;
+    departments: Department[] | null;
+    license_scope?: string[] | null;
+    can_view_financials?: boolean | null;
+    metrc_write_seat?: boolean | null;
+}
+
+function contextFromRow(row: UserContextRow): AuthenticatedContext {
+    const ctx: AuthenticatedContext = {
+        userId: row.id,
+        companyId: row.company_id,
+        role: row.role,
+        departments: row.departments || [],
+    };
+    if ('can_view_financials' in row) {
+        ctx.licenseScope = Array.isArray(row.license_scope) && row.license_scope.length ? row.license_scope : null;
+        ctx.canViewFinancials = row.can_view_financials === true;
+        ctx.metrcWriteSeat = row.metrc_write_seat === true;
+    }
+    return ctx;
+}
+
+const isUndefinedColumn = (err: unknown) => (err as { code?: string } | null)?.code === '42703';
+
+/** `users` row by a predicate, with the 074 permission columns when they exist. */
+async function findUserRow(by: { externalId: string } | { email: string }): Promise<UserContextRow | null> {
+    const withPermissions = 'externalId' in by
+        ? sql`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE external_id = ${by.externalId}`
+        : sql`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE email = ${by.email}`;
+    try {
+        const { rows } = await withPermissions;
+        return (rows[0] as UserContextRow | undefined) ?? null;
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+    }
+    const { rows } = 'externalId' in by
+        ? await sql`SELECT id, company_id, role, departments FROM users WHERE external_id = ${by.externalId}`
+        : await sql`SELECT id, company_id, role, departments FROM users WHERE email = ${by.email}`;
+    return (rows[0] as UserContextRow | undefined) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Trial provisioning (self-serve billing)
+// ---------------------------------------------------------------------------
+
+/** Throwaway mailbox providers that never earn the 500 starter credits. Extend with BILLING_DISPOSABLE_DOMAINS. */
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+    'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com', '10minutemail.com', '10minutemail.net',
+    'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'yopmail.com', 'yopmail.fr', 'trashmail.com', 'trashmail.me', 'getnada.com',
+    'dispostable.com', 'fakeinbox.com', 'maildrop.cc', 'mintemail.com', 'mohmal.com', 'throwawaymail.com', 'tempr.email',
+    'emailondeck.com', 'burnermail.io', 'mailnesia.com', 'spamgourmet.com', 'tmpmail.net', 'tmpmail.org', 'mail-temp.com',
+]);
+
+export function isDisposableEmail(email: string | undefined | null, env: NodeJS.ProcessEnv = process.env): boolean {
+    const domain = (email || '').split('@')[1]?.trim().toLowerCase();
+    if (!domain) return false;
+    if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) return true;
+    return (env.BILLING_DISPOSABLE_DOMAINS || '').split(',').map(d => d.trim().toLowerCase()).filter(Boolean).includes(domain);
+}
+
+/** `email_verified` from the access token: the standard claim or the namespaced one the Post-Login Action sets. */
+export function emailVerifiedFromClaims(auth0User: Auth0User): boolean {
+    const candidates = [auth0User.email_verified, auth0User['https://neurocann.app/email_verified'], auth0User['https://trimtracker.com/email_verified']];
+    return candidates.some(v => v === true || v === 'true');
+}
+
+/**
+ * Give a brand-new company its trialing billing row (plan §9.2). The 500
+ * starter credits only go to a verified, non-disposable address; otherwise
+ * the row is still created as `trialing` with 0 credits and the reason is
+ * logged. Never fails sign-in: a billing hiccup (for example the tables not
+ * migrated yet) is logged and the user continues as a company with no
+ * billing row, which the gates treat as grandfathered.
+ */
+export async function provisionTrialForNewCompany(companyId: string, email: string, auth0User: Auth0User): Promise<void> {
+    const verified = emailVerifiedFromClaims(auth0User);
+    const disposable = isDisposableEmail(email);
+    const startTrial = verified && !disposable;
+    if (!startTrial) {
+        console.log(`[billing] trial credits withheld for company=${companyId}: ${!verified ? 'email not verified' : 'disposable email domain'}`);
+    }
+    try {
+        // Loaded lazily: every function imports auth.ts, and only the new-company path needs billing + the ledger.
+        const [{ ensureBillingAccount }, { grantCredits }] = await Promise.all([import('./billing'), import('./aiCredits')]);
+        await ensureBillingAccount(companyId, { billingEmail: email, startTrial }, { grantCredits });
+    } catch (err) {
+        console.error(`[billing] could not provision billing account for company=${companyId}:`, err instanceof Error ? err.message : err);
+    }
 }
 
 const ROLE_LEVEL: Record<Role, number> = {
@@ -122,20 +221,8 @@ export async function resolveContext(authHeader?: string): Promise<Authenticated
 export async function contextForAuth0User(auth0User: Auth0User): Promise<AuthenticatedContext | null> {
     try {
         // Look up existing user by Auth0 sub
-        const { rows } = await sql`
-            SELECT id, company_id, role, departments
-            FROM users
-            WHERE external_id = ${auth0User.sub}
-        `;
-
-        if (rows.length > 0) {
-            return {
-                userId: rows[0].id,
-                companyId: rows[0].company_id,
-                role: rows[0].role,
-                departments: rows[0].departments || [],
-            };
-        }
+        const existing = await findUserRow({ externalId: auth0User.sub });
+        if (existing) return contextFromRow(existing);
 
         // Auto-provision on first login.
         // Auth0 access tokens don't include `email` by default — a Post-Login
@@ -154,33 +241,18 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
         const name = (auth0User.name || auth0User.nickname || email.split('@')[0]) as string;
 
         // Check if a user with this email already exists (link Auth0 sub to existing account)
-        const { rows: existingByEmail } = await sql`
-            SELECT id, company_id, role, departments FROM users WHERE email = ${email}
-        `;
-
-        if (existingByEmail.length > 0) {
+        const existingByEmail = await findUserRow({ email });
+        if (existingByEmail) {
             await sql`
-                UPDATE users SET external_id = ${auth0User.sub} WHERE id = ${existingByEmail[0].id}
+                UPDATE users SET external_id = ${auth0User.sub} WHERE id = ${existingByEmail.id}
             `;
-            return {
-                userId: existingByEmail[0].id,
-                companyId: existingByEmail[0].company_id,
-                role: existingByEmail[0].role,
-                departments: existingByEmail[0].departments || [],
-            };
+            return contextFromRow(existingByEmail);
         }
 
         // Check if this email was pre-registered as a team member (invited via trimmer_profiles)
-        const { rows: invitedProfiles } = await sql`
-            SELECT tp.id AS profile_id, tp.company_id, tp.role, tp.name AS profile_name, tp.departments
-            FROM trimmer_profiles tp
-            WHERE LOWER(tp.email) = LOWER(${email})
-              AND tp.user_id IS NULL
-            LIMIT 1
-        `;
+        const profile = await findInvitedProfile(email);
 
-        if (invitedProfiles.length > 0) {
-            const profile = invitedProfiles[0];
+        if (profile) {
             const profileDepts = profile.departments || [];
             // Create user in the invited company with the assigned role and departments
             const { rows: [newUser] } = await sql`
@@ -192,13 +264,9 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
             await sql`
                 UPDATE trimmer_profiles SET user_id = ${newUser.id} WHERE id = ${profile.profile_id}
             `;
+            const permissions = await copyProfilePermissions(newUser.id, profile);
             console.log(`Linked invited user ${email} to company ${profile.company_id} as ${profile.role}`);
-            return {
-                userId: newUser.id,
-                companyId: newUser.company_id,
-                role: newUser.role,
-                departments: newUser.departments || [],
-            };
+            return contextFromRow({ ...newUser, ...permissions });
         }
 
         // No invite found — create new company and user as admin
@@ -219,6 +287,8 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
             VALUES (gen_random_uuid(), ${newCompany.id}, ${name}, 'active', 'admin', ${email}, ${newUser.id}, 'accepted')
         `;
 
+        await provisionTrialForNewCompany(newCompany.id, email, auth0User);
+
         return {
             userId: newUser.id,
             companyId: newUser.company_id,
@@ -228,5 +298,68 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
     } catch (error) {
         console.error('Error resolving user context:', error);
         return null;
+    }
+}
+
+interface InvitedProfileRow {
+    profile_id: string;
+    company_id: string;
+    role: Role;
+    profile_name: string | null;
+    departments: Department[] | null;
+    license_scope?: string[] | null;
+    can_view_financials?: boolean | null;
+    metrc_write_seat_requested?: boolean | null;
+}
+
+/** The pending invite for `email`, with the 074 permission columns when they exist. */
+async function findInvitedProfile(email: string): Promise<InvitedProfileRow | null> {
+    try {
+        const { rows } = await sql`
+            SELECT tp.id AS profile_id, tp.company_id, tp.role, tp.name AS profile_name, tp.departments,
+                   tp.license_scope, tp.can_view_financials, tp.metrc_write_seat_requested
+            FROM trimmer_profiles tp
+            WHERE LOWER(tp.email) = LOWER(${email})
+              AND tp.user_id IS NULL
+            LIMIT 1
+        `;
+        return (rows[0] as InvitedProfileRow | undefined) ?? null;
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+    }
+    const { rows } = await sql`
+        SELECT tp.id AS profile_id, tp.company_id, tp.role, tp.name AS profile_name, tp.departments
+        FROM trimmer_profiles tp
+        WHERE LOWER(tp.email) = LOWER(${email})
+          AND tp.user_id IS NULL
+        LIMIT 1
+    `;
+    return (rows[0] as InvitedProfileRow | undefined) ?? null;
+}
+
+/**
+ * Invite acceptance: the director set licence scope / financial visibility
+ * (and maybe asked for a Metrc Writer seat) on the profile before the person
+ * ever signed in. Mirror the first two onto the new users row the way
+ * teamInvite.applyProfilePermissions does for already-linked users. The paid
+ * seat itself is never copied: only billing-metrc-seats may set it.
+ */
+async function copyProfilePermissions(userId: string, profile: InvitedProfileRow): Promise<Pick<UserContextRow, 'license_scope' | 'can_view_financials' | 'metrc_write_seat'>> {
+    if (!('can_view_financials' in profile)) return {};
+    const licenseScope = Array.isArray(profile.license_scope) && profile.license_scope.length ? profile.license_scope : null;
+    const canViewFinancials = profile.can_view_financials === true;
+    try {
+        await sql`
+            UPDATE users
+            SET license_scope = ${licenseScope}, can_view_financials = ${canViewFinancials}
+            WHERE id = ${userId}
+        `;
+        if (profile.metrc_write_seat_requested) {
+            console.log(`[billing] invited user ${userId} joined with a Metrc Writer seat requested; a director assigns it in Settings → Team`);
+        }
+        return { license_scope: licenseScope, can_view_financials: canViewFinancials, metrc_write_seat: false };
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+        return {};
     }
 }

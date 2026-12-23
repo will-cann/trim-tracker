@@ -4,8 +4,10 @@ import { pool } from './utils/db';
 import { checkRateLimit } from './utils/rateLimit';
 import { withSentry, captureError } from './utils/sentry';
 import { compileReportSpec, getSchemaDescription, type ReportSpec } from './utils/reportCompiler';
+import { AiCreditsError, anthropicUsage, billingErrorResponse, withAiCredits } from './utils/aiCredits';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const MODEL = 'claude-sonnet-5-5';
 
 const SCHEMA_DESCRIPTION = getSchemaDescription();
 
@@ -164,7 +166,11 @@ const handler: Handler = async (event) => {
   }
 
   const authHeader = event.headers.authorization || '';
-  const { companyId } = await resolveContext(authHeader);
+  const authContext = await resolveContext(authHeader);
+  if (!authContext) {
+    return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
+  }
+  const { companyId, userId } = authContext;
 
   // Rate limit: 30 requests per minute
   const rateCheck = await checkRateLimit(companyId, 'generate-report', 30, 60);
@@ -206,31 +212,47 @@ const handler: Handler = async (event) => {
     messages.push({ role: 'user', content: body.prompt });
 
     // Call Claude
-    const response = await fetch(ANTHROPIC_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2026-10-21',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-5-5',
-        max_tokens: 4096,
-        thinking: { type: 'between_tools' },
-        system: SYSTEM_PROMPT,
-        tools: [REPORT_TOOL],
-        tool_choice: { type: 'auto' },
-        messages,
-      }),
-    });
+    type ModelCall = { ok: true; result: any } | { ok: false; status: number; errText: string };
+    let call: ModelCall;
+    try {
+      call = await withAiCredits({ companyId, userId, workflow: 'report_generate' }, async (meter): Promise<ModelCall> => {
+        const response = await fetch(ANTHROPIC_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2026-10-21',
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            max_tokens: 4096,
+            thinking: { type: 'between_tools' },
+            system: SYSTEM_PROMPT,
+            tools: [REPORT_TOOL],
+            tool_choice: { type: 'auto' },
+            messages,
+          }),
+        });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error('Claude API error:', response.status, errText);
-      return { statusCode: 502, body: JSON.stringify({ error: `AI service error (${response.status}): ${errText.slice(0, 200)}` }) };
+        if (!response.ok) {
+          return { ok: false, status: response.status, errText: await response.text() };
+        }
+        const result = await response.json();
+        const usage = anthropicUsage(result);
+        if (usage) meter.usage(result.model || MODEL, usage);
+        return { ok: true, result };
+      });
+    } catch (err) {
+      if (err instanceof AiCreditsError) return billingErrorResponse(err);
+      throw err;
     }
 
-    const result = await response.json();
+    if (!call.ok) {
+      console.error('Claude API error:', call.status, call.errText);
+      return { statusCode: 502, body: JSON.stringify({ error: `AI service error (${call.status}): ${call.errText.slice(0, 200)}` }) };
+    }
+
+    const result = call.result;
 
     // Extract the tool call
     let spec: ReportSpec | null = null;

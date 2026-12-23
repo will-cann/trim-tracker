@@ -1,8 +1,11 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { AiCreditsError, anthropicUsage, billingErrorResponse, withAiCredits } from './utils/aiCredits';
+import { RESERVE_CEILINGS } from '../../shared/billing/plans';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const MODEL = 'claude-opus-5-5';
 
 const MATCH_PROMPT = `You are a product matching assistant for a cannabis retail purchasing system.
 
@@ -116,53 +119,75 @@ export const handler: Handler = async (event) => {
         // Batch the unmatched items to keep prompts manageable (~50 per call)
         const BATCH_SIZE = 25;
         const allMatches: MatchResult[] = [];
+        const batches = Math.ceil(unmatched.length / BATCH_SIZE);
 
-        for (let i = 0; i < unmatched.length; i += BATCH_SIZE) {
-            const batch = unmatched.slice(i, i + BATCH_SIZE);
-            const userMessage = JSON.stringify({
-                unmatchedSkus: batch.map(u => ({
-                    sku: u.sku,
-                    name: u.productName || null,
-                    units60d: u.units60d || 0,
-                })),
-                vendorCatalog: catalog,
-            });
+        // One reservation covers every batch; the ceiling scales with the batch count.
+        let failure: { status: number; detail: string } | null = null;
+        try {
+            await withAiCredits({
+                companyId: context.companyId,
+                userId: context.userId,
+                workflow: 'product_match',
+                ceilingMicrocredits: RESERVE_CEILINGS.product_match * Math.max(1, batches),
+            }, async (meter) => {
+                for (let i = 0; i < unmatched.length; i += BATCH_SIZE) {
+                    const batch = unmatched.slice(i, i + BATCH_SIZE);
+                    const userMessage = JSON.stringify({
+                        unmatchedSkus: batch.map(u => ({
+                            sku: u.sku,
+                            name: u.productName || null,
+                            units60d: u.units60d || 0,
+                        })),
+                        vendorCatalog: catalog,
+                    });
 
-            const apiResponse = await fetch(ANTHROPIC_API_URL, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-api-key': apiKey,
-                    'anthropic-version': '2026-10-21',
-                },
-                body: JSON.stringify({
-                    model: 'claude-opus-5-5',
-                    max_tokens: 16384,
-                    system: MATCH_PROMPT,
-                    messages: [{ role: 'user', content: userMessage }],
-                }),
-            });
+                    const apiResponse = await fetch(ANTHROPIC_API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-api-key': apiKey,
+                            'anthropic-version': '2026-10-21',
+                        },
+                        body: JSON.stringify({
+                            model: MODEL,
+                            max_tokens: 16384,
+                            system: MATCH_PROMPT,
+                            messages: [{ role: 'user', content: userMessage }],
+                        }),
+                    });
 
-            if (!apiResponse.ok) {
-                const errText = await apiResponse.text();
-                console.error('Anthropic API error:', apiResponse.status, errText);
-                return { statusCode: 502, body: JSON.stringify({ error: 'AI matching failed', detail: errText }) };
-            }
+                    if (!apiResponse.ok) {
+                        const errText = await apiResponse.text();
+                        console.error('Anthropic API error:', apiResponse.status, errText);
+                        failure = { status: apiResponse.status, detail: errText };
+                        return;
+                    }
 
-            const response = await apiResponse.json();
-            for (const block of response.content) {
-                if (block.type === 'text') {
-                    const jsonMatch = block.text.match(/\{[\s\S]*"matches"[\s\S]*\}/);
-                    if (jsonMatch) {
-                        try {
-                            const parsed = JSON.parse(jsonMatch[0]) as { matches: MatchResult[] };
-                            if (Array.isArray(parsed.matches)) allMatches.push(...parsed.matches);
-                        } catch (e) {
-                            console.error('Failed to parse AI match response', e);
+                    const response = await apiResponse.json();
+                    const usage = anthropicUsage(response);
+                    if (usage) meter.usage(response.model || MODEL, usage);
+                    for (const block of response.content) {
+                        if (block.type === 'text') {
+                            const jsonMatch = block.text.match(/\{[\s\S]*"matches"[\s\S]*\}/);
+                            if (jsonMatch) {
+                                try {
+                                    const parsed = JSON.parse(jsonMatch[0]) as { matches: MatchResult[] };
+                                    if (Array.isArray(parsed.matches)) allMatches.push(...parsed.matches);
+                                } catch (e) {
+                                    console.error('Failed to parse AI match response', e);
+                                }
+                            }
                         }
                     }
                 }
-            }
+            });
+        } catch (err) {
+            if (err instanceof AiCreditsError) return billingErrorResponse(err);
+            throw err;
+        }
+        if (failure) {
+            const { detail } = failure as { status: number; detail: string };
+            return { statusCode: 502, body: JSON.stringify({ error: 'AI matching failed', detail }) };
         }
 
         // Validate vendorProductIds against the catalog (Claude could hallucinate)

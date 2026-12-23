@@ -12,15 +12,25 @@ export const setAuthToken = (token: string | null) => {
     authToken = token;
 };
 
+export const getAuthToken = () => authToken;
+
 const getAuthHeaders = (): Record<string, string> => {
     if (!authToken) return {};
     return { 'Authorization': `Bearer ${authToken}` };
 };
 
+/** Name of the window event fired when any API call answers 402 (billing). */
+export const BILLING_ERROR_EVENT = 'neurocann:billing-error';
+
 /**
- * Generic fetch wrapper to handle auth headers
+ * Generic fetch wrapper to handle auth headers.
+ *
+ * A 402 carries a structured `BillingErrorBody` (shared/billing/types.ts). It is
+ * broadcast as a `neurocann:billing-error` window event so BillingContext can
+ * surface it (trial expired, out of credits, seat required) without every
+ * caller having to know about billing. The response is returned untouched.
  */
-const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
+export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
     const authHeaders = getAuthHeaders();
     const response = await fetch(url, {
         ...options,
@@ -29,6 +39,16 @@ const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
             ...authHeaders,
         }
     });
+    if (response.status === 402 && typeof window !== 'undefined') {
+        try {
+            const detail = await response.clone().json();
+            if (detail && typeof detail === 'object' && typeof detail.code === 'string') {
+                window.dispatchEvent(new CustomEvent(BILLING_ERROR_EVENT, { detail }));
+            }
+        } catch {
+            // Not a billing body; leave the response for the caller.
+        }
+    }
     return response;
 };
 
@@ -1678,7 +1698,26 @@ export const amendExtractionRunInputs = async (data: {
     return response.json();
 };
 
-export const syncUser = async (data: { name?: string; email?: string }): Promise<{ role?: string; departments?: string[] }> => {
+export interface SyncUserResponse {
+    ok?: boolean;
+    role?: string;
+    departments?: string[];
+    /** Present for companies with a billing row (self-serve trial / subscription). */
+    billingSummary?: {
+        billingMode: string;
+        subscriptionStatus: string;
+        trialEndsAt: string | null;
+        creditBalance: number;
+        metrcWriteSeat: boolean;
+    } | null;
+}
+
+export const syncUser = async (data: {
+    name?: string;
+    email?: string;
+    /** Plan the visitor picked on /pricing before signing up; remembered on the billing row. */
+    trialIntent?: { planCode: 'workspace_monthly' | 'workspace_annual'; metrcSeats: number };
+}): Promise<SyncUserResponse> => {
     const response = await fetchWithAuth(`${API_BASE}/sync-user`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

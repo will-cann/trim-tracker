@@ -1,6 +1,8 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { licenseScopeParam, loadReadScope, requireRead } from './utils/readScope';
+import { redactFinancials } from '../../shared/rbac/readMatrix';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -12,6 +14,11 @@ export const handler: Handler = async (event) => {
         if (!context) {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
+
+        const denied = requireRead(context, 'packages');
+        if (denied) return denied;
+        const scope = await loadReadScope(context);
+        const lic = licenseScopeParam(scope);
 
         const params = event.queryStringParameters || {};
         const status = params.status;
@@ -27,6 +34,7 @@ export const handler: Handler = async (event) => {
                 WHERE p.company_id = ${context.companyId}
                   AND p.status = ${status}
                   AND p.package_type = ${packageType}
+                  AND (${lic}::text[] IS NULL OR p.license_number = ANY(${lic}::text[]))
                 ORDER BY p.packaged_date DESC
             `;
         } else if (status) {
@@ -36,6 +44,7 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN tags t ON p.tag_id = t.id
                 WHERE p.company_id = ${context.companyId}
                   AND p.status = ${status}
+                  AND (${lic}::text[] IS NULL OR p.license_number = ANY(${lic}::text[]))
                 ORDER BY p.packaged_date DESC
             `;
         } else if (packageType) {
@@ -46,6 +55,7 @@ export const handler: Handler = async (event) => {
                 WHERE p.company_id = ${context.companyId}
                   AND p.status != 'archived'
                   AND p.package_type = ${packageType}
+                  AND (${lic}::text[] IS NULL OR p.license_number = ANY(${lic}::text[]))
                 ORDER BY p.packaged_date DESC
             `;
         } else {
@@ -55,11 +65,12 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN tags t ON p.tag_id = t.id
                 WHERE p.company_id = ${context.companyId}
                   AND p.status != 'archived'
+                  AND (${lic}::text[] IS NULL OR p.license_number = ANY(${lic}::text[]))
                 ORDER BY p.packaged_date DESC
             `;
         }
 
-        const packages = result.rows.map((row: any) => formatPackage(row));
+        const packages = redactFinancials(result.rows.map((row: any) => formatPackage(row)), 'packages', scope.canViewFinancials);
 
         return {
             statusCode: 200,
