@@ -1,8 +1,10 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { AiCreditsError, anthropicUsage, billingErrorResponse, withAiCredits } from './utils/aiCredits';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const MODEL = 'claude-sonnet-5-5';
 
 const PARSE_PROMPT = `You are a data extraction assistant for a cannabis retail purchasing system. Your job is to parse vendor product menus (Excel exports, CSV data, or PDF catalogs) into structured product records.
 
@@ -81,29 +83,45 @@ export const handler: Handler = async (event) => {
             });
         }
 
-        const apiResponse = await fetch(ANTHROPIC_API_URL, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': apiKey,
-                'anthropic-version': '2026-10-21',
-            },
-            body: JSON.stringify({
-                model: 'claude-sonnet-5-5',
-                max_tokens: 16384,
-                thinking: { type: 'between_tools' },
-                system: PARSE_PROMPT,
-                messages: [{ role: 'user', content }],
-            }),
-        });
+        type ModelCall = { ok: true; response: any } | { ok: false; status: number; errText: string };
+        let call: ModelCall;
+        try {
+            call = await withAiCredits({ companyId: context.companyId, userId: context.userId, workflow: 'vendor_menu_parse' }, async (meter): Promise<ModelCall> => {
+                const apiResponse = await fetch(ANTHROPIC_API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-api-key': apiKey,
+                        'anthropic-version': '2026-10-21',
+                    },
+                    body: JSON.stringify({
+                        model: MODEL,
+                        max_tokens: 16384,
+                        thinking: { type: 'between_tools' },
+                        system: PARSE_PROMPT,
+                        messages: [{ role: 'user', content }],
+                    }),
+                });
 
-        if (!apiResponse.ok) {
-            const errText = await apiResponse.text();
-            console.error('Anthropic API error:', apiResponse.status, errText);
-            return { statusCode: 502, body: JSON.stringify({ error: 'AI parsing failed', detail: errText }) };
+                if (!apiResponse.ok) {
+                    return { ok: false, status: apiResponse.status, errText: await apiResponse.text() };
+                }
+                const response = await apiResponse.json();
+                const usage = anthropicUsage(response);
+                if (usage) meter.usage(response.model || MODEL, usage);
+                return { ok: true, response };
+            });
+        } catch (err) {
+            if (err instanceof AiCreditsError) return billingErrorResponse(err);
+            throw err;
         }
 
-        const response = await apiResponse.json();
+        if (!call.ok) {
+            console.error('Anthropic API error:', call.status, call.errText);
+            return { statusCode: 502, body: JSON.stringify({ error: 'AI parsing failed', detail: call.errText }) };
+        }
+
+        const response = call.response;
 
         // Extract JSON from response text
         let parsed: { products: any[]; vendorName?: string; notes?: string } = { products: [] };

@@ -6,14 +6,24 @@
  *   - T3 rejections come back as plain 400s, outages as 502
  *   - PATCH changes mode / pause / licences and can re-verify
  *   - DELETE removes the connection
+ *   - scope='user' gives any role their own Metrc connection, gated on a
+ *     paid Metrc Writer seat when billing is enforced
+ *   - a Metrc login only joins our T3+ organisation once a seat is paid for
  *
  * Run with:
  *     npx vitest run netlify/functions/__tests__/metrcConnection.test.ts
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ConnectionRow, SaveConnectionInput } from '../utils/metrcConnectionStore';
+import type { ConnectionRow, ConnectionSelector, SaveConnectionInput } from '../utils/metrcConnectionStore';
 
 const resolveContext = vi.fn();
+
+// Billing: no row by default, so billing is bypassed; tests set a self-serve row and BILLING_SHADOW_MODE=false to enforce.
+const billing = { findBillingAccount: vi.fn(), userHasMetrcSeat: vi.fn() };
+vi.mock('../utils/billingStore', () => ({
+    findBillingAccount: (...a: unknown[]) => billing.findBillingAccount(...a),
+    userHasMetrcSeat: (...a: unknown[]) => billing.userHasMetrcSeat(...a),
+}));
 vi.mock('../utils/auth', async () => {
     const actual = await vi.importActual<typeof import('../utils/auth')>('../utils/auth');
     return { ...actual, resolveContext: (...a: unknown[]) => resolveContext(...a) };
@@ -61,18 +71,25 @@ const director = { userId: 'u1', companyId: COMPANY, role: 'director', departmen
 const technician = { ...director, role: 'technician' };
 const KEY = 'ttt_0123456789abcdef0123456789abcdef';
 
-function call(method: string, body?: unknown, headers: Record<string, string> = { authorization: 'Bearer good' }) {
+const selfServe = { company_id: COMPANY, billing_mode: 'self_serve', subscription_status: 'active', paid_metrc_seats: 1, trial_ends_at: null, grace_period_ends_at: null };
+
+function call(method: string, body?: unknown, headers: Record<string, string> = { authorization: 'Bearer good' }, query?: Record<string, string>) {
     return handler(
-        { httpMethod: method, headers, body: body === undefined ? null : JSON.stringify(body) } as Parameters<typeof handler>[0],
+        { httpMethod: method, headers, body: body === undefined ? null : JSON.stringify(body), queryStringParameters: query ?? null } as Parameters<typeof handler>[0],
         {} as Parameters<typeof handler>[1],
     ) as Promise<{ statusCode: number; body: string }>;
 }
 
-/** The row the store would hold after a save; mirrors saveConnection's input. */
+/** The rows the store would hold after saves: the company connection and one per user. */
 let saved: ConnectionRow | null = null;
+let personal: Record<string, ConnectionRow> = {};
+const slot = (sel?: ConnectionSelector) => (sel?.scope === 'user' ? sel.userId! : null);
 const rowFrom = (input: SaveConnectionInput): ConnectionRow => ({
-    id: 'conn-1',
+    id: input.scope === 'user' ? `conn-${input.userId}` : 'conn-1',
     company_id: input.companyId,
+    scope: input.scope ?? 'company',
+    user_id: input.userId ?? null,
+    t3_seat_registered: input.t3SeatRegistered ?? false,
     api_key_encrypted: input.apiKeyEncrypted,
     api_key_hint: input.apiKeyHint,
     mode: input.mode,
@@ -99,17 +116,33 @@ beforeEach(() => {
     delete process.env.T3_API_KEY;
     delete process.env.MANIFEST_COMPANY_IDS;
     delete process.env.T3_REGISTRATION_SECRET;
+    delete process.env.BILLING_SHADOW_MODE;
+    delete process.env.DEV_BYPASS_AUTH;
     saved = null;
+    personal = {};
     resolveContext.mockReset().mockImplementation(async (h?: string) => (h === 'Bearer good' ? director : h === 'Bearer tech' ? technician : null));
+    billing.findBillingAccount.mockReset().mockResolvedValue(null);
+    billing.userHasMetrcSeat.mockReset().mockResolvedValue(false);
     for (const fn of Object.values(store)) fn.mockReset();
-    store.findConnection.mockImplementation(async () => saved);
-    store.saveConnection.mockImplementation(async (input: SaveConnectionInput) => { saved = rowFrom(input); return saved; });
-    store.deleteConnection.mockImplementation(async () => { const had = saved !== null; saved = null; return had; });
-    store.patchConnection.mockImplementation(async (_c: string, patch: Record<string, unknown>) => {
-        if (!saved) return;
-        if (patch.mode !== undefined) saved = { ...saved, mode: patch.mode as ConnectionRow['mode'] };
-        if (patch.status !== undefined) saved = { ...saved, status: patch.status as ConnectionRow['status'] };
-        if (patch.syncLicenses !== undefined) saved = { ...saved, sync_licenses: patch.syncLicenses as string[] | null };
+    store.findConnection.mockImplementation(async (_c: string, sel?: ConnectionSelector) => { const u = slot(sel); return u ? personal[u] ?? null : saved; });
+    store.saveConnection.mockImplementation(async (input: SaveConnectionInput) => {
+        const row = rowFrom(input);
+        if (input.scope === 'user') personal[input.userId!] = row; else saved = row;
+        return row;
+    });
+    store.deleteConnection.mockImplementation(async (_c: string, sel?: ConnectionSelector) => {
+        const u = slot(sel);
+        if (u) { const had = u in personal; delete personal[u]; return had; }
+        const had = saved !== null; saved = null; return had;
+    });
+    store.patchConnection.mockImplementation(async (_c: string, patch: Record<string, unknown>, sel?: ConnectionSelector) => {
+        const u = slot(sel);
+        let row = u ? personal[u] : saved;
+        if (!row) return;
+        if (patch.mode !== undefined) row = { ...row, mode: patch.mode as ConnectionRow['mode'] };
+        if (patch.status !== undefined) row = { ...row, status: patch.status as ConnectionRow['status'] };
+        if (patch.syncLicenses !== undefined) row = { ...row, sync_licenses: patch.syncLicenses as string[] | null };
+        if (u) personal[u] = row; else saved = row;
     });
     store.activeConnectionCompanyIds.mockResolvedValue([]);
     for (const fn of Object.values(t3)) fn.mockReset();
@@ -129,7 +162,17 @@ describe('GET', () => {
     it('tells a technician there is nothing connected and that they cannot manage it', async () => {
         const res = await call('GET', undefined, { authorization: 'Bearer tech' });
         expect(res.statusCode).toBe(200);
-        expect(JSON.parse(res.body)).toMatchObject({ connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: false });
+        expect(JSON.parse(res.body)).toMatchObject({ connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: false, personal: null, metrcWriteSeat: false, canConnectPersonal: true });
+    });
+
+    it('reports the caller\'s seat and whether they may connect personally', async () => {
+        billing.userHasMetrcSeat.mockResolvedValue(true);
+        expect(JSON.parse((await call('GET')).body)).toMatchObject({ metrcWriteSeat: true, canConnectPersonal: true });
+
+        process.env.BILLING_SHADOW_MODE = 'false';
+        billing.findBillingAccount.mockResolvedValue(selfServe);
+        billing.userHasMetrcSeat.mockResolvedValue(false);
+        expect(JSON.parse((await call('GET')).body)).toMatchObject({ metrcWriteSeat: false, canConnectPersonal: false });
     });
 
     it('offers the Metrc-login path whenever self-serve storage is enabled, with or without T3_REGISTRATION_SECRET', async () => {
@@ -158,6 +201,38 @@ describe('POST (connect with a Metrc login)', () => {
         expect(res.body).not.toContain(KEY);
         const input = store.saveConnection.mock.calls[0][0] as SaveConnectionInput;
         expect(decryptSecret(input.apiKeyEncrypted)).toBe(KEY);
+        expect(input).toMatchObject({ scope: 'company', userId: null, t3SeatRegistered: true });
+        expect(body.connection.t3SeatRegistered).toBe(true);
+    });
+
+    it('will not spend one of our T3+ seats for a self-serve company that has not paid for a Metrc Writer seat', async () => {
+        process.env.T3_REGISTRATION_SECRET = 'org-reg-secret';
+        process.env.BILLING_SHADOW_MODE = 'false';
+        billing.findBillingAccount.mockResolvedValue({ ...selfServe, paid_metrc_seats: 0, subscription_status: 'trialing', trial_ends_at: '2027-01-05T00:00:00Z' });
+        const res = await call('POST', { metrcLogin: login });
+        expect(res.statusCode).toBe(402);
+        expect(JSON.parse(res.body)).toMatchObject({ code: 'METRC_SEAT_REQUIRED', error: expect.stringContaining('secret key instead'), billing: { subscriptionStatus: 'trialing', trialEndsAt: '2027-01-05T00:00:00Z' }, upgradePath: '/settings?section=billing' });
+        expect(t3.checkLogin).not.toHaveBeenCalled();
+        expect(t3.register).not.toHaveBeenCalled();
+        expect(store.saveConnection).not.toHaveBeenCalled();
+
+        // A pasted key is never gated this way.
+        expect((await call('POST', { apiKey: KEY })).statusCode).toBe(201);
+        // Paying for a seat opens the login path.
+        billing.findBillingAccount.mockResolvedValue(selfServe);
+        expect((await call('POST', { metrcLogin: login })).statusCode).toBe(201);
+        // Grandfathered companies were never gated.
+        billing.findBillingAccount.mockResolvedValue({ ...selfServe, billing_mode: 'grandfathered', paid_metrc_seats: 0 });
+        expect((await call('POST', { metrcLogin: login })).statusCode).toBe(201);
+    });
+
+    it('does not consult billing for a login when there is no registration secret (no seat of ours is spent)', async () => {
+        process.env.BILLING_SHADOW_MODE = 'false';
+        billing.findBillingAccount.mockResolvedValue({ ...selfServe, paid_metrc_seats: 0 });
+        const res = await call('POST', { metrcLogin: login });
+        expect(res.statusCode).toBe(201);
+        expect(t3.mint).toHaveBeenCalledWith(login);
+        expect((store.saveConnection.mock.calls[0][0] as SaveConnectionInput).t3SeatRegistered).toBe(false);
     });
 
     it('falls back to a plain key when the login is already in the organisation, and says so', async () => {
@@ -332,13 +407,13 @@ describe('PATCH', () => {
         const res = await call('PATCH', { verify: true });
         expect(res.statusCode).toBe(200);
         expect(t3.whoami).toHaveBeenCalledTimes(1);
-        expect(store.recordVerification).toHaveBeenCalledWith(COMPANY, expect.objectContaining({ username: 'ops@proper.com' }));
+        expect(store.recordVerification).toHaveBeenCalledWith(COMPANY, expect.objectContaining({ username: 'ops@proper.com' }), { scope: 'company' });
 
         t3.whoami.mockRejectedValue(new T3Error('Unauthorized', 401));
         const failed = await call('PATCH', { verify: true });
         expect(failed.statusCode).toBe(200);
         expect(JSON.parse(failed.body).warnings[0]).toMatch(/rejected that key/);
-        expect(store.recordConnectionError).toHaveBeenCalledWith(COMPANY, expect.stringContaining('rejected'));
+        expect(store.recordConnectionError).toHaveBeenCalledWith(COMPANY, expect.stringContaining('rejected'), { scope: 'company' });
     });
 });
 
@@ -350,6 +425,55 @@ describe('DELETE', () => {
         expect(res.statusCode).toBe(200);
         expect(JSON.parse(res.body)).toMatchObject({ connected: false, connection: null });
         expect((await call('DELETE', undefined, { authorization: 'Bearer tech' })).statusCode).toBe(403);
+    });
+});
+
+describe('personal connections (scope=user)', () => {
+    const tech = { authorization: 'Bearer tech' };
+
+    it('rejects an unknown scope', async () => {
+        expect((await call('POST', { apiKey: KEY, scope: 'team' })).statusCode).toBe(400);
+        expect(JSON.parse((await call('DELETE', undefined, tech, { scope: 'x' })).body).code).toBe('SCOPE');
+    });
+
+    it('lets a technician connect, change, re-verify and remove their own login without touching the company connection', async () => {
+        await call('POST', { apiKey: KEY, mode: 'live' });
+        const res = await call('POST', { apiKey: 'tech-key-0123456789abcdef', mode: 'live', scope: 'user' }, tech);
+        expect(res.statusCode).toBe(201);
+        const body = JSON.parse(res.body);
+        expect(body.personal).toMatchObject({ scope: 'user', userId: 'u1', keyHint: 'cdef', mode: 'live' });
+        expect(body.connection).toMatchObject({ scope: 'company', keyHint: KEY.slice(-4) });
+        expect(body.canManage).toBe(false);
+        const input = store.saveConnection.mock.calls[1][0] as SaveConnectionInput;
+        expect(input).toMatchObject({ scope: 'user', userId: 'u1', createdBy: 'u1' });
+
+        const patched = await call('PATCH', { scope: 'user', mode: 'sandbox', verify: true }, tech);
+        expect(patched.statusCode).toBe(200);
+        expect(JSON.parse(patched.body).personal.mode).toBe('sandbox');
+        expect(store.patchConnection).toHaveBeenLastCalledWith(COMPANY, { mode: 'sandbox' }, { scope: 'user', userId: 'u1' });
+        expect(store.recordVerification).toHaveBeenLastCalledWith(COMPANY, expect.anything(), { scope: 'user', userId: 'u1' });
+        expect(JSON.parse((await call('PATCH', { scope: 'user', syncLicenses: ['CUL000030'] }, tech)).body).code).toBe('LICENSES');
+
+        const removed = await call('DELETE', undefined, tech, { scope: 'user' });
+        expect(removed.statusCode).toBe(200);
+        expect(JSON.parse(removed.body)).toMatchObject({ personal: null, connected: true });
+        expect((await call('DELETE', undefined, tech, { scope: 'user' })).statusCode).toBe(404);
+        expect(saved).not.toBeNull();
+    });
+
+    it('needs a paid Metrc Writer seat when billing is enforced, and says where to get one', async () => {
+        process.env.BILLING_SHADOW_MODE = 'false';
+        billing.findBillingAccount.mockResolvedValue(selfServe);
+        const res = await call('POST', { apiKey: KEY, scope: 'user' }, tech);
+        expect(res.statusCode).toBe(402);
+        expect(JSON.parse(res.body)).toMatchObject({ code: 'METRC_SEAT_REQUIRED', error: expect.stringContaining('Settings → Team'), upgradePath: '/settings?section=billing' });
+        expect(t3.whoami).not.toHaveBeenCalled();
+
+        billing.userHasMetrcSeat.mockResolvedValue(true);
+        expect((await call('POST', { apiKey: KEY, scope: 'user' }, tech)).statusCode).toBe(201);
+
+        billing.findBillingAccount.mockResolvedValue({ ...selfServe, subscription_status: 'canceled' });
+        expect(JSON.parse((await call('POST', { apiKey: KEY, scope: 'user' }, tech)).body).code).toBe('SUBSCRIPTION_INACTIVE');
     });
 });
 

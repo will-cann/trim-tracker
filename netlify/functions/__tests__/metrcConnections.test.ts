@@ -7,19 +7,20 @@
  *     npx vitest run netlify/functions/__tests__/metrcConnections.test.ts
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ConnectionRow } from '../utils/metrcConnectionStore';
+import type { ConnectionRow, ConnectionSelector } from '../utils/metrcConnectionStore';
 
 const store = {
-    findConnection: vi.fn<(companyId: string) => Promise<ConnectionRow | null>>(),
+    findConnection: vi.fn<(companyId: string, sel?: ConnectionSelector) => Promise<ConnectionRow | null>>(),
     activeConnectionCompanyIds: vi.fn<() => Promise<string[]>>(),
 };
 vi.mock('../utils/metrcConnectionStore', () => ({
-    findConnection: (...a: [string]) => store.findConnection(...a),
+    findConnection: (...a: [string, ConnectionSelector?]) => store.findConnection(...a),
     activeConnectionCompanyIds: () => store.activeConnectionCompanyIds(),
 }));
 
 import {
-    allowedCompanyIds, connectionStatus, decryptSecret, encryptSecret, keyHint, resolveMetrcCredentials, selfServeAvailable, syncCompanyIds, syncGate,
+    allowedCompanyIds, connectionStatus, decryptSecret, encryptSecret, isPersonalCredentials, keyHint, resolveMetrcCredentials, resolvePersonalMetrcCredentials,
+    selfServeAvailable, syncCompanyIds, syncGate,
 } from '../utils/metrcConnections';
 import { isT3Configured, t3Mode, withT3 } from '../utils/t3';
 
@@ -29,6 +30,9 @@ const OTHER = 'c0ffee00-0000-0000-0000-000000000002';
 const row = (over: Partial<ConnectionRow> = {}): ConnectionRow => ({
     id: 'conn-1',
     company_id: COMPANY,
+    scope: 'company',
+    user_id: null,
+    t3_seat_registered: false,
     api_key_encrypted: encryptSecret('t3-secret-key-for-proper-0001'),
     api_key_hint: '0001',
     mode: 'read-only',
@@ -107,6 +111,33 @@ describe('resolveMetrcCredentials', () => {
     it('returns null with no connection and no deploy key', async () => {
         process.env.MANIFEST_COMPANY_IDS = COMPANY;
         expect(await resolveMetrcCredentials(COMPANY)).toBeNull();
+    });
+
+    const personal = () => row({ id: 'conn-u7', scope: 'user', user_id: 'u7', api_key_encrypted: encryptSecret('personal-key-for-u7-0007'), api_key_hint: '0007', mode: 'live' });
+    const withPersonal = () => store.findConnection.mockImplementation(async (_c, sel) => (sel?.scope === 'user' ? (sel.userId === 'u7' ? personal() : null) : row()));
+
+    it("uses the writer's personal connection for a mutation, and the company's otherwise", async () => {
+        withPersonal();
+        const write = await resolveMetrcCredentials(COMPANY, { userId: 'u7', forMutation: true });
+        expect(write).toMatchObject({ source: 'connection', apiKey: 'personal-key-for-u7-0007', mode: 'live' });
+        expect(isPersonalCredentials(write)).toBe(true);
+        expect(store.findConnection).toHaveBeenCalledWith(COMPANY, { scope: 'user', userId: 'u7' });
+
+        const read = await resolveMetrcCredentials(COMPANY, { userId: 'u7' });
+        expect(read).toMatchObject({ apiKey: 't3-secret-key-for-proper-0001' });
+        expect(isPersonalCredentials(read)).toBe(false);
+
+        // A writer with no personal connection falls through to the company key; the gate decides whether that is acceptable.
+        const other = await resolveMetrcCredentials(COMPANY, { userId: 'u8', forMutation: true });
+        expect(other).toMatchObject({ apiKey: 't3-secret-key-for-proper-0001' });
+        expect(isPersonalCredentials(other)).toBe(false);
+        expect(isPersonalCredentials(null)).toBe(false);
+    });
+
+    it('resolvePersonalMetrcCredentials never falls back to the company key', async () => {
+        withPersonal();
+        expect(await resolvePersonalMetrcCredentials(COMPANY, 'u7')).toMatchObject({ apiKey: 'personal-key-for-u7-0007' });
+        expect(await resolvePersonalMetrcCredentials(COMPANY, 'u8')).toBeNull();
     });
 
     it('parses the allowlist case-insensitively and treats blank as unset', () => {
@@ -204,11 +235,29 @@ describe('connectionStatus', () => {
     });
 
     it('is empty when nothing is configured', async () => {
-        expect(await connectionStatus(COMPANY, true)).toEqual({ connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: true, connection: null, env: null });
+        expect(await connectionStatus(COMPANY, true)).toEqual({
+            connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: true, connection: null, env: null,
+            personal: null, metrcWriteSeat: false, canConnectPersonal: false,
+        });
     });
 
     it('disables self-serve and Metrc login when METRC_CONNECTION_KEY is unset', async () => {
         delete process.env.METRC_CONNECTION_KEY;
-        expect(await connectionStatus(COMPANY, true)).toEqual({ connected: false, source: null, selfServeAvailable: false, metrcLoginAvailable: false, canManage: true, connection: null, env: null });
+        expect(await connectionStatus(COMPANY, true)).toEqual({
+            connected: false, source: null, selfServeAvailable: false, metrcLoginAvailable: false, canManage: true, connection: null, env: null,
+            personal: null, metrcWriteSeat: false, canConnectPersonal: false,
+        });
+    });
+
+    it("adds the viewer's personal connection and seat facts when asked", async () => {
+        store.findConnection.mockImplementation(async (_c, sel) => (sel?.scope === 'user'
+            ? row({ id: 'conn-u7', scope: 'user', user_id: 'u7', api_key_hint: '0007', api_key_encrypted: encryptSecret('personal-0007'), mode: 'live' })
+            : row()));
+        const s = await connectionStatus(COMPANY, false, { userId: 'u7', metrcWriteSeat: true, canConnectPersonal: true });
+        expect(s).toMatchObject({ connected: true, metrcWriteSeat: true, canConnectPersonal: true });
+        expect(s.connection).toMatchObject({ scope: 'company', userId: null, t3SeatRegistered: false });
+        expect(s.personal).toMatchObject({ scope: 'user', userId: 'u7', keyHint: '0007', mode: 'live' });
+        expect(store.findConnection).toHaveBeenCalledWith(COMPANY, { scope: 'user', userId: 'u7' });
+        expect(JSON.stringify(s)).not.toContain('personal-0007');
     });
 });

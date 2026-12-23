@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogIn, Pause, Play, RefreshCw, ShieldCheck, Unplug } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogIn, Pause, Play, RefreshCw, ShieldCheck, Unplug, UserRound } from 'lucide-react';
 import { apiService } from '../../services/apiService';
-import type { MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../../shared/manifest/metrcConnection';
+import { connectPersonalMetrc, disconnectPersonalMetrc } from '../../services/metrcSeatsApi';
+import type { MetrcConnectionResponse, MetrcConnectionScope, MetrcConnectionStatus, MetrcConnectRequest } from '../../../shared/manifest/metrcConnection';
 import type { T3Mode } from '../../../shared/manifest/t3';
 import { hostNeedsEmail, hostNeedsOtpSeed, METRC_HOSTS, metrcLoginProblem } from '../../../shared/manifest/metrcHosts';
 
@@ -10,10 +11,16 @@ import { hostNeedsEmail, hostNeedsOtpSeed, METRC_HOSTS, metrcLoginProblem } from
  * what it is bound to, and manage it. The key is sent once and never shown
  * again; the server keeps it encrypted and only uses it for Metrc calls.
  *
- * Three shapes: not connected (the form — a Metrc login when the server can
- * have T3 mint the key, else how to get a key and paste it), connected with a
- * stored key (the card, licences, mode, pause / re-check / replace / remove),
- * and connected by the deploy's own configuration (read-only summary).
+ * Two cards:
+ *  - Company read sync — the shared key the 15-minute mirror and the picker's
+ *    reads run on. Not connected (the form — a Metrc login when the server can
+ *    have T3 mint the key, else how to get a key and paste it), connected with
+ *    a stored key (licences, mode, pause / re-check / replace / remove), or
+ *    connected by the deploy's own configuration (read-only summary).
+ *  - Your Metrc writer login — the signed-in person's own connection, which
+ *    their Metrc writes (transfer submits etc.) are made under so Metrc's
+ *    audit trail names them. Shown when the server reports seat facts
+ *    (plan §2.7); needs a paid Metrc Writer seat unless billing is bypassed.
  */
 
 interface Props {
@@ -102,6 +109,12 @@ export const MetrcConnectionSection: React.FC<Props> = ({ status, onChange }) =>
                 <Message key={w} tone="warn"><AlertTriangle size={14} className="inline-block mr-1 -mt-0.5" />{w}</Message>
             ))}
 
+            {hasSeatFacts(status) && (
+                <div className="metrc-conn-label mt-2 mb-1" title="The shared key the 15-minute mirror and the picker's reads run on. Writes never use it for seated writers.">
+                    Company read sync
+                </div>
+            )}
+
             {status.source === 'env' && status.env && (
                 <section className="sync-panel">
                     <div className="sync-panel-head">
@@ -134,6 +147,7 @@ export const MetrcConnectionSection: React.FC<Props> = ({ status, onChange }) =>
             {status.source !== 'env' && (!conn || replacing) && (
                 <ConnectForm
                     status={status}
+                    scope="company"
                     replacing={replacing}
                     busy={busy === 'connect'}
                     onCancel={() => setReplacing(false)}
@@ -148,7 +162,131 @@ export const MetrcConnectionSection: React.FC<Props> = ({ status, onChange }) =>
                     }}
                 />
             )}
+
+            {hasSeatFacts(status) && <PersonalCard status={status} busy={busy} run={run} />}
         </div>
+    );
+};
+
+// ── Your Metrc writer login (scope = user) ─────────────────────────────────
+
+/** Older servers don't report seat facts; then there is no personal card to show. */
+const hasSeatFacts = (s: MetrcConnectionStatus) => s.canConnectPersonal !== undefined || s.metrcWriteSeat !== undefined || s.personal !== undefined;
+
+const PersonalCard: React.FC<{
+    status: MetrcConnectionStatus;
+    busy: string | null;
+    run: (label: string, action: () => Promise<MetrcConnectionResponse>, okText?: string) => Promise<boolean>;
+}> = ({ status, busy, run }) => {
+    const p = status.personal ?? null;
+    const seat = status.metrcWriteSeat === true;
+    const mayConnect = status.canConnectPersonal === true;
+    const [open, setOpen] = useState(false);
+    const [replacing, setReplacing] = useState(false);
+    const anyBusy = busy !== null;
+
+    return (
+        <section className="sync-panel mt-4" aria-label="Your Metrc writer login">
+            <div className="sync-panel-head">
+                <h4 className="sync-panel-title">
+                    <UserRound size={14} className="inline-block mr-1 -mt-0.5" />
+                    Your Metrc writer login
+                </h4>
+                <span className="sync-panel-meta">
+                    {seat
+                        ? <span style={{ color: '#3BB570' }}><ShieldCheck size={12} className="inline-block mr-1 -mt-0.5" />Metrc Writer seat</span>
+                        : mayConnect ? 'No seat · writes run under the company key' : 'No Metrc Writer seat'}
+                </span>
+            </div>
+            <p className="text-sm text-gray-600">
+                Metrc records every write under the login that made it. Writes you make through NeuroCann — submitting a transfer from the manifest picker,
+                for instance — go out under <em>your</em> Metrc login, not the company&apos;s shared key. Reading the synced mirror and floor work need no seat.
+            </p>
+
+            {p && !replacing ? (
+                <>
+                    <div className="metrc-conn-grid mt-3">
+                        <div>
+                            <div className="metrc-conn-label">Login</div>
+                            <div className="text-sm text-[#1A1A1A]">
+                                {p.username ? <><span className="font-bold">{p.username}</span>{p.hostname ? <> on <span className="font-mono">{p.hostname}</span></> : null}</> : 'Key accepted'}
+                            </div>
+                            <p className="text-xs text-[#959595] mt-1">
+                                key <span className="font-mono">…{p.keyHint}</span> · added {ago(p.createdAt)} · <span title={fmtExact(p.lastVerifiedAt)}>checked {ago(p.lastVerifiedAt)}</span>
+                            </p>
+                        </div>
+                        <div>
+                            <div className="metrc-conn-label">Mode</div>
+                            <select
+                                aria-label="Your connection mode"
+                                value={p.mode}
+                                onChange={e => run('personal-mode', () => apiService.updateMetrcConnection({ scope: 'user', mode: e.target.value as T3Mode }), `Your connection: ${MODE_LABEL[e.target.value as T3Mode]}.`)}
+                                disabled={anyBusy}
+                                className="field-input text-sm py-1"
+                            >
+                                <option value="read-only">{MODE_LABEL['read-only']}</option>
+                                <option value="live">{MODE_LABEL.live}</option>
+                                {p.mode === 'sandbox' && <option value="sandbox">{MODE_LABEL.sandbox}</option>}
+                            </select>
+                            {p.mode === 'read-only' && <p className="text-xs text-[#c07428] mt-1">Read-only: your writes will be refused until you allow transfers here.</p>}
+                        </div>
+                    </div>
+                    {p.lastError && <Message tone="error"><span title={fmtExact(p.lastErrorAt)}>{p.lastError}</span></Message>}
+                    {!seat && !mayConnect && <Message tone="warn">Your Metrc Writer seat has been removed, so this login is kept but not used. A director can assign a seat in Settings → Team.</Message>}
+                    <div className="flex flex-wrap gap-2 mt-4">
+                        <button onClick={() => run('personal-verify', () => apiService.updateMetrcConnection({ scope: 'user', verify: true }), 'Checked your login with T3.')} className="btn-cancel text-sm px-3 py-1.5" disabled={anyBusy}>
+                            {busy === 'personal-verify' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Re-check
+                        </button>
+                        <button onClick={() => setReplacing(true)} className="btn-cancel text-sm px-3 py-1.5" disabled={anyBusy}>
+                            <KeyRound size={14} /> Replace
+                        </button>
+                        <button
+                            onClick={async () => {
+                                if (!window.confirm('Remove your Metrc login from NeuroCann? You will not be able to write to Metrc through NeuroCann until you connect again.')) return;
+                                await run('personal-disconnect', () => disconnectPersonalMetrc(), 'Your Metrc login was removed.');
+                            }}
+                            className="btn-cancel text-sm px-3 py-1.5 ml-auto"
+                            disabled={anyBusy}
+                            style={{ color: '#DF5B59' }}
+                        >
+                            {busy === 'personal-disconnect' ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />} Remove
+                        </button>
+                    </div>
+                </>
+            ) : !mayConnect ? (
+                <div className="settings-empty mt-3">
+                    <ShieldCheck size={18} className="inline-block mb-1" />
+                    <div>
+                        Writing to Metrc through NeuroCann needs a <strong>Metrc Writer seat</strong> ($20/mo per named user).
+                        {status.canManage
+                            ? <> Add one for yourself in <a href="/settings?section=billing" className="underline">Settings → Billing</a>, then assign it under Settings → Team.</>
+                            : <> Ask a director to assign you one under Settings → Team.</>}
+                    </div>
+                </div>
+            ) : !open && !replacing ? (
+                <div className="mt-3">
+                    <button type="button" className="btn-primary text-sm px-3 py-1.5" onClick={() => setOpen(true)} disabled={anyBusy}>
+                        <LogIn size={14} /> Connect my Metrc login
+                    </button>
+                    {!seat && <p className="text-xs text-[#959595] mt-2">Optional for your account: without a personal login your writes go out under the company key.</p>}
+                </div>
+            ) : (
+                <div className="mt-3">
+                    <ConnectForm
+                        status={status}
+                        scope="user"
+                        replacing={replacing}
+                        busy={busy === 'personal-connect'}
+                        onCancel={() => { setReplacing(false); setOpen(false); }}
+                        onSubmit={async req => {
+                            const ok = await run('personal-connect', () => connectPersonalMetrc(req), replacing ? 'Your Metrc login was replaced and checked with T3.' : 'Your Metrc login is connected. Your Metrc writes now go out under it.');
+                            if (ok) { setReplacing(false); setOpen(false); }
+                            return ok;
+                        }}
+                    />
+                </div>
+            )}
+        </section>
     );
 };
 
@@ -184,21 +322,27 @@ const OTHER_HOST = '__other__';
 
 const ConnectForm: React.FC<{
     status: MetrcConnectionStatus;
+    /** 'company' is the shared sync key (director only); 'user' is the signed-in person's own writer login. */
+    scope: MetrcConnectionScope;
     replacing: boolean;
     busy: boolean;
     onCancel: () => void;
     onSubmit: (req: MetrcConnectRequest) => Promise<boolean>;
-}> = ({ status, replacing, busy, onCancel, onSubmit }) => {
+}> = ({ status, scope, replacing, busy, onCancel, onSubmit }) => {
+    const personal = scope === 'user';
+    const existing = personal ? status.personal ?? null : status.connection;
+    const id = (name: string) => (personal ? `personal-${name}` : name);
     const [method, setMethod] = useState<Method>(status.metrcLoginAvailable ? 'login' : 'key');
     const [apiKey, setApiKey] = useState('');
     const [show, setShow] = useState(false);
-    const [hostChoice, setHostChoice] = useState(status.connection?.hostname ?? '');
+    const [hostChoice, setHostChoice] = useState(existing?.hostname ?? '');
     const [customHost, setCustomHost] = useState('');
-    const [username, setUsername] = useState(status.connection?.username ?? '');
+    const [username, setUsername] = useState(existing?.username ?? '');
     const [password, setPassword] = useState('');
     const [email, setEmail] = useState('');
     const [otpSeed, setOtpSeed] = useState('');
-    const [mode, setMode] = useState<T3Mode>(status.connection?.mode ?? 'read-only');
+    // A writer login exists to write, so it defaults to allowing transfers.
+    const [mode, setMode] = useState<T3Mode>(existing?.mode ?? (personal ? 'live' : 'read-only'));
     const trimmed = apiKey.trim();
     const keyValid = trimmed.length >= 16 && !/\s/.test(trimmed);
     const hostname = hostChoice === OTHER_HOST ? customHost.trim().toLowerCase() : hostChoice;
@@ -213,7 +357,7 @@ const ConnectForm: React.FC<{
             </div>
         );
     }
-    if (!status.canManage) {
+    if (!personal && !status.canManage) {
         return (
             <div className="settings-empty">
                 <KeyRound size={18} className="inline-block mb-1" />
@@ -248,9 +392,20 @@ const ConnectForm: React.FC<{
         </button>
     );
 
+    const formLabel = personal
+        ? (replacing ? 'Replace your Metrc login' : 'Connect your Metrc login')
+        : (replacing ? 'Replace Metrc key' : method === 'login' ? 'Sign in with Metrc' : 'Connect Metrc');
+
     return (
         <>
-            {!replacing && method === 'key' && (
+            {personal && method === 'login' && (
+                <p className="text-sm text-[#595959] leading-relaxed mb-3">
+                    <LogIn size={14} className="inline-block mr-1 -mt-0.5" />
+                    Sign in with <strong>your own</strong> Metrc employee login — the one Metrc should show on the transfers you submit. It goes straight to
+                    Track &amp; Trace Tools over TLS; NeuroCann never stores the password. Your T3 access is covered by your Metrc Writer seat.
+                </p>
+            )}
+            {!personal && !replacing && method === 'key' && (
                 <ol className="metrc-steps">
                     {STEPS.map((s, i) => (
                         <li key={s.title} className="metrc-step">
@@ -263,7 +418,7 @@ const ConnectForm: React.FC<{
                     ))}
                 </ol>
             )}
-            {method === 'login' && (
+            {!personal && method === 'login' && (
                 <p className="text-sm text-[#595959] leading-relaxed mb-3">
                     <LogIn size={14} className="inline-block mr-1 -mt-0.5" />
                     Sign in with the Metrc login for your facility (a view-only employee if you can). It goes straight to Track &amp; Trace Tools over TLS, the
@@ -272,12 +427,12 @@ const ConnectForm: React.FC<{
                 </p>
             )}
 
-            <form className="settings-add-form" onSubmit={submit} aria-label={replacing ? 'Replace Metrc key' : method === 'login' ? 'Sign in with Metrc' : 'Connect Metrc'}>
+            <form className="settings-add-form" onSubmit={submit} aria-label={formLabel}>
                 {method === 'login' ? (
                     <div className="mb-3 grid gap-2 sm:grid-cols-2">
                         <div className="sm:col-span-2">
-                            <label htmlFor="metrc-host" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc state</label>
-                            <select id="metrc-host" value={hostChoice} onChange={e => setHostChoice(e.target.value)} className="field-input" disabled={busy}>
+                            <label htmlFor={id('metrc-host')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc state</label>
+                            <select id={id('metrc-host')} value={hostChoice} onChange={e => setHostChoice(e.target.value)} className="field-input" disabled={busy}>
                                 <option value="">Choose your state…</option>
                                 {METRC_HOSTS.map(h => (
                                     <option key={h.hostname} value={h.hostname}>{h.state} ({h.hostname})</option>
@@ -287,18 +442,18 @@ const ConnectForm: React.FC<{
                         </div>
                         {hostChoice === OTHER_HOST && (
                             <div className="sm:col-span-2">
-                                <label htmlFor="metrc-host-custom" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc hostname</label>
-                                <input id="metrc-host-custom" value={customHost} onChange={e => setCustomHost(e.target.value)} placeholder="xx.metrc.com" className="field-input font-mono" spellCheck={false} disabled={busy} />
+                                <label htmlFor={id('metrc-host-custom')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc hostname</label>
+                                <input id={id('metrc-host-custom')} value={customHost} onChange={e => setCustomHost(e.target.value)} placeholder="xx.metrc.com" className="field-input font-mono" spellCheck={false} disabled={busy} />
                             </div>
                         )}
                         <div>
-                            <label htmlFor="metrc-username" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc username</label>
-                            <input id="metrc-username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" spellCheck={false} className="field-input" disabled={busy} />
+                            <label htmlFor={id('metrc-username')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc username</label>
+                            <input id={id('metrc-username')} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" spellCheck={false} className="field-input" disabled={busy} />
                         </div>
                         <div>
-                            <label htmlFor="metrc-password" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc password</label>
+                            <label htmlFor={id('metrc-password')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc password</label>
                             <div className="flex gap-2">
-                                <input id="metrc-password" type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" className="field-input flex-1" disabled={busy} />
+                                <input id={id('metrc-password')} type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" className="field-input flex-1" disabled={busy} />
                                 <button type="button" onClick={() => setShow(v => !v)} className="btn-cancel text-sm px-3 py-1.5" title={show ? 'Hide password' : 'Show password'} aria-label={show ? 'Hide password' : 'Show password'}>
                                     {show ? <EyeOff size={14} /> : <Eye size={14} />}
                                 </button>
@@ -306,27 +461,27 @@ const ConnectForm: React.FC<{
                         </div>
                         {hostNeedsEmail(hostname) && (
                             <div>
-                                <label htmlFor="metrc-email" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc login email</label>
-                                <input id="metrc-email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" className="field-input" disabled={busy} />
+                                <label htmlFor={id('metrc-email')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc login email</label>
+                                <input id={id('metrc-email')} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" className="field-input" disabled={busy} />
                                 <p className="text-xs text-[#959595] mt-1">Colorado asks for this as well.</p>
                             </div>
                         )}
                         {hostNeedsOtpSeed(hostname) && (
                             <div>
-                                <label htmlFor="metrc-otp" className="block text-sm font-semibold text-[#1A1A1A] mb-1">Authenticator seed</label>
-                                <input id="metrc-otp" value={otpSeed} onChange={e => setOtpSeed(e.target.value)} autoComplete="off" spellCheck={false} className="field-input font-mono" disabled={busy} />
+                                <label htmlFor={id('metrc-otp')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Authenticator seed</label>
+                                <input id={id('metrc-otp')} value={otpSeed} onChange={e => setOtpSeed(e.target.value)} autoComplete="off" spellCheck={false} className="field-input font-mono" disabled={busy} />
                                 <p className="text-xs text-[#959595] mt-1">Michigan: the secret your authenticator app was set up with, not today&apos;s 6-digit code.</p>
                             </div>
                         )}
                     </div>
                 ) : (
                     <>
-                        <label htmlFor="metrc-key" className="block text-sm font-semibold text-[#1A1A1A] mb-1">
+                        <label htmlFor={id('metrc-key')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">
                             {replacing ? 'New T3 secret key' : 'T3 secret key'}
                         </label>
                         <div className="flex gap-2 mb-1">
                             <input
-                                id="metrc-key"
+                                id={id('metrc-key')}
                                 type={show ? 'text' : 'password'}
                                 value={apiKey}
                                 onChange={e => setApiKey(e.target.value)}
@@ -348,7 +503,7 @@ const ConnectForm: React.FC<{
                     <legend className="text-sm font-semibold text-[#1A1A1A] mb-1">What NeuroCann may do with it</legend>
                     {(['read-only', 'live'] as T3Mode[]).map(m => (
                         <label key={m} className="flex items-start gap-2 text-sm text-[#1A1A1A] mb-1.5 cursor-pointer select-none">
-                            <input type="radio" name="metrc-mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-0.5" disabled={busy} />
+                            <input type="radio" name={id('metrc-mode')} value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-0.5" disabled={busy} />
                             <span>
                                 <span className="font-medium">{MODE_LABEL[m]}</span>
                                 <span className="block text-xs text-[#595959]">{MODE_HELP[m]}</span>
@@ -361,9 +516,9 @@ const ConnectForm: React.FC<{
                     <button type="submit" disabled={!valid || busy} className="btn-primary text-sm px-3 py-1.5">
                         {busy
                             ? <><Loader2 size={14} className="animate-spin" /> {method === 'login' ? 'Signing in through T3…' : 'Checking with T3…'}</>
-                            : replacing ? (method === 'login' ? 'Replace with this login' : 'Replace key') : method === 'login' ? 'Sign in with Metrc' : 'Connect Metrc'}
+                            : replacing ? (method === 'login' ? 'Replace with this login' : 'Replace key') : personal ? (method === 'login' ? 'Connect my Metrc login' : 'Connect my key') : method === 'login' ? 'Sign in with Metrc' : 'Connect Metrc'}
                     </button>
-                    {replacing && <button type="button" onClick={onCancel} className="btn-cancel text-sm px-3 py-1.5" disabled={busy}>Cancel</button>}
+                    {(replacing || personal) && <button type="button" onClick={onCancel} className="btn-cancel text-sm px-3 py-1.5" disabled={busy}>Cancel</button>}
                     {!busy && !replacing && method === 'key' && (
                         <span className="text-xs text-[#959595]">We check the key with T3 before saving. Nothing syncs until you run it.</span>
                     )}
