@@ -9,7 +9,15 @@ vi.mock('../utils/email', () => ({ sendInviteEmail: (...a: unknown[]) => sendInv
 const sql = vi.fn();
 vi.mock('../utils/db', () => ({ sql: (...a: unknown[]) => sql(...a) }));
 
-import { inviteTeamMember, displayCompanyName } from '../utils/teamInvite';
+import {
+    applyProfilePermissions,
+    displayCompanyName,
+    inviteTeamMember,
+    parseProfilePermissions,
+    profilePermissionFields,
+} from '../utils/teamInvite';
+
+const sqlText = (call: unknown[]) => (call[0] as TemplateStringsArray).join('?').replace(/\s+/g, ' ').trim();
 
 const base = { email: 'jmodrusic@properbrands.com', name: 'Jacob Modrusic', companyId: 'c1', inviterUserId: 'u1' };
 
@@ -90,6 +98,96 @@ it('adds the picker section and reply-to on a picker deploy', async () => {
         appUrl: 'https://proper.neurocann.app',
         pickerUrl: 'https://proper.neurocann.app/manifest',
         replyTo: 'will@neurocann.app',
+    });
+});
+
+describe('permission fields propagate through the invite (plan §2.6)', () => {
+    const perms = { licenseScope: ['CUL00001'], canViewFinancials: true, metrcWriteSeatRequested: true };
+
+    it('stamps the profile, mirrors read scope to a linked user, and reports permissionsApplied', async () => {
+        sendInvitation.mockResolvedValue({ success: true, inviteUrl: 'https://x/t' });
+        sendInviteEmail.mockResolvedValue({ success: true });
+        sql.mockReset();
+        sql.mockResolvedValueOnce({ rows: [{ user_id: 'u9' }] })                       // UPDATE trimmer_profiles … RETURNING user_id
+            .mockResolvedValueOnce({ rows: [] })                                       // UPDATE users
+            .mockResolvedValue({ rows: [{ company_name: 'Proper Cannabis', inviter_name: 'Will' }] });
+
+        const r = await inviteTeamMember({ ...base, profileId: 'p1', permissions: perms });
+
+        expect(r).toMatchObject({ success: true, emailed: true, permissionsApplied: true });
+        const profileUpdate = sql.mock.calls[0];
+        expect(sqlText(profileUpdate)).toContain('UPDATE trimmer_profiles SET license_scope = CASE WHEN ? THEN ?::text[] ELSE license_scope END, can_view_financials = CASE WHEN ? THEN ? ELSE can_view_financials END, metrc_write_seat_requested = CASE WHEN ? THEN ? ELSE metrc_write_seat_requested END WHERE id = ? AND company_id = ? RETURNING user_id');
+        expect(profileUpdate.slice(1)).toEqual([true, ['CUL00001'], true, true, true, true, 'p1', 'c1']);
+        const userUpdate = sql.mock.calls[1];
+        expect(sqlText(userUpdate)).toContain('UPDATE users SET license_scope = CASE WHEN ? THEN ?::text[] ELSE license_scope END, can_view_financials = CASE WHEN ? THEN ? ELSE can_view_financials END');
+        expect(sqlText(userUpdate)).not.toContain('metrc_write_seat'); // the paid seat is never set here
+        expect(userUpdate.slice(1)).toEqual([true, ['CUL00001'], true, true, 'u9', 'c1']);
+    });
+
+    it('does not touch users for an unaccepted invite (no user_id) and skips untouched columns', async () => {
+        sql.mockReset();
+        sql.mockResolvedValueOnce({ rows: [{ user_id: null }] });
+        expect(await applyProfilePermissions('p1', 'c1', { licenseScope: null })).toEqual({ applied: true });
+        expect(sql).toHaveBeenCalledTimes(1);
+        expect(sql.mock.calls[0].slice(1)).toEqual([true, null, false, false, false, false, 'p1', 'c1']);
+    });
+
+    it('only the seat request changes nothing on users', async () => {
+        sql.mockReset();
+        sql.mockResolvedValueOnce({ rows: [{ user_id: 'u9' }] });
+        expect(await applyProfilePermissions('p1', 'c1', { metrcWriteSeatRequested: true })).toEqual({ applied: true });
+        expect(sql).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports migration_pending before migration 074 instead of failing the invite', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        sendInvitation.mockResolvedValue({ success: true, inviteUrl: 'https://x/t' });
+        sendInviteEmail.mockResolvedValue({ success: true });
+        sql.mockReset();
+        sql.mockRejectedValueOnce(Object.assign(new Error('column "license_scope" does not exist'), { code: '42703' }))
+            .mockResolvedValue({ rows: [{ company_name: 'Proper Cannabis', inviter_name: 'Will' }] });
+
+        const r = await inviteTeamMember({ ...base, profileId: 'p1', permissions: perms });
+        expect(r).toMatchObject({ success: true, emailed: true, permissionsApplied: false });
+        expect(sendInvitation).toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
+    it('leaves permissionsApplied unset when no permissions were given', async () => {
+        sendInvitation.mockResolvedValue({ success: true, inviteUrl: 'https://x/t' });
+        sendInviteEmail.mockResolvedValue({ success: true });
+        const r = await inviteTeamMember(base);
+        expect(r).not.toHaveProperty('permissionsApplied');
+    });
+});
+
+describe('parseProfilePermissions', () => {
+    it('accepts the three optional fields and flags director-only ones', () => {
+        expect(parseProfilePermissions({ name: 'x' })).toEqual({ ok: true, value: {}, provided: false, needsDirector: false });
+        expect(parseProfilePermissions({ licenseScope: ['A', ''] })).toEqual({ ok: true, value: { licenseScope: ['A'] }, provided: true, needsDirector: false });
+        expect(parseProfilePermissions({ licenseScope: null, canViewFinancials: false })).toEqual({
+            ok: true, value: { licenseScope: null, canViewFinancials: false }, provided: true, needsDirector: true,
+        });
+        expect(parseProfilePermissions({ metrcWriteSeatRequested: true })).toMatchObject({ ok: true, needsDirector: true });
+    });
+
+    it('rejects malformed values', () => {
+        expect(parseProfilePermissions({ licenseScope: 'CUL1' })).toMatchObject({ ok: false });
+        expect(parseProfilePermissions({ licenseScope: [1] })).toMatchObject({ ok: false });
+        expect(parseProfilePermissions({ canViewFinancials: 'yes' })).toMatchObject({ ok: false });
+    });
+});
+
+describe('profilePermissionFields', () => {
+    it('maps the joined row to the wire fields with safe defaults', () => {
+        expect(profilePermissionFields({})).toEqual({
+            licenseScope: null, canViewFinancials: false, metrcWriteSeatRequested: false, metrcWriteSeat: false, metrcSeatGrantedAt: null,
+        });
+        expect(profilePermissionFields({
+            license_scope: ['CUL1'], can_view_financials: true, metrc_write_seat_requested: true, metrc_write_seat: true, metrc_seat_granted_at: '2026-12-01T00:00:00.000Z',
+        })).toEqual({
+            licenseScope: ['CUL1'], canViewFinancials: true, metrcWriteSeatRequested: true, metrcWriteSeat: true, metrcSeatGrantedAt: '2026-12-01T00:00:00.000Z',
+        });
     });
 });
 

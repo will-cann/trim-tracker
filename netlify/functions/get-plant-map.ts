@@ -2,6 +2,7 @@ import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
 import { tableRoomRollups } from './utils/tableScores';
+import { licenseScopeParam, loadReadScope, requireRead } from './utils/readScope';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -13,6 +14,15 @@ export const handler: Handler = async (event) => {
         if (!context) {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
+
+        // The plant map reads plants, plant batches and rooms; `plants` is the
+        // gating entity (cultivation / compliance per the read matrix).
+        const denied = requireRead(context, 'plants');
+        if (denied) return denied;
+        const scope = await loadReadScope(context);
+        // Plants / rooms carry a licence only once Metrc-synced (`metrc_license`);
+        // NeuroCann-native rows stay visible to a licence-scoped user.
+        const lic = licenseScopeParam(scope);
 
         const phase = event.queryStringParameters?.phase;
         if (!phase || !['nursery', 'vegetative', 'flowering'].includes(phase)) {
@@ -39,6 +49,7 @@ export const handler: Handler = async (event) => {
                 JOIN plant_batches pb ON pb.room_id = r.id AND pb.company_id = r.company_id
                 WHERE r.company_id = ${context.companyId}
                     AND r.room_type = 'nursery'
+                    AND (${lic}::text[] IS NULL OR pb.metrc_license IS NULL OR pb.metrc_license = ANY(${lic}::text[]))
                 ORDER BY r.name
             `;
             // Compute uppot date: planted_date + 14 days (clone rooting period)
@@ -68,6 +79,7 @@ export const handler: Handler = async (event) => {
                 JOIN rooms r ON r.id = p.room_id AND r.company_id = p.company_id
                 WHERE p.company_id = ${context.companyId}
                     AND p.growth_phase = ${phase}
+                    AND (${lic}::text[] IS NULL OR p.metrc_license IS NULL OR p.metrc_license = ANY(${lic}::text[]))
                 ORDER BY r.name
             `;
 
@@ -105,6 +117,7 @@ export const handler: Handler = async (event) => {
                 JOIN rooms r ON r.id = p.room_id AND r.company_id = p.company_id
                 WHERE p.company_id = ${context.companyId}
                     AND p.growth_phase = ${phase}
+                    AND (${lic}::text[] IS NULL OR p.metrc_license IS NULL OR p.metrc_license = ANY(${lic}::text[]))
                 ORDER BY r.name
             `;
             rows = result.rows;

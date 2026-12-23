@@ -1,6 +1,27 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
-import { resolveContext } from './utils/auth';
+import { resolveContext, authorize } from './utils/auth';
+import { applyProfilePermissions, parseProfilePermissions, profilePermissionFields } from './utils/teamInvite';
+import { isUndefinedColumn } from './utils/readScope';
+
+/** Re-read the row with the §2.6 fields (joined seat from users); legacy shape pre-migration. */
+async function reloadProfile(profileId: string, companyId: string) {
+    try {
+        const { rows } = await sql`
+            SELECT tp.id, tp.name, tp.status, tp.role, tp.email, tp.departments, tp.user_id,
+                   tp.invited_at, tp.invite_status, tp.created_at,
+                   tp.license_scope, tp.can_view_financials, tp.metrc_write_seat_requested,
+                   u.metrc_write_seat, u.metrc_seat_granted_at
+            FROM trimmer_profiles tp
+            LEFT JOIN users u ON u.id = tp.user_id AND u.company_id = tp.company_id
+            WHERE tp.id = ${profileId} AND tp.company_id = ${companyId}
+        `;
+        return rows[0];
+    } catch (err) {
+        if (!isUndefinedColumn(err)) throw err;
+        return null;
+    }
+}
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -13,10 +34,20 @@ export const handler: Handler = async (event) => {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const { profileId, name, role, email, status, departments } = JSON.parse(event.body || '{}');
+        const body = JSON.parse(event.body || '{}');
+        const { profileId, name, role, email, status, departments } = body;
 
         if (!profileId) {
             return { statusCode: 400, body: JSON.stringify({ error: 'profileId is required' }) };
+        }
+
+        const parsedPerms = parseProfilePermissions(body);
+        if (!parsedPerms.ok) {
+            return { statusCode: 400, body: JSON.stringify({ error: parsedPerms.error }) };
+        }
+        if (parsedPerms.needsDirector) {
+            const denied = authorize(context, 'director');
+            if (denied) return denied;
         }
 
         // Verify ownership
@@ -42,7 +73,7 @@ export const handler: Handler = async (event) => {
         `;
 
         // If this profile is linked to a user, keep the users table in sync
-        const row = result.rows[0];
+        let row = result.rows[0];
         if (row?.user_id && (name || email !== undefined)) {
             await sql`
                 UPDATE users SET
@@ -52,6 +83,24 @@ export const handler: Handler = async (event) => {
                 WHERE id = ${row.user_id}
             `;
         }
+
+        // §2.6 permission fields: stored on the profile, read scope mirrored to users.
+        let permissionsApplied: boolean | undefined;
+        if (parsedPerms.provided) {
+            const applied = await applyProfilePermissions(profileId, context.companyId, parsedPerms.value);
+            if (applied.applied) permissionsApplied = true;
+            else if (applied.reason === 'migration_pending') {
+                return {
+                    statusCode: 503,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        error: 'Permission fields are not available until migration 074 has run',
+                        code: 'MIGRATION_PENDING',
+                    }),
+                };
+            }
+        }
+        row = (await reloadProfile(profileId, context.companyId)) ?? row;
 
         return {
             statusCode: 200,
@@ -67,6 +116,8 @@ export const handler: Handler = async (event) => {
                 invitedAt: row.invited_at || undefined,
                 inviteStatus: row.invite_status || 'none',
                 createdAt: row.created_at,
+                ...profilePermissionFields(row),
+                permissionsApplied,
             }),
         };
     } catch (error) {

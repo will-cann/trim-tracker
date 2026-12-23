@@ -4,26 +4,31 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 let responders: Array<{ match: RegExp; rows: Record<string, unknown>[] }> = [];
+let queries: Array<{ text: string; params: unknown[] }> = [];
 vi.mock('../utils/db', () => ({
-    sql: async (strings: TemplateStringsArray) => {
+    sql: async (strings: TemplateStringsArray, ...params: unknown[]) => {
         const text = strings.join('?').replace(/\s+/g, ' ').trim();
+        queries.push({ text, params });
         for (const r of responders) if (r.match.test(text)) return { rows: r.rows };
         return { rows: [] };
     },
     pool: {},
 }));
+let caller: Record<string, unknown> = { userId: 'u1', companyId: 'c1', role: 'admin', departments: [] };
 vi.mock('../utils/auth', () => ({
-    resolveContext: async () => ({ userId: 'u1', companyId: 'c1', role: 'admin', departments: [] }),
+    resolveContext: async () => caller,
 }));
 
 import { handler } from '../get-plant-map';
 
-const get = async (phase: string) => {
-    const res = await (handler as any)({ httpMethod: 'GET', headers: {}, queryStringParameters: { phase } }, {} as any);
-    return JSON.parse(res.body);
-};
+const call = (phase: string) =>
+    (handler as any)({ httpMethod: 'GET', headers: {}, queryStringParameters: { phase } }, {} as any) as Promise<{ statusCode: number; body: string }>;
+const get = async (phase: string) => JSON.parse((await call(phase)).body);
 
 beforeEach(() => {
+    caller = { userId: 'u1', companyId: 'c1', role: 'admin', departments: [] };
+    delete process.env.RBAC_STRICT_READS;
+    queries = [];
     responders = [
         // Flowering plants: Metrc-synced, never scored, so plant_health is 100 everywhere.
         { match: /FROM plants p JOIN rooms r .*p\.growth_phase = \?/, rows: [
@@ -65,5 +70,46 @@ describe('get-plant-map with table rooms', () => {
     it('does not consult tables for the veg view', async () => {
         const map = await get('vegetative');
         expect(map.Grateful).toBeUndefined();
+    });
+});
+
+describe('get-plant-map read scoping', () => {
+    it('a trim technician is denied (403) whether or not strict reads are on', async () => {
+        caller = { userId: 'u2', companyId: 'c1', role: 'technician', departments: ['trim'] };
+        const res = await call('flowering');
+        expect(res.statusCode).toBe(403);
+        expect(JSON.parse(res.body)).toMatchObject({ code: 'READ_SCOPE', entity: 'plants' });
+        process.env.RBAC_STRICT_READS = 'true';
+        expect((await call('flowering')).statusCode).toBe(403);
+    });
+
+    it('a cultivation manager is allowed', async () => {
+        caller = { userId: 'u3', companyId: 'c1', role: 'department_manager', departments: ['cultivation'] };
+        process.env.RBAC_STRICT_READS = 'true';
+        const res = await call('flowering');
+        expect(res.statusCode).toBe(200);
+        expect(JSON.parse(res.body).Papin.totalPlants).toBe(2);
+    });
+
+    it('a legacy member with no departments keeps access until strict reads are on', async () => {
+        caller = { userId: 'u4', companyId: 'c1', role: 'technician', departments: [] };
+        expect((await call('flowering')).statusCode).toBe(200);
+        process.env.RBAC_STRICT_READS = 'true';
+        expect((await call('flowering')).statusCode).toBe(403);
+    });
+
+    it('passes the caller licence scope into the plant query (NULL licences stay visible)', async () => {
+        caller = { userId: 'u3', companyId: 'c1', role: 'department_manager', departments: ['cultivation'] };
+        responders.unshift({ match: /SELECT license_scope, can_view_financials FROM users/, rows: [{ license_scope: ['CUL00001'], can_view_financials: false }] });
+        expect((await call('flowering')).statusCode).toBe(200);
+        const plantQuery = queries.find((q) => /FROM plants p JOIN rooms r/.test(q.text));
+        expect(plantQuery?.text).toContain('AND (?::text[] IS NULL OR p.metrc_license IS NULL OR p.metrc_license = ANY(?::text[]))');
+        expect(plantQuery?.params).toEqual(['c1', 'flowering', ['CUL00001'], ['CUL00001']]);
+    });
+
+    it('an unscoped user sends NULL so the licence clause is a no-op', async () => {
+        await call('flowering');
+        const plantQuery = queries.find((q) => /FROM plants p JOIN rooms r/.test(q.text));
+        expect(plantQuery?.params).toEqual(['c1', 'flowering', null, null]);
     });
 });

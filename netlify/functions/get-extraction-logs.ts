@@ -1,6 +1,8 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { licenseScopeParam, loadReadScope, requireRead } from './utils/readScope';
+import { redactFinancials } from '../../shared/rbac/readMatrix';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -12,6 +14,11 @@ export const handler: Handler = async (event) => {
         if (!context) {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
+
+        const denied = requireRead(context, 'extraction_logs');
+        if (denied) return denied;
+        const scope = await loadReadScope(context);
+        const lic = licenseScopeParam(scope);
 
         const params = event.queryStringParameters || {};
         const extractionType = params.type;
@@ -29,6 +36,7 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN packages sp ON sp.id = e.source_package_id
                 LEFT JOIN packages op ON op.id = e.output_package_id
                 WHERE e.company_id = ${context.companyId}
+                  AND (${lic}::text[] IS NULL OR e.license_number IS NULL OR e.license_number = ANY(${lic}::text[]))
                   AND e.extraction_type = ${extractionType}
                   AND e.strain = ${strain}
                 ORDER BY e.created_at DESC
@@ -43,6 +51,7 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN packages sp ON sp.id = e.source_package_id
                 LEFT JOIN packages op ON op.id = e.output_package_id
                 WHERE e.company_id = ${context.companyId}
+                  AND (${lic}::text[] IS NULL OR e.license_number IS NULL OR e.license_number = ANY(${lic}::text[]))
                   AND e.extraction_type = ${extractionType}
                 ORDER BY e.created_at DESC
                 LIMIT ${limit}
@@ -56,6 +65,7 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN packages sp ON sp.id = e.source_package_id
                 LEFT JOIN packages op ON op.id = e.output_package_id
                 WHERE e.company_id = ${context.companyId}
+                  AND (${lic}::text[] IS NULL OR e.license_number IS NULL OR e.license_number = ANY(${lic}::text[]))
                   AND e.strain = ${strain}
                 ORDER BY e.created_at DESC
                 LIMIT ${limit}
@@ -69,12 +79,13 @@ export const handler: Handler = async (event) => {
                 LEFT JOIN packages sp ON sp.id = e.source_package_id
                 LEFT JOIN packages op ON op.id = e.output_package_id
                 WHERE e.company_id = ${context.companyId}
+                  AND (${lic}::text[] IS NULL OR e.license_number IS NULL OR e.license_number = ANY(${lic}::text[]))
                 ORDER BY e.created_at DESC
                 LIMIT ${limit}
             `;
         }
 
-        const logs = result.rows.map((row: any) => formatLog(row));
+        const logs = redactFinancials(result.rows.map((row: any) => formatLog(row)), 'extraction_logs', scope.canViewFinancials);
 
         return {
             statusCode: 200,
