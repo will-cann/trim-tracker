@@ -1,5 +1,6 @@
 import { Handler } from '@netlify/functions';
 import { resolveContext, authorize } from './utils/auth';
+import { AiCreditsError, anthropicUsage, billingErrorResponse, withAiCredits } from './utils/aiCredits';
 
 /**
  * Reads a grow-room schematic (floor plan photo, CAD export, hand sketch,
@@ -141,20 +142,33 @@ export const handler: Handler = async (event) => {
             { type: 'text', text: `List the grow rooms in this schematic${body.fileName ? ` (${body.fileName})` : ''} with their bench grid.` },
         ];
 
-        const res = await fetch(ANTHROPIC_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: MODEL, max_tokens: 4096, system: SYSTEM_PROMPT, messages: [{ role: 'user', content }] }),
-        });
+        type ModelCall = { ok: true; text: string } | { ok: false; status: number };
+        let call: ModelCall;
+        try {
+            call = await withAiCredits({ companyId: context.companyId, userId: context.userId, workflow: 'room_schematic' }, async (meter): Promise<ModelCall> => {
+                const res = await fetch(ANTHROPIC_API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+                    body: JSON.stringify({ model: MODEL, max_tokens: 4096, system: SYSTEM_PROMPT, messages: [{ role: 'user', content }] }),
+                });
 
-        if (!res.ok) {
-            const detail = await res.text();
-            console.error('parse-room-schematic: Anthropic error', res.status, detail.slice(0, 500));
-            return json(502, { error: `Could not read the schematic right now (AI service ${res.status}). Try again in a moment.` });
+                if (!res.ok) {
+                    const detail = await res.text();
+                    console.error('parse-room-schematic: Anthropic error', res.status, detail.slice(0, 500));
+                    return { ok: false, status: res.status };
+                }
+
+                const payload = (await res.json()) as { content?: { type: string; text?: string }[]; model?: string };
+                const usage = anthropicUsage(payload);
+                if (usage) meter.usage(payload.model || MODEL, usage);
+                return { ok: true, text: (payload.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('\n') };
+            });
+        } catch (err) {
+            if (err instanceof AiCreditsError) return billingErrorResponse(err);
+            throw err;
         }
-
-        const payload = (await res.json()) as { content?: { type: string; text?: string }[] };
-        const text = (payload.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('\n');
+        if (!call.ok) return json(502, { error: `Could not read the schematic right now (AI service ${call.status}). Try again in a moment.` });
+        const text = call.text;
         let parsed: ParsedSchematic;
         try {
             parsed = normalizeSchematic(extractJson(text));
