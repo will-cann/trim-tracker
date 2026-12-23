@@ -2,12 +2,38 @@ import type { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { runMetricsForCompany, todayIso } from './utils/metrics';
 import { expireStaleTableScores, TABLE_SCORE_MAX_AGE_DAYS } from './utils/tableScores';
+import { expireLapsedGrants, reapStaleReservations, reconcileCachedBalances } from './utils/aiCredits';
+
+/**
+ * Nightly AI-credit ledger maintenance (utils/aiCredits, WS-B): release
+ * reservations whose call never settled, expire lapsed grants, and put
+ * billing_accounts.cached_microcredit_balance back in step with the grants.
+ * Each step is independent and safe before migration 073 (returns 0).
+ */
+async function maintainCreditLedger(): Promise<{ reaped: number; expired: number; reconciled: number }> {
+    const out = { reaped: 0, expired: 0, reconciled: 0 };
+    const steps: Array<[keyof typeof out, () => Promise<number>]> = [
+        ['reaped', () => reapStaleReservations()],
+        ['expired', () => expireLapsedGrants()],
+        ['reconciled', () => reconcileCachedBalances()],
+    ];
+    for (const [key, run] of steps) {
+        try {
+            out[key] = await run();
+        } catch (err) {
+            console.error(`[cron-compute-metrics] credit ledger ${key} failed`, err);
+        }
+    }
+    console.log(`[cron-compute-metrics] credit ledger: reaped ${out.reaped} reservation(s), expired ${out.expired} grant(s), reconciled ${out.reconciled} balance(s)`);
+    return out;
+}
 
 /**
  * Scheduled (netlify.toml, daily): writes today's facility metric snapshots
- * for every company. No auth — Netlify invokes it on the schedule and refuses
- * ordinary HTTP calls to scheduled functions, which is why the director-only
- * "Recompute now" lives in a separate function (compute-metrics.ts).
+ * for every company, then runs the AI-credit ledger maintenance. No auth —
+ * Netlify invokes it on the schedule and refuses ordinary HTTP calls to
+ * scheduled functions, which is why the director-only "Recompute now" lives
+ * in a separate function (compute-metrics.ts).
  */
 export const handler: Handler = async () => {
     const asOf = todayIso();
@@ -33,7 +59,8 @@ export const handler: Handler = async () => {
             }
         }
         console.log(`[cron-compute-metrics] ${asOf}: ${companies.length} companies, ${written} rows, ${failed} with failures`);
-        return { statusCode: 200, body: JSON.stringify({ ok: true, date: asOf, companies: companies.length, written, failed }) };
+        const credits = await maintainCreditLedger();
+        return { statusCode: 200, body: JSON.stringify({ ok: true, date: asOf, companies: companies.length, written, failed, credits }) };
     } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error('[cron-compute-metrics] error', msg);

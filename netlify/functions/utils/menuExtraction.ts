@@ -7,6 +7,8 @@
  * into structured `vendor_products` rows.
  */
 
+import type { TokenUsage } from '../../../shared/billing/plans';
+
 export const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 export const INBOUND_MENU_MODEL = 'claude-haiku-4-5-20251001';
 
@@ -125,12 +127,14 @@ export function htmlToText(html: string): string {
  * Throws on network or protocol errors. Returns `null` if Claude refused to
  * call the tool (unparseable input).
  *
- * `fetchImpl` is injected so tests can stub the Anthropic call.
+ * `fetchImpl` is injected so tests can stub the Anthropic call. `onUsage`
+ * receives the model and token usage of the call for credit metering.
  */
 export async function callAnthropicForMenu(
     bodyText: string,
     apiKey: string,
     fetchImpl: typeof fetch = fetch,
+    onUsage?: (model: string, usage: TokenUsage) => void,
 ): Promise<InboundMenuParse | null> {
     const resp = await fetchImpl(ANTHROPIC_API_URL, {
         method: 'POST',
@@ -159,7 +163,16 @@ export async function callAnthropicForMenu(
         throw new Error(`Anthropic API error ${resp.status}: ${errText}`);
     }
 
-    const json = await resp.json() as { content: Array<{ type: string; name?: string; input?: unknown }> };
+    const json = await resp.json() as { content: Array<{ type: string; name?: string; input?: unknown }>; model?: string; usage?: Record<string, unknown> };
+    if (onUsage && json.usage && typeof json.usage === 'object') {
+        const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        onUsage(json.model || INBOUND_MENU_MODEL, {
+            inputTokens: n(json.usage.input_tokens),
+            outputTokens: n(json.usage.output_tokens),
+            cacheReadTokens: n(json.usage.cache_read_input_tokens),
+            cacheWriteTokens: n(json.usage.cache_creation_input_tokens),
+        });
+    }
     for (const block of json.content ?? []) {
         if (block.type === 'tool_use' && block.name === INBOUND_MENU_TOOL.name) {
             return normalizeParse(block.input);

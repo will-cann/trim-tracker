@@ -8,6 +8,7 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { AiCreditsError, withAiCredits } from './utils/aiCredits';
 import {
     callAnthropicForMenu,
     htmlToText,
@@ -70,7 +71,30 @@ export const handler: Handler = async (event) => {
             return { statusCode: 400, body: JSON.stringify({ error: 'Message has no parseable body' }) };
         }
 
-        const parsed = await callAnthropicForMenu(sourceText, apiKey);
+        // Inbound parsing often runs without a person waiting (receive-email
+        // → here). Out of credits must never fail the pipeline: the message
+        // is marked so the UI can offer "Parse now" after a top-up.
+        let parsed: InboundMenuParse | null;
+        try {
+            parsed = await withAiCredits(
+                { companyId: context.companyId, userId: context.userId, workflow: 'inbound_menu_parse' },
+                (meter) => callAnthropicForMenu(sourceText, apiKey, fetch, (model, usage) => meter.usage(model, usage)),
+            );
+        } catch (err) {
+            if (!(err instanceof AiCreditsError)) throw err;
+            console.warn(`[parse-inbound-menu] skipped message ${messageId}: ${err.body.code}`);
+            await sql`
+                UPDATE contact_messages
+                   SET parsed_as = ${JSON.stringify({ status: 'skipped_no_credits', code: err.body.code, at: new Date().toISOString() })}::jsonb
+                 WHERE id = ${messageId}
+                   AND company_id = ${context.companyId}
+            `;
+            return {
+                statusCode: 200,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ skipped: 'no_credits', code: err.body.code, written: false }),
+            };
+        }
         if (!parsed) {
             return { statusCode: 502, body: JSON.stringify({ error: 'AI did not return a structured menu' }) };
         }

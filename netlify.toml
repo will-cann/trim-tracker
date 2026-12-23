@@ -48,6 +48,16 @@
 [functions."cron-compute-metrics"]
   schedule = "20 5 * * *"
 
+# Self-serve billing daily pass (docs/billing.md): trial expiry + reminder emails,
+# auto-reload top-ups, annual plans' monthly included credits. 06:15 UTC, after the
+# metrics run has reaped stale credit reservations and expired lapsed grants.
+[functions."cron-billing-daily"]
+  schedule = "15 6 * * *"
+
+# Stripe webhook: signature check + one DB transaction per event; Stripe retries on timeout.
+[functions."stripe-webhook"]
+  timeout = 26
+
 # Metrc → NeuroCann sync via T3 (docs/metrc-sync.md). The cron only queues a run and
 # hands it to metrc-sync-background (a Netlify background function, 15-minute limit),
 # which does the pulling. No-op on deploys without T3_API_KEY + one allowlisted company.

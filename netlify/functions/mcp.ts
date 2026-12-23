@@ -1,5 +1,6 @@
 import type { Handler, HandlerEvent, HandlerResponse } from '@netlify/functions';
 import { bearerChallenge, resolvePluginAuth, OAUTH_SCOPE_READ, OAUTH_SCOPE_WRITE, type PluginContext } from './utils/apiKeys';
+import { assertWorkspaceActive } from './utils/billing';
 import { findTool, listTools, ToolInputError, type RegisteredTool } from './utils/mcpTools';
 import { listWidgetResources, readWidgetResource } from './utils/mcpWidgets';
 import { checkRateLimit } from './utils/rateLimit';
@@ -160,6 +161,22 @@ async function callTool(scope: RequestScope, params: any) {
     if (reason) {
         const { message, challenge } = authChallenge(scope, tool, reason);
         return { content: textContent(message), isError: true, _meta: { 'mcp/www_authenticate': [challenge] } };
+    }
+
+    // Facility tools are part of the paid workspace: an expired trial or dead
+    // subscription gets the BillingErrorBody as a tool error (never for the
+    // anonymous public tools above, and never in shadow mode).
+    if (ctx && tool.definition.scope !== 'public') {
+        const gate = await assertWorkspaceActive(ctx.companyId, { write: true });
+        if (!gate.ok) {
+            const body = gate.body;
+            return {
+                content: textContent(`${body.error} A director can fix this at ${body.upgradePath}.`),
+                isError: true,
+                structuredContent: { ...body },
+                _meta: { 'neurocann/billing': body },
+            };
+        }
     }
 
     const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
