@@ -97,24 +97,46 @@ export interface MetrcWriterRow { user_id: string; name: string; email: string |
 
 type Queryable = Pick<PoolClient, 'query'>;
 
+interface Query { strings: TemplateStringsArray; values: unknown[]; }
+
+/** A trusted SQL fragment (column lists, casts) spliced into the query text instead of being bound. */
+class Raw { constructor(readonly text: string) {} }
+const raw = (text: string): Raw => new Raw(text);
+
+/** Build a TemplateStringsArray at runtime; Neon requires `.raw`. */
+function template(parts: string[]): TemplateStringsArray {
+    const arr = [...parts] as unknown as { raw: readonly string[] } & string[];
+    arr.raw = [...parts];
+    return arr as unknown as TemplateStringsArray;
+}
+
 /**
- * Run a tagged query through the Neon HTTP driver (`sql`) or, inside a
- * transaction, through the pool client. Both receive the same parameter list.
+ * Tagged template that keeps `${raw(...)}` fragments in the SQL text and binds
+ * everything else as a parameter, so the same query can run through the Neon
+ * HTTP tag (`sql`) or a pool client inside a transaction.
  */
-async function run(client: Queryable | undefined, strings: TemplateStringsArray, values: unknown[]): Promise<{ rows: any[] }> {
+function q(strings: TemplateStringsArray, ...values: unknown[]): Query {
+    const parts: string[] = [strings[0]];
+    const bound: unknown[] = [];
+    values.forEach((value, i) => {
+        if (value instanceof Raw) {
+            parts[parts.length - 1] += value.text + strings[i + 1];
+        } else {
+            bound.push(value);
+            parts.push(strings[i + 1]);
+        }
+    });
+    return { strings: template(parts), values: bound };
+}
+
+async function run(client: Queryable | undefined, query: Query): Promise<{ rows: any[] }> {
+    const { strings, values } = query;
     if (client) {
         const text = strings.reduce((acc, part, i) => (i === 0 ? part : `${acc}$${i}${part}`), '');
         const { rows } = await client.query(text, values);
         return { rows };
     }
     return sql(strings, ...values);
-}
-
-/** Build a TemplateStringsArray at runtime (for dynamic SET lists); Neon requires `.raw`. */
-function template(parts: string[]): TemplateStringsArray {
-    const arr = [...parts] as unknown as { raw: readonly string[] } & string[];
-    arr.raw = [...parts];
-    return arr as unknown as TemplateStringsArray;
 }
 
 const isMissingTable = (err: unknown) => (err as { code?: string } | null)?.code === '42P01';
@@ -218,7 +240,7 @@ const INVOICE_COLUMNS = `id, company_id, payment_provider, provider_invoice_id, 
 
 export async function findBillingAccount(companyId: string, client?: PoolClient): Promise<BillingAccountRow | null> {
     try {
-        const { rows } = await run(client, template([`SELECT ${ACCOUNT_COLUMNS} FROM billing_accounts WHERE company_id = `, '']), [companyId]);
+        const { rows } = await run(client, q`SELECT ${raw(ACCOUNT_COLUMNS)} FROM billing_accounts WHERE company_id = ${companyId}`);
         return rows[0] ? toAccountRow(rows[0]) : null;
     } catch (err) {
         return missingSchema(err, 'billing_accounts', null);
@@ -228,7 +250,7 @@ export async function findBillingAccount(companyId: string, client?: PoolClient)
 /** SELECT … FOR UPDATE inside the caller's transaction (reserve/settle/seat changes). */
 export async function lockBillingAccount(companyId: string, client: PoolClient): Promise<BillingAccountRow | null> {
     try {
-        const { rows } = await run(client, template([`SELECT ${ACCOUNT_COLUMNS} FROM billing_accounts WHERE company_id = `, ' FOR UPDATE']), [companyId]);
+        const { rows } = await run(client, q`SELECT ${raw(ACCOUNT_COLUMNS)} FROM billing_accounts WHERE company_id = ${companyId} FOR UPDATE`);
         return rows[0] ? toAccountRow(rows[0]) : null;
     } catch (err) {
         return missingSchema(err, 'billing_accounts', null);
@@ -279,35 +301,34 @@ const JSONB_COLUMNS = new Set<keyof BillingAccountPatch>(['payment_method_summar
 export async function updateBillingAccount(companyId: string, patch: BillingAccountPatch, client?: PoolClient): Promise<BillingAccountRow> {
     const parts: string[] = ['UPDATE billing_accounts SET '];
     const values: unknown[] = [];
-    let first = true;
     for (const key of Object.keys(patch) as Array<keyof BillingAccountPatch>) {
         if (!PATCHABLE.has(key)) continue;
         const value = patch[key];
         if (value === undefined) continue;
-        const cast = JSONB_COLUMNS.has(key) ? '::jsonb' : '';
-        parts[parts.length - 1] += `${first ? '' : ', '}${key} = `;
-        parts.push(cast);
-        values.push(JSONB_COLUMNS.has(key) && value !== null ? JSON.stringify(value) : value);
-        first = false;
+        const jsonb = JSONB_COLUMNS.has(key);
+        parts[parts.length - 1] += `${values.length === 0 ? '' : ', '}${key} = `;
+        parts.push(jsonb ? '::jsonb' : '');
+        values.push(jsonb && value !== null ? JSON.stringify(value) : value);
     }
     if (values.length === 0) {
         const existing = await findBillingAccount(companyId, client);
         if (!existing) throw new Error(`billing_accounts row for ${companyId} not found`);
         return existing;
     }
-    parts[parts.length - 1] += `, updated_at = NOW() WHERE company_id = `;
+    parts[parts.length - 1] += ', updated_at = NOW() WHERE company_id = ';
     parts.push(` RETURNING ${ACCOUNT_COLUMNS}`);
     values.push(companyId);
-    const { rows } = await run(client, template(parts), values);
+    const { rows } = await run(client, { strings: template(parts), values });
     if (!rows[0]) throw new Error(`billing_accounts row for ${companyId} not found`);
     return toAccountRow(rows[0]);
 }
 
 export async function findBillingAccountByCustomer(provider: PaymentProviderId, providerCustomerId: string): Promise<BillingAccountRow | null> {
     try {
-        const { rows } = await run(undefined, template([
-            `SELECT ${ACCOUNT_COLUMNS} FROM billing_accounts WHERE payment_provider = `, ' AND provider_customer_id = ', ' LIMIT 1',
-        ]), [provider, providerCustomerId]);
+        const { rows } = await run(undefined, q`
+            SELECT ${raw(ACCOUNT_COLUMNS)} FROM billing_accounts
+             WHERE payment_provider = ${provider} AND provider_customer_id = ${providerCustomerId}
+             LIMIT 1`);
         return rows[0] ? toAccountRow(rows[0]) : null;
     } catch (err) {
         return missingSchema(err, 'billing_accounts', null);
@@ -316,9 +337,10 @@ export async function findBillingAccountByCustomer(provider: PaymentProviderId, 
 
 export async function findBillingAccountBySubscription(provider: PaymentProviderId, providerSubscriptionId: string): Promise<BillingAccountRow | null> {
     try {
-        const { rows } = await run(undefined, template([
-            `SELECT ${ACCOUNT_COLUMNS} FROM billing_accounts WHERE payment_provider = `, ' AND provider_subscription_id = ', ' LIMIT 1',
-        ]), [provider, providerSubscriptionId]);
+        const { rows } = await run(undefined, q`
+            SELECT ${raw(ACCOUNT_COLUMNS)} FROM billing_accounts
+             WHERE payment_provider = ${provider} AND provider_subscription_id = ${providerSubscriptionId}
+             LIMIT 1`);
         return rows[0] ? toAccountRow(rows[0]) : null;
     } catch (err) {
         return missingSchema(err, 'billing_accounts', null);
@@ -331,13 +353,11 @@ export async function listBillingAccounts(filter: ListBillingAccountsFilter = {}
     const statuses = filter.subscriptionStatus ?? null;
     const modes = filter.billingMode ?? null;
     try {
-        const { rows } = await sql`
-            SELECT ${ACCOUNT_COLUMNS}
-              FROM billing_accounts
+        const { rows } = await run(undefined, q`
+            SELECT ${raw(ACCOUNT_COLUMNS)} FROM billing_accounts
              WHERE (${statuses}::text[] IS NULL OR subscription_status = ANY(${statuses}::text[]))
                AND (${modes}::text[] IS NULL OR billing_mode = ANY(${modes}::text[]))
-             ORDER BY created_at
-        `;
+             ORDER BY created_at`);
         return rows.map(toAccountRow);
     } catch (err) {
         return missingSchema(err, 'billing_accounts', []);
@@ -353,7 +373,7 @@ export type UpsertInvoiceInput = Omit<BillingInvoiceRow, 'id' | 'created_at'> & 
 /** ON CONFLICT (provider_invoice_id) DO UPDATE — webhooks may replay or arrive out of order. */
 export async function upsertInvoice(input: UpsertInvoiceInput): Promise<BillingInvoiceRow> {
     const lineItems = JSON.stringify(input.line_items ?? []);
-    const { rows } = await sql`
+    const { rows } = await run(undefined, q`
         INSERT INTO billing_invoices (
             id, company_id, payment_provider, provider_invoice_id, provider_charge_id, invoice_number, kind, status,
             subtotal_cents, credit_applied_cents, tax_cents, total_cents, line_items, hosted_invoice_url,
@@ -382,21 +402,19 @@ export async function upsertInvoice(input: UpsertInvoiceInput): Promise<BillingI
             period_start = COALESCE(EXCLUDED.period_start, billing_invoices.period_start),
             period_end = COALESCE(EXCLUDED.period_end, billing_invoices.period_end),
             paid_at = COALESCE(EXCLUDED.paid_at, billing_invoices.paid_at)
-        RETURNING ${INVOICE_COLUMNS}
-    `;
+        RETURNING ${raw(INVOICE_COLUMNS)}
+    `);
     return toInvoiceRow(rows[0]);
 }
 
 export async function listInvoices(companyId: string, limit = 50): Promise<BillingInvoiceRow[]> {
     const cap = Math.max(1, Math.min(500, Math.floor(limit)));
     try {
-        const { rows } = await sql`
-            SELECT ${INVOICE_COLUMNS}
-              FROM billing_invoices
+        const { rows } = await run(undefined, q`
+            SELECT ${raw(INVOICE_COLUMNS)} FROM billing_invoices
              WHERE company_id = ${companyId}
              ORDER BY created_at DESC
-             LIMIT ${cap}
-        `;
+             LIMIT ${cap}`);
         return rows.map(toInvoiceRow);
     } catch (err) {
         return missingSchema(err, 'billing_invoices', []);
