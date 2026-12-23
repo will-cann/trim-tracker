@@ -1,5 +1,5 @@
 import { authorize, resolveContext, type AuthenticatedContext, type Role } from './auth';
-import { allowedCompanyIds, resolveMetrcCredentials, type MetrcCredentials } from './metrcConnections';
+import { allowedCompanyIds, resolveMetrcCredentials, resolvePersonalMetrcCredentials, type MetrcCredentials } from './metrcConnections';
 
 /**
  * Auth for the standalone manifest picker (/manifest) and every function that
@@ -16,15 +16,22 @@ import { allowedCompanyIds, resolveMetrcCredentials, type MetrcCredentials } fro
  * site's key. A company's own key only ever reaches that company's data, so a
  * stored connection is enough on its own. DEV_BYPASS_AUTH=true skips the
  * company check for local development (credentials still resolve normally).
+ *
+ * `t3` is always the company's credentials (reads, dry runs, the sync). With
+ * `forMutation`, `personal` is the caller's own `scope = 'user'` connection
+ * when they have one — the key a Metrc write must go out under. Whether they
+ * are *allowed* to write is metrcAuthz.authorizeMetrcMutation's call.
  */
 
 export type ManifestAuth =
-    | { ok: true; ctx: AuthenticatedContext; t3: MetrcCredentials | null }
+    | { ok: true; ctx: AuthenticatedContext; t3: MetrcCredentials | null; personal: MetrcCredentials | null }
     | { ok: false; status: number; error: string };
 
 export interface ManifestAuthOptions {
     /** Minimum role required (admin > director > department_manager > technician). */
     minRole?: Role;
+    /** The request may write to Metrc: also look up the caller's personal connection. */
+    forMutation?: boolean;
 }
 
 export { allowedCompanyIds };
@@ -37,8 +44,9 @@ export async function authorizeManifestRequest(
     if (!ctx) return { ok: false, status: 401, error: 'Sign in to use the manifest picker.' };
 
     const t3 = await resolveMetrcCredentials(ctx.companyId);
+    const personal = opts.forMutation ? await resolvePersonalMetrcCredentials(ctx.companyId, ctx.userId) : null;
 
-    if (process.env.DEV_BYPASS_AUTH !== 'true' && t3?.source !== 'connection') {
+    if (process.env.DEV_BYPASS_AUTH !== 'true' && t3?.source !== 'connection' && personal === null) {
         const allowed = allowedCompanyIds();
         if (!allowed) {
             return {
@@ -60,7 +68,7 @@ export async function authorizeManifestRequest(
         return { ok: false, status: 403, error: `This needs the ${opts.minRole} role or higher; you are ${ctx.role}.` };
     }
 
-    return { ok: true, ctx, t3 };
+    return { ok: true, ctx, t3, personal };
 }
 
 export function jsonResponse(statusCode: number, payload: unknown) {

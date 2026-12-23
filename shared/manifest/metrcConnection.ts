@@ -13,7 +13,21 @@ export type MetrcConnectionSource = 'connection' | 'env'
 
 export type MetrcConnectionState = 'active' | 'paused'
 
+/**
+ * Whose key a connection row holds (migration 074):
+ *   company — the facility's shared key; drives the sync and the picker's reads.
+ *   user    — one person's own Metrc login, used only when they write to Metrc
+ *             (a paid Metrc Writer seat; see docs/briefs/self-serve-billing-brief.md §2).
+ */
+export type MetrcConnectionScope = 'company' | 'user'
+
 export interface MetrcConnectionDetails {
+  /** Absent on servers that predate migration 074; read as 'company'. */
+  scope?: MetrcConnectionScope
+  /** Owner of a `scope = 'user'` connection; null on the company connection. */
+  userId?: string | null
+  /** True when T3 registered the login under NeuroCann's organisation (a seat NeuroCann pays for), false for a pasted key. */
+  t3SeatRegistered?: boolean
   /** Last four characters of the stored key, e.g. "…a9f2". */
   keyHint: string
   mode: T3Mode
@@ -57,6 +71,19 @@ export interface MetrcConnectionStatus {
   connection: MetrcConnectionDetails | null
   /** Present when source is 'env' (a per-customer deploy configured by NeuroCann). */
   env: { mode: T3Mode } | null
+  /**
+   * The caller's own `scope = 'user'` connection, when they have one. Absent
+   * on servers that predate migration 074.
+   */
+  personal?: MetrcConnectionDetails | null
+  /** The caller holds a paid Metrc Writer seat (users.metrc_write_seat). */
+  metrcWriteSeat?: boolean
+  /**
+   * The caller may connect a personal Metrc login right now: seat held and
+   * workspace subscription active (or the company is grandfathered / billing
+   * is in shadow mode).
+   */
+  canConnectPersonal?: boolean
 }
 
 /**
@@ -83,9 +110,17 @@ export interface MetrcConnectRequest {
   metrcLogin?: MetrcLogin
   /** Defaults to read-only. */
   mode?: T3Mode
+  /**
+   * 'company' (default; director or admin) stores the facility key.
+   * 'user' stores the caller's own Metrc login for their Metrc writes; needs
+   * a paid Metrc Writer seat unless billing is in shadow mode.
+   */
+  scope?: MetrcConnectionScope
 }
 
 export interface MetrcConnectionPatch {
+  /** Which connection to change; defaults to 'company'. 'user' means the caller's own. */
+  scope?: MetrcConnectionScope
   mode?: T3Mode
   status?: MetrcConnectionState
   /** null clears the restriction (sync every licence). */
@@ -94,7 +129,12 @@ export interface MetrcConnectionPatch {
   verify?: boolean
 }
 
-/** Connect / patch responses carry the refreshed status plus anything T3 warned about. */
+/**
+ * `DELETE ?scope=user` removes the caller's own connection; a bare DELETE
+ * removes the company connection (director or admin).
+ *
+ * Connect / patch responses carry the refreshed status plus anything T3 warned about.
+ */
 export interface MetrcConnectionResponse extends MetrcConnectionStatus {
   warnings: string[]
 }

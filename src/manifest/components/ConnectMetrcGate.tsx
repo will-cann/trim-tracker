@@ -62,6 +62,32 @@ type Method = 'login' | 'key'
 
 const OTHER_HOST = '__other__'
 
+/**
+ * Reading and validating here is free for everyone once the company is
+ * connected; *submitting* a transfer to Metrc needs a Metrc Writer seat and
+ * the submitter's own Metrc login. Said up front so nobody finds out at the
+ * submit button. Only rendered when the server reports seat facts (§2.7).
+ */
+function WriterSeatNote({ status }: { status: MetrcConnectionStatus }) {
+  if (status.canConnectPersonal === undefined && status.metrcWriteSeat === undefined) return null
+  const seated = status.metrcWriteSeat === true
+  const hasPersonal = Boolean(status.personal)
+  return (
+    <Notice tone={seated ? 'green' : 'blue'}>
+      <p className="text-sm">
+        {status.canManage
+          ? 'This connection is the company\u2019s shared read key: it powers the sync and lets the whole team pick and validate for free.'
+          : 'Once the company is connected, picking and validating here is free for everyone.'}{' '}
+        {seated
+          ? hasPersonal
+            ? 'You hold a Metrc Writer seat and your own Metrc login is connected, so you can submit transfers from here under your name.'
+            : 'You hold a Metrc Writer seat; connect your own Metrc login in NeuroCann → Settings → Metrc and transfers you submit from here will be filed under your name.'
+          : 'Submitting a transfer to Metrc from here needs a Metrc Writer seat ($20/mo per named user, assigned under Settings → Team) and your own Metrc login.'}
+      </p>
+    </Notice>
+  )
+}
+
 function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnectionStatus; onRecheck: () => void; onConnected: (s: MetrcConnectionStatus) => void }) {
   const auth = useManifestAuth()
   const [method, setMethod] = useState<Method>(status.metrcLoginAvailable ? 'login' : 'key')
@@ -192,6 +218,8 @@ function ConnectPanel({ status, onRecheck, onConnected }: { status: MetrcConnect
           </li>
         </ol>
       )}
+
+      <WriterSeatNote status={status} />
 
       {status.canManage ? (
         status.selfServeAvailable ? (
