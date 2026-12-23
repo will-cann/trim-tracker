@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Minus, Plus, Sparkles, Users } from 'lucide-react';
-import { useAuth } from '../../contexts/authContext';
 import { useDocumentHead } from '../../lib/documentHead';
-import { PRICING_PATH, demoPath, navigate } from '../../lib/publicRouter';
-import { saveTrialIntent } from '../../services/billingApi';
+import { PRICING_PATH, demoPath } from '../../lib/publicRouter';
+import { useStartTrial } from './useStartTrial';
 import {
   CREDIT_PACKS,
   INCLUDED_MONTHLY_MICROCREDITS,
@@ -120,7 +119,7 @@ const FAQ: { q: string; a: string }[] = [
 const PACK_ORDER: CreditPackCode[] = ['pack_25', 'pack_100', 'pack_250'];
 
 export const PricingPage: React.FC = () => {
-  const { user, signup } = useAuth();
+  const { startTrial: beginTrial, ctaLabelLong: ctaLabel } = useStartTrial();
   const [planCode, setPlanCode] = useState<PricingPlanCode>('workspace_monthly');
   const [metrcSeats, setMetrcSeats] = useState(1);
   const quote = computePricing({ planCode, metrcSeats });
@@ -133,20 +132,12 @@ export const PricingPage: React.FC = () => {
     ogType: 'website',
   });
 
-  const startTrial = () => {
-    saveTrialIntent({ planCode, metrcSeats: quote.metrcSeats });
-    if (user) {
-      navigate('/');
-      return;
-    }
-    signup();
-  };
+  const startTrial = () => beginTrial({ planCode, metrcSeats: quote.metrcSeats });
 
   const seatStep = (delta: number) => setMetrcSeats((s) => clampSeats(s + delta));
-  const ctaLabel = user ? 'Open your workspace' : `Start ${TRIAL_DAYS}-day free trial — no card needed`;
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col overflow-x-clip">
       <PublicNav variant="solid" active="pricing" />
 
       <main className="flex-1">
