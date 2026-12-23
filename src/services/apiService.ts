@@ -12,6 +12,8 @@ export const setAuthToken = (token: string | null) => {
     authToken = token;
 };
 
+export const getAuthToken = () => authToken;
+
 const getAuthHeaders = (): Record<string, string> => {
     if (!authToken) return {};
     return { 'Authorization': `Bearer ${authToken}` };
@@ -20,7 +22,7 @@ const getAuthHeaders = (): Record<string, string> => {
 /**
  * Generic fetch wrapper to handle auth headers
  */
-const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
+export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
     const authHeaders = getAuthHeaders();
     const response = await fetch(url, {
         ...options,

@@ -6,6 +6,7 @@ import { withSentry, captureError } from './utils/sentry';
 import { normalizeContaminant } from '../../shared/plantMap/health';
 import { buildHotspotSummary, buildRoomLayout } from './utils/plantMap';
 import { METRIC_DEFINITIONS, METRIC_KEYS, summarizeLatest } from './utils/metrics';
+import { reserveCredits, withReservation, type CreditMeter } from './utils/aiCredits';
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 
@@ -3171,6 +3172,12 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // accumulated into assistantMessage for the final response body.
         let onTextDelta: ((delta: string) => void) | undefined = undefined;
 
+        // AI credit meter for this request (shadow mode by default). Set by
+        // withReservation() around the loop; every turn's usage feeds it and
+        // the reservation settles in its finally, even on a thrown error or
+        // a mid-stream disconnect.
+        let creditMeter: CreditMeter | null = null;
+
         // Extracted so both the streaming and non-streaming return paths can
         // invoke the same loop body. Reads/writes the outer-scope state
         // (actions, toolResults, assistantMessage, messages, toolResultsThisTurn,
@@ -3254,6 +3261,12 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
             if (response && response.usage) {
                 const u = response.usage;
                 console.log(`[ai-parse cache] turn=${turn} model=${model} input=${u.input_tokens || 0} output=${u.output_tokens || 0} cache_create=${u.cache_creation_input_tokens || 0} cache_read=${u.cache_read_input_tokens || 0}`);
+                creditMeter?.usage(model, {
+                    inputTokens: u.input_tokens || 0,
+                    outputTokens: u.output_tokens || 0,
+                    cacheReadTokens: u.cache_read_input_tokens || 0,
+                    cacheWriteTokens: u.cache_creation_input_tokens || 0,
+                });
             }
 
             // Reset per-turn collector before iterating blocks.
@@ -4448,6 +4461,24 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // start() method continues running the loop in the background.
         // Netlify's stream() wrapper pipes the body to the client as data
         // is enqueued.
+
+        // Reserve AI credits before either branch starts so a refusal is a
+        // real 402 with a BillingErrorBody (the client checks response.ok
+        // before it reads the stream). In shadow mode this never refuses.
+        const reserved = await reserveCredits({ companyId: authContext.companyId, userId: authContext.userId, workflow: 'ai_chat' });
+        if (!reserved.ok) {
+            return {
+                statusCode: reserved.statusCode,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(reserved.body),
+            };
+        }
+        const reservation = reserved.reservation;
+        const runMeteredAgentLoop = (): Promise<void> => withReservation(reservation, async (meter) => {
+            creditMeter = meter;
+            await runAgentLoop();
+        });
+
         if (request.streaming) {
             const encoder = new TextEncoder();
             const bodyStream = new ReadableStream<Uint8Array>({
@@ -4467,7 +4498,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                         write({ type: 'text_delta', text: delta });
                     };
                     try {
-                        await runAgentLoop();
+                        await runMeteredAgentLoop();
                         write({
                             type: 'done',
                             actions,
@@ -4497,7 +4528,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         }
 
         // ── Non-streaming branch (existing behavior) ──
-        await runAgentLoop();
+        await runMeteredAgentLoop();
 
         return {
             statusCode: 200,
