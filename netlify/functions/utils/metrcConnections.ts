@@ -11,8 +11,11 @@ import { activeConnectionCompanyIds, findConnection, type ConnectionIdentity, ty
 /**
  * Where a company's Metrc credentials come from, and the rules around them.
  *
- * Two sources, checked in this order:
- *   1. The company's own connection (`metrc_connections`): a T3 secret key a
+ * Three sources, checked in this order:
+ *   0. For a Metrc *write* only: the caller's own connection
+ *      (`metrc_connections.scope = 'user'`), so the write is audited under
+ *      their Metrc login. Needs a paid Metrc Writer seat; see metrcAuthz.ts.
+ *   1. The company's own connection (`scope = 'company'`): a T3 secret key a
  *      director pasted into Settings → Metrc, stored encrypted with
  *      METRC_CONNECTION_KEY. This is the self-serve path.
  *   2. The deploy's T3_API_KEY / T3_MODE, but only for a company listed in
@@ -20,7 +23,9 @@ import { activeConnectionCompanyIds, findConnection, type ConnectionIdentity, ty
  *      table. The allowlist is still what keeps a site-wide key away from
  *      other tenants.
  *
- * The database layer is in metrcConnectionStore.ts; everything here is rules.
+ * The database layer is in metrcConnectionStore.ts; everything here is rules
+ * about keys. Billing rules (seats, subscription, shadow mode) live in
+ * metrcAuthz.ts, which builds on this module.
  */
 
 // ── Key encryption ─────────────────────────────────────────────────────────
@@ -110,6 +115,13 @@ export type MetrcCredentials = T3Credentials & (
     | { source: 'env' }
 );
 
+/** The credentials came from one person's own `scope = 'user'` connection. */
+export const isPersonalCredentials = (creds: MetrcCredentials | null): creds is MetrcCredentials & { source: 'connection' } =>
+    creds !== null && creds.source === 'connection' && creds.connection.scope === 'user';
+
+const fromConnection = (connection: ConnectionRow): MetrcCredentials =>
+    ({ apiKey: decryptSecret(connection.api_key_encrypted), mode: connection.mode, source: 'connection', connection });
+
 /** MANIFEST_COMPANY_IDS as a set of lower-case ids; null when unset (deploy key disabled). */
 export function allowedCompanyIds(): Set<string> | null {
     const raw = process.env.MANIFEST_COMPANY_IDS;
@@ -119,19 +131,39 @@ export function allowedCompanyIds(): Set<string> | null {
 
 const isAllowlisted = (companyId: string) => allowedCompanyIds()?.has(companyId.toLowerCase()) ?? false;
 
+export interface ResolveCredentialsOptions {
+    /** The signed-in user, so their own connection can be considered. */
+    userId?: string;
+    /**
+     * The call will write to Metrc. Metrc audits every write under the login
+     * that made it, so the caller's own `scope = 'user'` connection wins when
+     * they have one; reads and dry runs always use the company key.
+     */
+    forMutation?: boolean;
+}
+
 /**
- * The company's own connection wins; otherwise the deploy key when the
+ * Which credentials apply, in order: the caller's personal connection (only
+ * for mutations), the company's own connection, then the deploy key when the
  * company is allowlisted for it. Null means NeuroCann cannot reach Metrc for
  * this company and every T3-backed endpoint should say so (503 NOT_CONFIGURED).
  */
-export async function resolveMetrcCredentials(companyId: string): Promise<MetrcCredentials | null> {
-    const connection = await findConnection(companyId);
-    if (connection) {
-        return { apiKey: decryptSecret(connection.api_key_encrypted), mode: connection.mode, source: 'connection', connection };
+export async function resolveMetrcCredentials(companyId: string, opts: ResolveCredentialsOptions = {}): Promise<MetrcCredentials | null> {
+    if (opts.forMutation && opts.userId) {
+        const personal = await findConnection(companyId, { scope: 'user', userId: opts.userId });
+        if (personal) return fromConnection(personal);
     }
+    const connection = await findConnection(companyId);
+    if (connection) return fromConnection(connection);
     const env = envT3Credentials();
     if (env && isAllowlisted(companyId)) return { ...env, source: 'env' };
     return null;
+}
+
+/** Just the caller's own connection, or null — never falls back to the company key. */
+export async function resolvePersonalMetrcCredentials(companyId: string, userId: string): Promise<MetrcCredentials | null> {
+    const personal = await findConnection(companyId, { scope: 'user', userId });
+    return personal ? fromConnection(personal) : null;
 }
 
 /**
@@ -233,6 +265,9 @@ export async function verifyKey(creds: T3Credentials): Promise<VerifiedKey> {
 
 export function connectionDetails(row: ConnectionRow): MetrcConnectionDetails {
     return {
+        scope: row.scope,
+        userId: row.user_id,
+        t3SeatRegistered: row.t3_seat_registered,
         keyHint: row.api_key_hint,
         mode: row.mode,
         status: row.status,
@@ -252,12 +287,24 @@ export function connectionDetails(row: ConnectionRow): MetrcConnectionDetails {
     };
 }
 
-export async function connectionStatus(companyId: string, canManage: boolean): Promise<MetrcConnectionStatus> {
+/**
+ * The signed-in person, for the personal-connection part of the status. The
+ * seat facts come from utils/metrcAuthz.ts (billing rules); this module only
+ * knows about keys.
+ */
+export interface ConnectionViewer {
+    userId: string;
+    metrcWriteSeat: boolean;
+    canConnectPersonal: boolean;
+}
+
+export async function connectionStatus(companyId: string, canManage: boolean, viewer?: ConnectionViewer): Promise<MetrcConnectionStatus> {
     const creds = await resolveMetrcCredentials(companyId).catch(err => {
         // A row we can no longer decrypt (rotated METRC_CONNECTION_KEY) should show, not 500.
         console.error('metrc connection: could not resolve credentials', err);
         return null;
     });
+    const personalRow = viewer ? await findConnection(companyId, { scope: 'user', userId: viewer.userId }) : null;
     const base: MetrcConnectionStatus = {
         connected: creds !== null,
         source: creds?.source ?? null,
@@ -266,6 +313,9 @@ export async function connectionStatus(companyId: string, canManage: boolean): P
         canManage,
         connection: null,
         env: null,
+        personal: personalRow ? connectionDetails(personalRow) : null,
+        metrcWriteSeat: viewer?.metrcWriteSeat ?? false,
+        canConnectPersonal: viewer?.canConnectPersonal ?? false,
     };
     if (!creds) {
         const row = await findConnection(companyId);

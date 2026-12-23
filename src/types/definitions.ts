@@ -13,6 +13,17 @@ export interface TrimmerProfile {
   invitedAt?: string;
   inviteStatus: InviteStatus;
   createdAt?: string;
+  // Self-serve billing permissions (plan §2.6; migration 074). Optional on the
+  // wire so older API builds and existing fixtures still type-check.
+  /** Licences this person may see; null = every company licence. */
+  licenseScope?: string[] | null;
+  /** May see prices, invoices and other money fields. Defaults true for admin/director. */
+  canViewFinancials?: boolean;
+  /** A director asked for a Metrc Writer seat before the person had a sign-in; granted once they do. */
+  metrcWriteSeatRequested?: boolean;
+  /** Holds a paid Metrc Writer seat (joined from users when userId is set). Toggled only via billing-metrc-seats. */
+  metrcWriteSeat?: boolean;
+  metrcSeatGrantedAt?: string | null;
 }
 
 export interface Trimmer {

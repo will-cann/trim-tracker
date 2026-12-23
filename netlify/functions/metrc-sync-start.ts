@@ -5,12 +5,15 @@ import { jsonResponse as json } from './utils/manifestAuth';
 import { MetrcSyncStore } from './utils/metrcSyncStore';
 import { kickBackgroundSync } from './utils/metrcSyncRunner';
 import { syncGate } from './utils/metrcConnections';
+import { isMetrcSyncBillable } from './utils/metrcAuthz';
 import type { MetrcSyncStartRequest, MetrcSyncStartResponse } from '../../shared/manifest/metrcSync';
 
 /**
  * "Sync now" (and "Dry run") from Settings → Metrc. Director or admin of a
- * company with a Metrc connection. Queues a manual run and kicks the
- * background function; the panel then polls metrc-sync-status to watch it.
+ * company with a Metrc connection whose sync is paid for (a Metrc Writer
+ * seat, a BYO key, the deploy key, or a grandfathered account — see
+ * metrcAuthz.isMetrcSyncBillable; 402 otherwise). Queues a manual run and
+ * kicks the background function; the panel then polls metrc-sync-status.
  */
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method Not Allowed' };
@@ -22,6 +25,8 @@ export const handler: Handler = async (event) => {
 
         const gate = await syncGate(ctx.companyId);
         if (!gate.ok) return json(gate.status, { error: gate.error, code: gate.code });
+        const billable = await isMetrcSyncBillable(ctx.companyId, gate.creds);
+        if (!billable.ok) return json(402, billable.body);
 
         let body: MetrcSyncStartRequest = {};
         try {

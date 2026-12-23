@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { authorizeManifestRequest, jsonResponse as json } from './utils/manifestAuth';
-import { authorize, type Role } from './utils/auth';
+import { authorizeMetrcMutation } from './utils/metrcAuthz';
+import type { MetrcCredentials } from './utils/metrcConnections';
 import {
     t3CreateTransfer,
     t3Destination,
@@ -22,13 +23,18 @@ import type { T3TransferRequest, T3TransferResponse } from '../../shared/manifes
  * scanned packages, through T3. Two-step by design:
  *   submit=false — resolve every id, build the payload, and have T3 validate it
  *                  (static + dynamic). Nothing is written. Works in every T3_MODE.
- *   submit=true  — the same payload is forwarded to Metrc. Refused unless
- *                  T3_MODE is live or sandbox and the caller is a director/admin.
+ *   submit=true  — the same payload is forwarded to Metrc, under the *caller's
+ *                  own* Metrc login. Gated by metrcAuthz.authorizeMetrcMutation:
+ *                  active workspace, a writer role, a paid Metrc Writer seat,
+ *                  a personal connection that allows writes, and the T3
+ *                  permission on the licence. Grandfathered companies and
+ *                  shadow mode skip the billing parts and fall back to the
+ *                  company key.
+ *
+ * Dry runs are open to anyone in a connected company and always use the company key.
  */
 
 const MAX_PACKAGES = 400;
-/** Dry runs are open to anyone in an allowlisted company; writing to Metrc is not. */
-const SUBMIT_ROLE: Role = 'director';
 const LICENSE_RE = /^[A-Z0-9-]{3,32}$/i;
 const MANIFEST_LOOKUP_ATTEMPTS = 3;
 const MANIFEST_LOOKUP_DELAY_MS = 1500;
@@ -100,10 +106,9 @@ export const handler: Handler = async (event) => {
     }
 
     try {
-        const auth = await authorizeManifestRequest(event.headers);
+        const auth = await authorizeManifestRequest(event.headers, { forMutation: true });
         if (!auth.ok) return json(auth.status, { error: auth.error });
-        if (!auth.t3) return json(503, { error: 'No Metrc connection for your company. A director can connect one in Settings → Metrc.', code: 'NOT_CONFIGURED' });
-        const creds = auth.t3;
+        if (!auth.t3 && !auth.personal) return json(503, { error: 'No Metrc connection for your company. A director can connect one in Settings → Metrc.', code: 'NOT_CONFIGURED' });
 
         const startedAt = Date.now();
         const sessionId = sessionIdFromHeaders(event.headers);
@@ -111,16 +116,22 @@ export const handler: Handler = async (event) => {
         if (typeof req === 'string') return json(400, { error: req });
         const eventType = req.submit ? 'transfer_submitted' : 'transfer_validated';
 
+        let creds: MetrcCredentials;
+        if (req.submit) {
+            const gate = await authorizeMetrcMutation(auth.ctx, 'new_transfer', req.licenseNumber);
+            if (!gate.ok) return json(gate.statusCode, gate.body ?? { error: gate.error, code: gate.code });
+            creds = gate.creds;
+        } else {
+            creds = (auth.t3 ?? auth.personal)!;
+        }
+
         return await withT3(creds, async () => {
             const mode = t3Mode();
             if (req.submit && !t3WritesAllowed()) {
                 return json(403, {
-                    error: 'This Metrc connection is read-only: transfers can be validated but not submitted to Metrc. A director can allow submissions in Settings → Metrc.',
+                    error: 'This Metrc connection is read-only: transfers can be validated but not submitted to Metrc. Allow submissions on it in Settings → Metrc.',
                     code: 'READ_ONLY',
                 });
-            }
-            if (req.submit && authorize(auth.ctx, SUBMIT_ROLE)) {
-                return json(403, { error: `Submitting a transfer to Metrc needs the ${SUBMIT_ROLE} or admin role; you are ${auth.ctx.role}.`, code: 'ROLE' });
             }
 
             const logFailure = (errorCode: string, extra: Record<string, unknown> = {}) =>
@@ -137,6 +148,7 @@ export const handler: Handler = async (event) => {
                     details: {
                         mode,
                         submitted: req.submit,
+                        credentialSource: creds.source === 'connection' ? creds.connection.scope : 'env',
                         recipientLicense: req.header.recipientLicense,
                         packageCount: req.packages.length,
                         ...extra,
@@ -221,6 +233,7 @@ export const handler: Handler = async (event) => {
                     details: {
                         mode,
                         submitted: req.submit,
+                        credentialSource: creds.source === 'connection' ? creds.connection.scope : 'env',
                         recipientLicense: built.resolved.recipient.licenseNumber,
                         recipientName: built.resolved.recipient.facilityName,
                         transferType: built.resolved.transferType.name,
