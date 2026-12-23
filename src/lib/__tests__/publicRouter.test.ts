@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchPublicRoute, blogPostPath, demoPath } from '../publicRouter';
+import { matchPublicRoute, blogPostPath, demoPath, PRICING_PATH } from '../publicRouter';
 
 describe('matchPublicRoute', () => {
   it('matches the blog index with or without a trailing slash', () => {
@@ -39,5 +39,18 @@ describe('demo route', () => {
   it('builds CTA links tagged with their source', () => {
     expect(demoPath('hero')).toBe('/demo?from=hero');
     expect(demoPath('blog post')).toBe('/demo?from=blog%20post');
+  });
+});
+
+describe('pricing route', () => {
+  it('matches /pricing with or without a trailing slash', () => {
+    expect(PRICING_PATH).toBe('/pricing');
+    expect(matchPublicRoute('/pricing')).toEqual({ kind: 'pricing' });
+    expect(matchPublicRoute('/pricing/')).toEqual({ kind: 'pricing' });
+  });
+
+  it('does not match look-alike paths', () => {
+    expect(matchPublicRoute('/pricing/plans')).toBeNull();
+    expect(matchPublicRoute('/prices')).toBeNull();
   });
 });

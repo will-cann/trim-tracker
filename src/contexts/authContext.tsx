@@ -17,6 +17,8 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     login: () => void;
+    /** Auth0 Universal Login opened on the sign-up screen (self-serve trial entry). */
+    signup: () => void;
     logout: () => void;
     getToken: () => Promise<string | null>;
 }
@@ -43,6 +45,7 @@ const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
             user,
             loading: false,
             login: () => console.log('Dev bypass: login skipped'),
+            signup: () => console.log('Dev bypass: signup skipped'),
             logout: () => console.log('Dev bypass: logout skipped'),
             getToken: async () => 'dev-bypass-token',
         }}>
@@ -67,6 +70,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const login = () => {
         loginWithRedirect();
+    };
+
+    const signup = () => {
+        loginWithRedirect({ authorizationParams: { screen_hint: 'signup' } });
     };
 
     const logout = () => {
@@ -120,7 +127,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const loading = isLoading || (isAuthenticated && !tokenReady);
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, logout, getToken }}>
+        <AuthContext.Provider value={{ user, loading, login, signup, logout, getToken }}>
             {children}
         </AuthContext.Provider>
     );
