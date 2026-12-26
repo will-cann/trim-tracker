@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Check, Eye } from 'lucide-react';
-import { useAuth } from '../contexts/authContext';
+import {
+  ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, ClipboardList, Eye, LayoutGrid,
+  MessageSquare, Mic, Repeat, ShieldCheck, Users, Scale, Scissors, FlaskConical,
+  Package, ShoppingCart, BarChart3, Sparkles,
+} from 'lucide-react';
 import { ActionPreview } from './ActionPreview';
 import type { ProposedAction } from '../types/definitions';
 import logo from '../assets/logo.png';
@@ -10,9 +13,15 @@ import { Eyebrow } from './public/Eyebrow';
 import { PublicNav } from './public/PublicNav';
 import { PublicFooter } from './public/PublicFooter';
 import { Link } from './public/Link';
+import { useStartTrial } from './public/useStartTrial';
 import { BlogCard } from './Blog/BlogCard';
 import { getLatestPosts } from '../lib/blog';
-import { BLOG_BASE_PATH, demoPath } from '../lib/publicRouter';
+import { BLOG_BASE_PATH, PRICING_PATH, demoPath } from '../lib/publicRouter';
+import {
+  INCLUDED_MONTHLY_MICROCREDITS, METRC_SEAT, PLANS, TRIAL_DAYS, TRIAL_MICROCREDITS, formatCredits,
+} from '../../shared/billing/plans';
+
+const usd = (cents: number) => `$${Math.round(cents / 100)}`;
 
 /* ─── Demo conversation data ─── */
 type DemoStep =
@@ -23,24 +32,54 @@ type DemoStep =
   | { type: 'pause'; ms: number };
 
 const DEMO_SCENARIOS: DemoStep[][] = [
-  // 1. Cultivation
+  // 1. Assign work from a sentence
   [
-    { type: 'user', text: 'Move the OG Kush from veg 2 to flower 1' },
-    { type: 'ai', text: "I'll move all 24 plants and update their phase." },
+    { type: 'user', text: "Have Dana scout Flower 2 for PM before Friday's defoliation. High priority." },
+    { type: 'ai', text: "Creating the task on Dana's list, due Thursday." },
     {
       type: 'actions',
       actions: [
-        { type: 'move_plants', data: { strain: 'OG Kush', fromRoom: 'Veg Room 2', toRoom: 'Flower Room 1', plantCount: 24 } },
+        { type: 'create_human_task', data: { title: 'IPM scout — Flower 2 (PM check)', priority: 'high', category: 'ipm', assignee: 'Dana R.', dueDate: 'Thu' } },
       ],
     },
     { type: 'pause', ms: 2000 },
     { type: 'confirmed' },
     { type: 'pause', ms: 2400 },
   ],
-  // 2. Harvest + voice
+  // 2. Cultivation move with placement
+  [
+    { type: 'user', text: 'Move the OG Kush from Veg 2 to Flower 1, benches 1 and 2' },
+    { type: 'ai', text: "Moving all 24 plants, flipping them to flower and placing them on benches 1–2." },
+    {
+      type: 'actions',
+      actions: [
+        { type: 'move_plants', data: { strain: 'OG Kush', sourceRoomName: 'Veg Room 2', targetRoomName: 'Flower Room 1', plantCount: 24 } },
+      ],
+    },
+    { type: 'pause', ms: 2000 },
+    { type: 'confirmed' },
+    { type: 'pause', ms: 2400 },
+  ],
+  // 3. Ask, then act
+  [
+    { type: 'user', text: "What's overdue in Flower 1?" },
+    { type: 'ai', text: 'Two tasks: trellis layer 2 (Marco, due yesterday) and the week-5 flush check. Want me to reassign the trellis?' },
+    { type: 'user', text: 'Give trellis to Sam, due tomorrow' },
+    { type: 'ai', text: 'Updating the task.' },
+    {
+      type: 'actions',
+      actions: [
+        { type: 'update_human_task', data: { taskTitle: 'Trellis layer 2 — Flower 1', assignee: 'Sam K.', status: 'pending', dueDate: 'Tomorrow' } },
+      ],
+    },
+    { type: 'pause', ms: 2000 },
+    { type: 'confirmed' },
+    { type: 'pause', ms: 2400 },
+  ],
+  // 4. Harvest day by voice
   [
     { type: 'user', text: 'Plant 7 is 512 grams, has some PM' },
-    { type: 'ai', text: 'Logging the weight and flagging contamination.' },
+    { type: 'ai', text: 'Logging the weight and flagging the plant.' },
     {
       type: 'actions',
       actions: [
@@ -52,10 +91,10 @@ const DEMO_SCENARIOS: DemoStep[][] = [
     { type: 'confirmed' },
     { type: 'pause', ms: 2400 },
   ],
-  // 3. Extraction
+  // 5. An SOP starts a real run
   [
-    { type: 'user', text: 'Start a rosin press run with 2kg of Wedding Cake bubble hash' },
-    { type: 'ai', text: 'Spinning up the run from your bubble hash inventory.' },
+    { type: 'user', text: 'Start the Hash to Rosin SOP with 2 kg of Wedding Cake bubble hash' },
+    { type: 'ai', text: 'Starting the run from the template, pulling from your bubble hash inventory.' },
     {
       type: 'actions',
       actions: [
@@ -68,42 +107,6 @@ const DEMO_SCENARIOS: DemoStep[][] = [
             targetProduct: 'live_rosin',
           },
         },
-      ],
-    },
-    { type: 'pause', ms: 2000 },
-    { type: 'confirmed' },
-    { type: 'pause', ms: 2400 },
-  ],
-  // 4. Ordering
-  [
-    { type: 'user', text: 'Create a PO for Pacific Roots — 10 cases of rockwool, 5 cases of nutrients' },
-    { type: 'ai', text: 'Drafting the purchase order.' },
-    {
-      type: 'actions',
-      actions: [
-        {
-          type: 'create_order',
-          data: {
-            vendor: 'Pacific Roots Supply',
-            items: '10 cs Rockwool Cubes, 5 cs Bloom Nutrients',
-            status: 'draft',
-          },
-        },
-      ],
-    },
-    { type: 'pause', ms: 2000 },
-    { type: 'confirmed' },
-    { type: 'pause', ms: 2400 },
-  ],
-  // 5. Packaging
-  [
-    { type: 'user', text: 'Create a 1lb flower package from the Gelato harvest, tag it METRC-001234' },
-    { type: 'ai', text: 'Creating the package and assigning the tag.' },
-    {
-      type: 'actions',
-      actions: [
-        { type: 'create_package', data: { strain: 'Gelato', packageType: 'flower', weight: 453.6, harvestName: 'Gelato Harvest #2' } },
-        { type: 'assign_tag', data: { tagId: '1A40-METRC-001234', target: 'package' } },
       ],
     },
     { type: 'pause', ms: 2000 },
@@ -142,7 +145,7 @@ const AIChatDemo: React.FC = () => {
     if (step.type === 'user' || step.type === 'ai') {
       setIsTyping(true);
       let charIndex = 0;
-      const speed = step.type === 'user' ? 30 : 18;
+      const speed = step.type === 'user' ? 28 : 16;
 
       const typeInterval = setInterval(() => {
         if (charIndex <= step.text.length) {
@@ -193,7 +196,6 @@ const AIChatDemo: React.FC = () => {
   return (
     <div className="w-full max-w-lg">
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06)' }}>
-        {/* Toolbar */}
         <div className="flex items-center gap-2 px-5 py-3.5 border-b border-gray-100">
           <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center overflow-hidden">
             <img src={logo} alt="" className="w-4 h-4 object-contain brightness-0 invert" />
@@ -205,7 +207,6 @@ const AIChatDemo: React.FC = () => {
           </div>
         </div>
 
-        {/* Messages area */}
         <div ref={containerRef} className="px-5 py-5 space-y-3 min-h-[320px] max-h-[380px] overflow-y-auto scrollbar-hide">
           {messages.map((msg, i) => (
             <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
@@ -263,13 +264,10 @@ const AIChatDemo: React.FC = () => {
           )}
         </div>
 
-        {/* Input bar */}
         <div className="px-4 pb-4">
           <div className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3">
-            <svg className="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-            </svg>
-            <span className="text-sm text-gray-300 select-none">Talk or type a command...</span>
+            <Mic className="w-4 h-4 text-emerald-500 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span className="text-sm text-gray-300 select-none">Talk or type — assign, move, log, ask…</span>
           </div>
         </div>
       </div>
@@ -277,25 +275,26 @@ const AIChatDemo: React.FC = () => {
   );
 };
 
-/* ─── Static UI mockup components ─── */
+/* ─── Static UI mockups ─── */
 
 const MockRoomCard: React.FC<{
   name: string; phase: string; strain: string; plants: number;
-  health: number; daysLeft?: number; phaseColor: string;
-}> = ({ name, phase, strain, plants, health, daysLeft, phaseColor }) => (
+  health: number; day?: string; phaseColor: string;
+}> = ({ name, phase, strain, plants, health, day, phaseColor }) => (
   <div className={`border rounded-xl p-4 bg-white ${health >= 90 ? 'border-gray-200' : health >= 70 ? 'border-amber-300' : 'border-red-300'}`}>
     <div className="flex items-center justify-between mb-3">
       <span className="text-sm font-bold text-gray-900">{name}</span>
       <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${phaseColor}`}>{phase}</span>
     </div>
-    <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
-      <span>{strain}</span>
-      <span className="text-gray-200">|</span>
-      <span>{plants} plants</span>
-      {daysLeft != null && <>
-        <span className="text-gray-200">|</span>
-        <span>~{daysLeft}d left</span>
-      </>}
+    <div className="text-xs text-gray-400 mb-3">
+      <div className="truncate">{strain}</div>
+      <div className="flex items-center gap-2 whitespace-nowrap">
+        <span>{plants} plants</span>
+        {day && <>
+          <span className="text-gray-200">|</span>
+          <span>{day}</span>
+        </>}
+      </div>
     </div>
     <div className="flex items-center gap-2">
       <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -311,436 +310,251 @@ const MockRoomCard: React.FC<{
   </div>
 );
 
-const MockTrimProgress: React.FC = () => {
-  const segments = [
-    { label: 'Flower', grams: 1842, color: 'bg-emerald-500', pct: 48 },
-    { label: 'Shake', grams: 624, color: 'bg-amber-500', pct: 16 },
-    { label: 'Trim', grams: 312, color: 'bg-blue-500', pct: 8 },
-    { label: 'Waste', grams: 198, color: 'bg-red-400', pct: 5 },
-    { label: 'Remaining', grams: 884, color: 'bg-gray-200', pct: 23 },
-  ];
+/** Flower Room 2 as the map view sees it: 4 benches × 8 positions, a wet corner lighting up. */
+const MockRoomGrid: React.FC = () => {
+  const risk: Record<string, number> = {
+    '2-5': 0.35, '2-6': 0.55, '2-7': 0.8, '3-5': 0.45, '3-6': 0.9, '3-7': 1, '3-8': 0.6, '1-7': 0.2,
+  };
+  const benches = [1, 2, 3, 4];
+  const positions = [1, 2, 3, 4, 5, 6, 7, 8];
   return (
     <div>
-      <div className="grid grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <div className="text-sm font-black text-gray-900">Flower Room 2 — map</div>
+          <div className="text-[11px] text-gray-400">OG Kush · day 38 of 63 · 4 benches × 8</div>
+        </div>
+        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-50 text-amber-600">3 active events</span>
+      </div>
+      <div className="space-y-1.5 max-w-xl">
+        {benches.map((b) => (
+          <div key={b} className="flex items-center gap-2">
+            <span className="w-7 text-[10px] font-bold text-gray-300 tabular-nums">B{b}</span>
+            <div className="flex-1 grid grid-cols-8 gap-1.5">
+              {positions.map((p) => {
+                const r = risk[`${b}-${p}`] ?? 0;
+                const bg = r === 0 ? 'rgba(59,181,112,0.14)' : `rgba(223,91,89,${0.15 + r * 0.65})`;
+                return (
+                  <div
+                    key={p}
+                    className="h-8 sm:h-9 rounded-md border flex items-center justify-center"
+                    style={{ background: bg, borderColor: r >= 0.8 ? 'rgba(223,91,89,0.6)' : 'rgba(0,0,0,0.05)' }}
+                    aria-hidden="true"
+                  >
+                    {r >= 0.8 && <span className="w-1.5 h-1.5 rounded-full bg-white/90" />}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid sm:grid-cols-3 gap-2">
         {[
-          { label: 'Start Weight', value: '3,860g', color: 'text-gray-900' },
-          { label: 'Flower', value: '1,842g', color: 'text-emerald-600' },
-          { label: 'Shake', value: '624g', color: 'text-amber-600' },
-          { label: 'Trim', value: '312g', color: 'text-blue-600' },
-          { label: 'Waste', value: '198g', color: 'text-red-500' },
-          { label: 'Trimmers', value: '6', color: 'text-gray-900' },
-        ].map((s) => (
-          <div key={s.label} className="bg-gray-50 rounded-lg px-3 py-2.5">
-            <div className={`text-base font-black tabular-nums ${s.color}`}>{s.value}</div>
-            <div className="text-[10px] text-gray-400 font-medium mt-0.5">{s.label}</div>
+          { label: 'Cull', detail: 'B3-6, B3-7', tone: 'text-red-600 bg-red-50' },
+          { label: 'Isolate', detail: 'B2-7, B3-8 → Flower 3', tone: 'text-amber-600 bg-amber-50' },
+          { label: 'Leave empty at flip', detail: 'B3-5 … B3-8', tone: 'text-gray-600 bg-gray-100' },
+        ].map((m) => (
+          <div key={m.label} className="rounded-lg bg-gray-50 px-3 py-2">
+            <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${m.tone}`}>{m.label}</span>
+            <div className="text-[11px] font-bold text-gray-700 mt-1 tabular-nums">{m.detail}</div>
           </div>
         ))}
       </div>
-      <div className="flex h-3 rounded-full overflow-hidden mb-2.5">
-        {segments.map((seg) => (
-          <div key={seg.label} className={`${seg.color}`} style={{ width: `${seg.pct}%` }} />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {segments.map((seg) => (
-          <div key={seg.label} className="flex items-center gap-1.5">
-            <div className={`w-2 h-2 rounded-full ${seg.color}`} />
-            <span className="text-[11px] text-gray-400">{seg.label}</span>
-            <span className="text-[11px] font-bold text-gray-600 tabular-nums">{seg.grams.toLocaleString()}g</span>
-          </div>
-        ))}
-      </div>
+      <p className="mt-3 text-[11px] text-gray-400">Same corner flagged last cycle. History survives the harvest.</p>
     </div>
   );
 };
 
-const MockHarvestStats: React.FC = () => {
-  const stages = [
-    { label: 'Planning', count: 2, color: 'bg-gray-300' },
-    { label: 'Cutting', count: 1, color: 'bg-amber-400' },
-    { label: 'Submitted', count: 3, color: 'bg-blue-400' },
-    { label: 'Hanging', count: 4, color: 'bg-emerald-500', active: true },
-    { label: 'Bucking', count: 2, color: 'bg-emerald-400' },
-    { label: 'Completed', count: 6, color: 'bg-gray-400' },
-  ];
-  return (
-    <div>
-      {/* 6-stage kanban strip */}
-      <div className="flex items-end gap-1 mb-4">
-        {stages.map((stage, i) => (
-          <React.Fragment key={stage.label}>
-            <div className="flex-1 min-w-0">
-              <div className={`text-[9px] font-bold uppercase tracking-wider mb-1 truncate ${stage.active ? 'text-emerald-600' : 'text-gray-300'}`}>{stage.label}</div>
-              <div className={`h-12 rounded-lg ${stage.active ? 'ring-2 ring-emerald-300 ring-offset-1' : ''} ${stage.color} flex items-center justify-center`}>
-                <span className="text-base font-black text-white tabular-nums">{stage.count}</span>
-              </div>
-            </div>
-            {i < stages.length - 1 && (
-              <svg className="w-2 h-2 text-gray-200 mb-3.5 shrink-0" viewBox="0 0 8 8" fill="currentColor">
-                <path d="M2 1l4 3-4 3z" />
-              </svg>
-            )}
-          </React.Fragment>
-        ))}
-      </div>
-      {/* Stats row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        {[
-          { label: 'Plants weighed', value: '12 / 36', sub: 'Wedding Cake' },
-          { label: 'Wet weight', value: '5,832g', sub: '+486g avg' },
-          { label: 'Dry split', value: '60%', sub: '3,499g → Dry A' },
-          { label: 'Frozen split', value: '40%', sub: '2,333g → Freezer 1' },
-        ].map((s) => (
-          <div key={s.label} className="bg-gray-50 rounded-lg px-3 py-2.5">
-            <div className="text-base font-black text-gray-900 tabular-nums">{s.value}</div>
-            <div className="text-[10px] text-gray-400">{s.sub}</div>
-            <div className="text-[10px] text-gray-300 font-medium mt-0.5 uppercase tracking-wider">{s.label}</div>
-          </div>
-        ))}
-      </div>
-      {/* Voice weight entries */}
-      <div className="space-y-1">
-        {[
-          { plant: 'Plant #7', weight: '512g', flag: 'PM (minor)', time: '2:14 PM' },
-          { plant: 'Plant #8', weight: '478g', flag: null, time: '2:18 PM' },
-          { plant: 'Plant #9', weight: '496g', flag: null, time: '2:23 PM' },
-        ].map((entry) => (
-          <div key={entry.plant} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg">
-            <div className="flex items-center gap-2">
-              <svg className="w-3 h-3 text-emerald-500" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-              </svg>
-              <span className="text-xs font-bold text-gray-700">{entry.plant}</span>
-              {entry.flag && (
-                <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-amber-600">{entry.flag}</span>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-[10px] text-gray-300 tabular-nums">{entry.time}</span>
-              <span className="text-xs font-black text-gray-900 tabular-nums">{entry.weight}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-const MockExtractionRun: React.FC = () => {
-  const steps = [
-    { num: 1, label: 'Bubble Wash', input: '2,400g', output: '218g', duration: '32 min', status: 'complete' as const },
-    { num: 2, label: 'Freeze Dry', input: '218g', output: '184g', duration: '18 hr', status: 'complete' as const },
-    { num: 3, label: 'Rosin Press', input: '184g', output: '121g', duration: '24 min', status: 'active' as const },
-    { num: 4, label: 'Jar Cure', input: '121g', output: '—', duration: '72 hr', status: 'pending' as const },
-    { num: 5, label: 'Cart Fill', input: '121g', output: '240', duration: '45 min', status: 'pending' as const },
+/** A cultivation SOP as the builder shows it: tracks down the side, weeks across, phases on top. */
+const MockSOPCalendar: React.FC = () => {
+  const weeks = 10;
+  const tracks: { name: string; color: string; events: { label: string; start: number; span: number; critical?: boolean }[] }[] = [
+    { name: 'Feeding', color: 'bg-emerald-500', events: [
+      { label: 'Veg A', start: 1, span: 3 }, { label: 'Bloom 1', start: 4, span: 3 }, { label: 'Bloom 2', start: 7, span: 2 }, { label: 'Flush', start: 9, span: 2, critical: true },
+    ] },
+    { name: 'IPM', color: 'bg-blue-500', events: [
+      { label: 'Scout + foliar · weekly', start: 1, span: 6 }, { label: 'Scout only', start: 7, span: 4 },
+    ] },
+    { name: 'Training', color: 'bg-amber-500', events: [
+      { label: 'Top', start: 2, span: 1 }, { label: 'Trellis 1', start: 4, span: 1 }, { label: 'Defoliate', start: 6, span: 1, critical: true }, { label: 'Trellis 2', start: 7, span: 1 },
+    ] },
+    { name: 'Environment', color: 'bg-violet-500', events: [
+      { label: '78°F · 65% RH', start: 1, span: 3 }, { label: '76°F · 55%', start: 4, span: 4 }, { label: '72°F · 45%', start: 8, span: 3 },
+    ] },
   ];
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
         <div>
-          <div className="text-sm font-black text-gray-900">Wedding Cake — Live Rosin Run</div>
-          <div className="text-[11px] text-gray-400">R-018 &middot; SOP: Hash to Rosin &middot; Started 9:42 AM</div>
-        </div>
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600">In Progress</span>
-      </div>
-      <div className="space-y-1.5 mb-4">
-        {steps.map((step) => {
-          const isComplete = step.status === 'complete';
-          const isActive = step.status === 'active';
-          return (
-            <div key={step.num} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border ${isActive ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-100 bg-white'}`}>
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                isComplete ? 'bg-emerald-500 text-white' :
-                isActive ? 'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-300' :
-                'bg-gray-100 text-gray-400'
-              }`}>
-                {isComplete ? '\u2713' : step.num}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className={`text-xs font-bold ${step.status === 'pending' ? 'text-gray-400' : 'text-gray-800'}`}>{step.label}</div>
-                <div className="text-[10px] text-gray-300 tabular-nums">{step.duration}</div>
-              </div>
-              <div className="flex items-center gap-2 text-[11px] tabular-nums shrink-0">
-                <span className={step.status === 'pending' ? 'text-gray-300' : 'text-gray-500'}>{step.input}</span>
-                <svg className="w-2.5 h-2.5 text-gray-300" viewBox="0 0 8 8" fill="currentColor"><path d="M2 1l4 3-4 3z" /></svg>
-                <span className={`font-black ${isComplete || isActive ? 'text-emerald-600' : 'text-gray-300'}`}>{step.output}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="bg-gray-50 rounded-lg px-4 py-3 flex items-center justify-between">
-        <div>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Projected yield</div>
-          <div className="text-[11px] text-gray-500">Live rosin from fresh frozen</div>
-        </div>
-        <div className="text-right">
-          <div className="text-2xl font-black text-emerald-600 tabular-nums leading-none">5.04<span className="text-base">%</span></div>
-          <div className="text-[10px] text-gray-400 mt-0.5 tabular-nums">121g / 2,400g</div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const MockPackages: React.FC = () => {
-  const packages = [
-    { strain: 'Wedding Cake', type: 'Flower', typeColor: 'bg-emerald-50 text-emerald-700', weight: '1 lb', tag: '1A40...3F22', state: 'R&D Hold', stateColor: 'text-amber-600 bg-amber-50' },
-    { strain: 'Gelato', type: 'Live Rosin', typeColor: 'bg-blue-50 text-blue-700', weight: '8 g', tag: '1A40...8B11', state: 'Passing', stateColor: 'text-emerald-600 bg-emerald-50' },
-    { strain: 'GDP', type: 'Pre-Roll', typeColor: 'bg-violet-50 text-violet-700', weight: '100 ct', tag: '1A40...0A4D', state: 'Released', stateColor: 'text-emerald-600 bg-emerald-50' },
-    { strain: 'OG Kush', type: 'Trim Run', typeColor: 'bg-amber-50 text-amber-700', weight: '30 g', tag: '1A40...4422', state: 'Trade Sample', stateColor: 'text-blue-600 bg-blue-50' },
-  ];
-  return (
-    <div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        {[
-          { label: 'Active', value: '186', color: 'text-gray-900' },
-          { label: 'Released', value: '128', color: 'text-emerald-600' },
-          { label: 'On hold', value: '42', color: 'text-amber-600' },
-          { label: 'Lab pending', value: '16', color: 'text-blue-600' },
-        ].map((s) => (
-          <div key={s.label} className="bg-gray-50 rounded-lg px-3 py-2.5">
-            <div className={`text-base font-black tabular-nums ${s.color}`}>{s.value}</div>
-            <div className="text-[10px] text-gray-400 font-medium mt-0.5 uppercase tracking-wider">{s.label}</div>
-          </div>
-        ))}
-      </div>
-      <div className="space-y-1.5">
-        {packages.map((pkg) => (
-          <div key={pkg.tag} className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-gray-100 bg-white">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-black text-gray-900">{pkg.strain}</span>
-                <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${pkg.typeColor}`}>{pkg.type}</span>
-              </div>
-              <div className="flex items-center gap-2 text-[10px] text-gray-400">
-                <span className="font-bold tracking-wider">METRC</span>
-                <span className="tabular-nums">{pkg.tag}</span>
-              </div>
-            </div>
-            <div className="text-xs font-bold text-gray-700 tabular-nums shrink-0">{pkg.weight}</div>
-            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${pkg.stateColor}`}>{pkg.state}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-const MockOrderingPO: React.FC = () => {
-  const stores = ['DT', 'STL', 'CWE', 'KC'];
-  const items = [
-    { name: 'Rockwool Cubes 6"', unit: 'case', qty: [10, 8, 6, 4] },
-    { name: 'Bloom Nutrients 5G', unit: 'bag', qty: [2, 2, 1, 1] },
-    { name: 'pH Down 1G', unit: 'bottle', qty: [4, 4, 2, 2] },
-    { name: 'Soft-Tie 200ct', unit: 'roll', qty: [6, 4, 4, 2] },
-  ];
-  const totals = stores.map((_, i) => items.reduce((sum, item) => sum + item.qty[i], 0));
-  const grand = totals.reduce((a, b) => a + b, 0);
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <div className="text-sm font-black text-gray-900">PO-2026-041</div>
-          <div className="text-[11px] text-gray-400">Pacific Roots Supply &middot; Lead 5d &middot; ETA Apr 12</div>
-        </div>
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-blue-50 text-blue-600">Sent</span>
-      </div>
-      <div className="border border-gray-100 rounded-lg overflow-hidden">
-        <div className="flex items-center bg-gray-50 px-3 py-2">
-          <div className="flex-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">Item</div>
-          {stores.map((s) => (
-            <div key={s} className="w-10 text-right text-[10px] font-bold uppercase tracking-wider text-gray-400 tabular-nums">{s}</div>
-          ))}
-        </div>
-        {items.map((item) => (
-          <div key={item.name} className="flex items-center px-3 py-2 border-t border-gray-100">
-            <div className="flex-1 min-w-0">
-              <div className="text-xs font-bold text-gray-800 truncate">{item.name}</div>
-              <div className="text-[10px] text-gray-300">{item.unit}</div>
-            </div>
-            {item.qty.map((q, i) => (
-              <div key={i} className="w-10 text-right text-xs font-bold text-gray-700 tabular-nums">{q}</div>
-            ))}
-          </div>
-        ))}
-        <div className="flex items-center px-3 py-2 border-t border-gray-200 bg-gray-50">
-          <div className="flex-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Cases</div>
-          {totals.map((t, i) => (
-            <div key={i} className="w-10 text-right text-xs font-black text-gray-900 tabular-nums">{t}</div>
-          ))}
-        </div>
-      </div>
-      <div className="flex items-center justify-between mt-3 px-1">
-        <span className="text-[11px] text-gray-400">4 line items &middot; 4 stores</span>
-        <span className="text-sm font-black text-gray-900 tabular-nums">{grand} cases total</span>
-      </div>
-    </div>
-  );
-};
-
-const MockSOPEditor: React.FC = () => {
-  const steps = [
-    { num: 1, label: 'Defoliation', duration: '45 min', assignee: 'Cultivation Lead', status: 'complete' },
-    { num: 2, label: 'Chop & Hang', duration: '2 hr', assignee: 'Harvest Crew', status: 'complete' },
-    { num: 3, label: 'Weigh Wet Plants', duration: '30 min', assignee: 'Harvest Lead', status: 'active' },
-    { num: 4, label: 'Allocate Dry vs Frozen', duration: '15 min', assignee: 'AI + Manager', status: 'pending' },
-    { num: 5, label: 'Log in Compliance System', duration: '10 min', assignee: 'AI Auto-exec', status: 'pending' },
-  ];
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <div className="text-sm font-black text-gray-900">Harvest Day SOP</div>
-          <div className="text-[11px] text-gray-400">5 steps &middot; ~3.5 hr total &middot; Auto-generates tasks</div>
+          <div className="text-sm font-black text-gray-900">OG Kush — standard cycle</div>
+          <div className="text-[11px] text-gray-400">Cultivation SOP · 3 wk veg · 7 wk flower · 4 tracks</div>
         </div>
         <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-violet-50 text-violet-600">Template</span>
       </div>
-      <div className="space-y-1.5">
-        {steps.map((step) => (
-          <div key={step.num} className={`flex items-center gap-3 px-3 py-2 rounded-lg border ${
-            step.status === 'active' ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-100 bg-white'
-          }`}>
-            <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-              step.status === 'complete' ? 'bg-emerald-500 text-white' :
-              step.status === 'active' ? 'bg-emerald-100 text-emerald-700 ring-2 ring-emerald-300' :
-              'bg-gray-100 text-gray-400'
-            }`}>
-              {step.status === 'complete' ? '\u2713' : step.num}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className={`text-xs font-bold ${step.status === 'pending' ? 'text-gray-400' : 'text-gray-800'}`}>{step.label}</div>
-              <div className="text-[10px] text-gray-300">{step.assignee}</div>
-            </div>
-            <span className="text-[10px] font-bold text-gray-300 tabular-nums shrink-0">{step.duration}</span>
-            {step.assignee.includes('AI') && (
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-500 shrink-0">AI</span>
-            )}
-          </div>
-        ))}
+      <div className="overflow-hidden">
+        <div className="grid items-center gap-y-1.5" style={{ gridTemplateColumns: `5.5rem repeat(${weeks}, minmax(0, 1fr))`, columnGap: '3px' }}>
+          <div />
+          <div className="rounded-md bg-blue-50 text-blue-600 text-[9px] font-bold uppercase tracking-wider text-center py-1" style={{ gridColumn: '2 / span 3' }}>Veg</div>
+          <div className="rounded-md bg-emerald-50 text-emerald-600 text-[9px] font-bold uppercase tracking-wider text-center py-1" style={{ gridColumn: '5 / span 7' }}>Flower</div>
+          <div />
+          {Array.from({ length: weeks }, (_, i) => (
+            <div key={i} className="text-center text-[9px] font-bold text-gray-300 tabular-nums">W{i + 1}</div>
+          ))}
+          {tracks.map((t) => (
+            <React.Fragment key={t.name}>
+              <div className="flex items-center gap-1.5 pr-2">
+                <span className={`w-1.5 h-1.5 rounded-full ${t.color}`} />
+                <span className="text-[11px] font-bold text-gray-700 truncate">{t.name}</span>
+              </div>
+              <div className="relative h-7" style={{ gridColumn: `2 / span ${weeks}` }}>
+                <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))`, gridTemplateRows: '1fr', columnGap: '3px' }}>
+                  {Array.from({ length: weeks }, (_, i) => (
+                    <div key={i} className="rounded-md bg-gray-50" style={{ gridColumn: `${i + 1} / span 1`, gridRow: 1 }} />
+                  ))}
+                  {t.events.map((e) => (
+                    <div
+                      key={e.label + e.start}
+                      className={`relative h-7 rounded-md px-2 flex items-center text-[10px] font-bold text-white truncate ${t.color} ${e.critical ? 'ring-2 ring-red-300 ring-offset-1' : ''}`}
+                      style={{ gridColumn: `${e.start} / span ${e.span}`, gridRow: 1 }}
+                      title={e.label}
+                    >
+                      <span className="truncate">{e.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
       </div>
-      <div className="mt-3 flex items-center gap-2 text-[11px] text-gray-300">
-        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-        </svg>
-        <span>&quot;Run the Harvest Day SOP for Wedding Cake&quot; — AI generates all tasks automatically</span>
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-gray-400">
+        <span className="inline-flex items-center gap-1.5"><Repeat className="w-3 h-3" aria-hidden="true" /> Recurrence</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm ring-2 ring-red-300 ring-offset-1" aria-hidden="true" /> Critical step</span>
+        <span className="inline-flex items-center gap-1.5"><Package className="w-3 h-3" aria-hidden="true" /> Supplies on events</span>
+        <span className="inline-flex items-center gap-1.5"><Sparkles className="w-3 h-3" aria-hidden="true" /> Presets to start from</span>
       </div>
     </div>
   );
 };
 
-const MockReportsChart: React.FC = () => {
-  const bars = [
-    { label: 'Mon', flower: 62, trim: 18 },
-    { label: 'Tue', flower: 78, trim: 24 },
-    { label: 'Wed', flower: 54, trim: 14 },
-    { label: 'Thu', flower: 85, trim: 28 },
-    { label: 'Fri', flower: 92, trim: 32 },
+const Avatar: React.FC<{ initials: string; tone: string }> = ({ initials, tone }) => (
+  <span className={`w-6 h-6 rounded-full text-[9px] font-black flex items-center justify-center shrink-0 ${tone}`} aria-hidden="true">{initials}</span>
+);
+
+/** The task list a cultivation lead opens at 7am. */
+const MockTaskBoard: React.FC = () => {
+  const tasks = [
+    { title: 'IPM scout — Flower 2 (PM check)', who: 'DR', tone: 'bg-emerald-100 text-emerald-700', due: 'Today', priority: 'High', pTone: 'bg-red-50 text-red-600', origin: 'voice', hybrid: 'Log health events' },
+    { title: 'Trellis layer 2 — Flower 1', who: 'SK', tone: 'bg-blue-100 text-blue-700', due: 'Tomorrow', priority: 'Medium', pTone: 'bg-amber-50 text-amber-600', origin: 'chat' },
+    { title: 'Defoliation — Flower 2, benches 3–4', who: 'B', tone: 'bg-violet-100 text-violet-700', due: 'Fri', priority: 'Medium', pTone: 'bg-amber-50 text-amber-600', origin: 'sop' },
+    { title: 'Reorder rockwool — par level hit', who: 'MA', tone: 'bg-amber-100 text-amber-700', due: 'Mon', priority: 'Low', pTone: 'bg-gray-100 text-gray-500', origin: 'supplies', hybrid: 'Draft PO' },
+    { title: 'Week-5 flush check — Flower 1', who: 'DR', tone: 'bg-emerald-100 text-emerald-700', due: 'Done 9:12 AM', priority: 'Done', pTone: 'bg-emerald-50 text-emerald-600', origin: 'sop', done: true },
   ];
-  const maxVal = 100;
+  const originIcon = (o: string) => {
+    if (o === 'voice') return <Mic className="w-3 h-3" aria-hidden="true" />;
+    if (o === 'chat') return <MessageSquare className="w-3 h-3" aria-hidden="true" />;
+    if (o === 'sop') return <BookOpen className="w-3 h-3" aria-hidden="true" />;
+    return <Package className="w-3 h-3" aria-hidden="true" />;
+  };
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2 mb-5">
+      <div className="flex items-center justify-between mb-4 gap-3">
+        <div className="flex items-center gap-1 text-[11px] font-bold shrink-0">
+          {['Cards', 'Table', 'Calendar'].map((v, i) => (
+            <span key={v} className={`px-2.5 py-1 rounded-md ${i === 1 ? 'bg-gray-900 text-white' : 'text-gray-400'}`}>{v}</span>
+          ))}
+        </div>
+        <span className="hidden sm:block text-[10px] font-bold text-gray-400 text-right">Saved view · <span className="text-gray-700">Cultivation — this week</span></span>
+      </div>
+      <div className="grid grid-cols-3 gap-2 mb-4">
         {[
-          { label: 'Avg g/hr', value: '142', color: 'text-emerald-600 bg-emerald-50' },
-          { label: 'Total LBs', value: '18.4', color: 'text-blue-600 bg-blue-50' },
-          { label: 'Labor Hours', value: '86.5', color: 'text-amber-600 bg-amber-50' },
-        ].map((m) => (
-          <div key={m.label} className={`rounded-lg px-3 py-2.5 ${m.color.split(' ')[1]}`}>
-            <div className={`text-lg font-black tabular-nums ${m.color.split(' ')[0]}`}>{m.value}</div>
-            <div className="text-[10px] text-gray-400 font-medium">{m.label}</div>
+          { label: 'Due today', value: '6', color: 'text-gray-900' },
+          { label: 'Overdue', value: '1', color: 'text-red-500' },
+          { label: 'Done this week', value: '38', color: 'text-emerald-600' },
+        ].map((s) => (
+          <div key={s.label} className="bg-gray-50 rounded-lg px-3 py-2">
+            <div className={`text-base font-black tabular-nums ${s.color}`}>{s.value}</div>
+            <div className="text-[10px] text-gray-400 font-medium">{s.label}</div>
           </div>
         ))}
       </div>
-      <div className="flex items-end gap-2 h-28 px-1">
-        {bars.map((bar) => (
-          <div key={bar.label} className="flex-1 flex flex-col items-center gap-1">
-            <div className="w-full flex flex-col items-center justify-end" style={{ height: '100px' }}>
-              <div className="w-full flex flex-col items-stretch">
-                <div
-                  className="bg-emerald-400 rounded-t"
-                  style={{ height: `${(bar.flower / maxVal) * 80}px` }}
-                />
-                <div
-                  className="bg-blue-400 rounded-b"
-                  style={{ height: `${(bar.trim / maxVal) * 80}px` }}
-                />
+      <div className="space-y-1.5">
+        {tasks.map((t) => (
+          <div key={t.title} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border ${t.done ? 'border-gray-100 bg-gray-50/60' : 'border-gray-100 bg-white'}`}>
+            <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${t.done ? 'border-emerald-500 bg-emerald-500' : 'border-gray-300'}`} aria-hidden="true">
+              {t.done && <Check className="w-2.5 h-2.5 text-white" strokeWidth={4} />}
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className={`text-xs font-bold truncate ${t.done ? 'text-gray-400 line-through' : 'text-gray-800'}`}>{t.title}</div>
+              <div className="flex items-center gap-2 mt-0.5 text-[10px] text-gray-400">
+                <span className="inline-flex items-center gap-1">{originIcon(t.origin)}</span>
+                <span className="tabular-nums">{t.due}</span>
+                {t.hybrid && (
+                  <span className="inline-flex items-center gap-1 text-violet-600 font-bold">
+                    <ChevronRight className="w-3 h-3" aria-hidden="true" /> on complete: {t.hybrid}
+                  </span>
+                )}
               </div>
             </div>
-            <span className="text-[10px] text-gray-400">{bar.label}</span>
+            <span className={`hidden sm:inline text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${t.pTone}`}>{t.priority}</span>
+            <Avatar initials={t.who} tone={t.tone} />
           </div>
         ))}
-      </div>
-      <div className="flex justify-center gap-4 mt-3">
-        <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-emerald-400" /><span className="text-[11px] text-gray-400">Flower (lbs)</span></div>
-        <div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-blue-400" /><span className="text-[11px] text-gray-400">Trim (lbs)</span></div>
       </div>
     </div>
   );
 };
 
-const MockAmbientStream: React.FC = () => {
-  const utterances = [
-    { time: '2:14', text: 'plant seven came in at five twelve, has a little PM on the lower fans' },
-    { time: '2:17', text: 'plant eight is four seventy eight, looks clean' },
-    { time: '2:19', text: "that's batch one done, taking a fifteen" },
-    { time: '2:34', text: 'order forty cases of rockwool from pacific for next week' },
-  ];
-  const actions = [
-    { label: 'Record weight', detail: 'Plant #7 — 512g', accent: 'border-l-emerald-500' },
-    { label: 'Flag contamination', detail: 'Plant #7 — Powdery mildew (minor)', accent: 'border-l-amber-500' },
-    { label: 'Record weight', detail: 'Plant #8 — 478g', accent: 'border-l-emerald-500' },
-    { label: 'Session break', detail: 'Wedding Cake #2 — 15 min', accent: 'border-l-blue-500' },
+/** Read-only questions the AI answers from the same records the tasks and SOPs write. */
+const MockAskAnything: React.FC = () => {
+  const qa = [
+    {
+      q: "Where's the PM pressure this cycle?",
+      a: 'Flower 2, bench 3, positions 5–8: three active events, the same corner that flagged in September. Risk 0.71. I can isolate B3-6 and B3-7 to Flower 3 and leave that row empty at the next flip.',
+      tool: 'hot spots',
+    },
+    {
+      q: 'How did trim throughput move last week?',
+      a: '142 g/hr average, up 9% on the prior week. Labor cost per pound is down to $61. Tuesday was the slow day: two new trimmers on GDP.',
+      tool: 'facility metrics',
+    },
   ];
   return (
-    <div className="grid lg:grid-cols-2 gap-6">
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <div className="relative">
-            <div className="w-2 h-2 rounded-full bg-red-500" />
-            <div className="absolute inset-0 w-2 h-2 rounded-full bg-red-500 animate-ping" />
-          </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-red-500">Listening</span>
-          <span className="text-[10px] text-gray-300 ml-auto tabular-nums">02:14:32 elapsed</span>
-        </div>
-        <div className="space-y-1.5">
-          {utterances.map((u, i) => (
-            <div key={i} className="flex gap-3 px-3 py-2.5 rounded-lg bg-gray-50">
-              <span className="text-[10px] font-bold text-gray-300 tabular-nums shrink-0 mt-0.5">{u.time}</span>
-              <span className="text-xs text-gray-700 leading-relaxed flex-1 italic">&ldquo;{u.text}&rdquo;</span>
+    <div>
+      <div className="space-y-4">
+        {qa.map((item) => (
+          <div key={item.q}>
+            <div className="flex justify-end mb-2">
+              <div className="max-w-[85%] bg-gray-900 text-white text-sm px-4 py-2.5 rounded-2xl rounded-br-md">{item.q}</div>
             </div>
-          ))}
-          <div className="flex items-center gap-3 px-3 py-3 rounded-lg bg-emerald-50/60 border border-emerald-100">
-            <div className="flex items-end gap-0.5 h-4">
-              {[40, 80, 100, 60, 90, 50, 95, 65, 75].map((h, i) => (
-                <div
-                  key={i}
-                  className="w-0.5 bg-emerald-500 rounded-full"
-                  style={{ height: `${h}%`, animation: `voiceWave 1s ease-in-out ${i * 0.08}s infinite alternate` }}
-                />
-              ))}
+            <div className="flex justify-start">
+              <div className="max-w-[92%] bg-gray-50 text-gray-800 text-sm leading-relaxed px-4 py-3 rounded-2xl rounded-bl-md">
+                {item.a}
+                <div className="mt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">read from {item.tool} · no changes made</div>
+              </div>
             </div>
-            <span className="text-[11px] text-emerald-700 italic">capturing...</span>
           </div>
-        </div>
+        ))}
       </div>
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Queued</span>
-          <span className="text-[10px] text-gray-300 ml-auto">4 actions &middot; 1 needs review</span>
-        </div>
-        <div className="space-y-1.5">
-          {actions.map((a, i) => (
-            <div key={i} className={`bg-white border border-gray-100 border-l-2 ${a.accent} rounded-lg px-3 py-2.5`}>
-              <div className="text-[9px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">{a.label}</div>
-              <div className="text-xs font-bold text-gray-800">{a.detail}</div>
+      <div className="mt-5 grid sm:grid-cols-2 gap-3">
+        <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
+          <div className="flex items-center gap-2 mb-1.5">
+            <div className="relative">
+              <div className="w-2 h-2 rounded-full bg-red-500" />
+              <div className="absolute inset-0 w-2 h-2 rounded-full bg-red-500 animate-ping" />
             </div>
-          ))}
+            <span className="text-[10px] font-bold uppercase tracking-wider text-red-500">Ambient voice</span>
+          </div>
+          <p className="text-[11px] text-gray-500 leading-relaxed">Keeps listening while you work. Weights, flags and tasks queue up for one review at the end.</p>
         </div>
-        <button className="mt-3 w-full text-xs font-bold text-gray-500 hover:text-gray-900 transition-colors py-2 border border-dashed border-gray-200 hover:border-gray-300 rounded-lg">
-          Review &amp; confirm all
-        </button>
+        <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
+          <div className="flex items-center gap-2 mb-1.5">
+            <MessageSquare className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Where you already are</span>
+          </div>
+          <p className="text-[11px] text-gray-500 leading-relaxed">The same facility tools inside ChatGPT, claude.ai and Cursor through MCP.</p>
+        </div>
       </div>
     </div>
   );
@@ -758,37 +572,67 @@ const ShowcasePanel: React.FC<{ children: React.ReactNode; label: string; accent
   </div>
 );
 
-/* ─── Stats — capability framing ─── */
-const STATS = [
-  { value: '51', label: 'Voice-driven actions', accent: 'bg-emerald-500' },
-  { value: '8', label: 'Operational modules', accent: 'bg-blue-500' },
-  { value: 'Seed → Sale', label: 'Full lifecycle coverage', accent: 'bg-amber-500' },
+/* ─── The connected loop ─── */
+const LOOP = [
+  { icon: LayoutGrid, title: 'Plan', sub: 'the grow', body: 'Rooms, benches, strains and phases on one live map. You always know what is growing where, and what day it is on.', accent: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
+  { icon: BookOpen, title: 'Write', sub: 'the procedure', body: 'Feeding, IPM, training and environment as a calendar with tracks. The binder becomes a template the whole team runs from.', accent: 'text-violet-600 bg-violet-50 border-violet-100' },
+  { icon: ClipboardList, title: 'Assign', sub: 'the work', body: 'Tasks with an owner, a due date and a priority. Created from a sentence, from the supply cadence, or by hand.', accent: 'text-blue-600 bg-blue-50 border-blue-100' },
+  { icon: CheckCircle2, title: 'Track', sub: 'to done', body: 'Completions, health events, weights and moves, each with who and when. Finishing a physical step can fire the digital one.', accent: 'text-amber-600 bg-amber-50 border-amber-100' },
+  { icon: MessageSquare, title: 'Ask', sub: 'anything', body: 'Type or talk. The AI reads all of it, answers from your records and proposes the next action for you to confirm.', accent: 'text-red-500 bg-red-50 border-red-100' },
 ];
 
-/* ─── How it works steps ─── */
+/* ─── Downstream modules that stay connected ─── */
+const DOWNSTREAM = [
+  { icon: Scale, label: 'Harvest day', detail: 'Weigh plants by voice, allocate dry vs fresh frozen, flag contamination in the moment.' },
+  { icon: Scissors, label: 'Trim sessions', detail: 'Flower, shake, trim and waste per trimmer, per batch. Labor productivity falls out for free.' },
+  { icon: FlaskConical, label: 'Extraction', detail: 'Runs start from the SOP template: step check-ins, inputs and outputs, yield by route.' },
+  { icon: Package, label: 'Packages', detail: 'Finished inventory with lab states and tags. The compliance trail is built as you work.' },
+  { icon: ShoppingCart, label: 'Ordering & supplies', detail: 'Par levels, vendor menus, multi-store POs. A low par becomes a task, not a surprise.' },
+  { icon: BarChart3, label: 'Reports & metrics', detail: 'Daily facility metrics and natural-language reports from the same records the floor just wrote.' },
+];
+
+/* ─── Champions ─── */
+const CHAMPIONS = [
+  {
+    role: 'Head of cultivation',
+    line: 'Knows every room\u2019s day count, what is due this week and who owns it, without walking the floor twice.',
+    proof: ['Plant map with health and hot spots', 'SOP calendar per strain', 'Tasks by room, crew and week'],
+    accent: 'border-l-emerald-500',
+  },
+  {
+    role: 'Compliance admin',
+    line: 'Has the health log, the task trail and the Metrc mirror in one place when the inspector asks.',
+    proof: ['Every change with who and when', 'Metrc read sync every 15 minutes', 'Transfers verified case by case'],
+    accent: 'border-l-violet-500',
+  },
+  {
+    role: 'Ops manager',
+    line: 'Runs the standup from one screen: overdue work, labor per pound, and what the AI flagged overnight.',
+    proof: ['Saved task views per team', 'Facility metrics computed daily', 'Ask the AI instead of asking around'],
+    accent: 'border-l-blue-500',
+  },
+];
+
+/* ─── Start free in three steps ─── */
 const STEPS = [
   {
     num: '01',
-    title: 'Speak or type',
-    body: 'Tell NeuroCann what you need in plain language. "Start a trim session for the Wedding Cake harvest with 4 trimmers."',
+    title: 'Sign up with a work email',
+    body: `No card. ${TRIAL_DAYS} days with ${formatCredits(TRIAL_MICROCREDITS)} AI credits to try every workflow, and your data stays put after the trial.`,
   },
   {
     num: '02',
-    title: 'Review the action',
-    body: 'The AI proposes exactly what it will do. You see every detail before anything changes.',
+    title: 'Bring your rooms in',
+    body: 'Drop a photo of the floor plan and the AI proposes benches and positions. Or upload the room sheet you already keep, or paste a T3 key to mirror Metrc read-only.',
   },
   {
     num: '03',
-    title: 'Confirm and go',
-    body: 'One tap. The system executes across your plant map, harvest records, trim logs, and compliance trail.',
+    title: 'Invite the crew, free',
+    body: 'Trimmers, growers and techs join at $0 per seat. Assign the first task today and the floor starts writing the record for you.',
   },
 ];
 
-/* ─── Demo explainer — mirrors the copy on the Book a Demo page ─── */
-const DEMO_EXPLAINER =
-  'A demo is a thirty-minute call with someone who has run rooms and harvests. We walk through your facility and your workflow in the product, no slides. Request one and we email within a business day to find a time.';
-
-/* ─── METRC via Track & Trace Tools — what syncs today vs. what the operator still reviews ─── */
+/* ─── METRC via Track & Trace Tools ─── */
 const METRC_SYNCED = [
   { label: 'Packages', detail: 'Active inventory with tags, quantities and lab testing states.' },
   { label: 'Plants and plant batches', detail: 'Every tagged plant and batch, by room and growth phase.' },
@@ -803,14 +647,44 @@ const METRC_REVIEWED = [
   { label: 'Set up per facility', detail: 'Connected through a Track & Trace Tools account on your METRC license. Read-only until you decide otherwise.' },
 ];
 
+const ROADMAP = [
+  { label: 'METRC write-back', detail: 'Submit harvests, new packages and adjustments to METRC from NeuroCann. Reads and transfer checks are live today via T3.' },
+  { label: 'SOP launches that schedule the week', detail: 'Launch a cultivation SOP on a batch and have its events land as dated, assigned tasks.' },
+  { label: 'Assign a task to the AI', detail: 'Routine digital follow-ups run by an AI agent with the same propose-and-confirm trail.' },
+  { label: 'Push and SMS reminders', detail: 'Due dates, daily summaries and anomaly alerts where the crew already looks.' },
+];
+
+const FAQ: { q: string; a: string }[] = [
+  { q: 'Do I need a card to start?', a: `No. The ${TRIAL_DAYS}-day trial needs a verified work email. On day ${TRIAL_DAYS} your workspace goes read-only until you add a payment method; nothing is deleted.` },
+  { q: 'What does the crew cost?', a: 'Nothing. Trimmers, growers, lab and harvest techs complete tasks, log weights and read the plant map at $0 per seat, on the trial and after it.' },
+  { q: 'Can I bring what I already have?', a: 'Yes. A photo of a floor plan becomes a bench grid, the room-map workbook you keep becomes a live table map, and a T3 key mirrors plants, packages and harvests from Metrc every 15 minutes.' },
+  { q: 'Does the AI change things on its own?', a: 'No. It proposes an action, you see every field, and nothing is written until you confirm. Read-only questions never touch a record.' },
+  { q: 'How is my facility\u2019s data kept separate?', a: 'Every record is scoped to your company. Roles and departments decide who sees which module, and financial fields are hidden from people who should not see them.' },
+  { q: 'What about Metrc?', a: 'Read sync is live today through Track & Trace Tools, transfers go out through the manifest picker, and each person who writes to Metrc does so under their own login with a writer seat. Write-back for packages and harvests is on the roadmap.' },
+];
+
+/** The self-serve CTA, identical wherever it appears on the page. */
+const PrimaryCta: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const { startTrial, ctaLabelLong } = useStartTrial();
+  return (
+    <button
+      type="button"
+      onClick={() => startTrial()}
+      className={`group inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-4 rounded-xl transition-all text-sm shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 ${className}`}
+    >
+      {ctaLabelLong}
+      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2.5} aria-hidden="true" />
+    </button>
+  );
+};
+
 /* ─── Main Landing Page ─── */
 export const LandingPage: React.FC = () => {
-  const { login } = useAuth();
+  const { startTrial, ctaLabelLong } = useStartTrial();
   const latestPosts = getLatestPosts(3);
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* ═══════════════════ NAV ═══════════════════ */}
+    <div className="min-h-screen bg-white overflow-x-clip">
       <PublicNav variant="transparent" />
 
       {/* ═══════════════════ HERO ═══════════════════ */}
@@ -825,35 +699,42 @@ export const LandingPage: React.FC = () => {
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-0.5 bg-emerald-500 rounded-full" />
                 <p className="text-xs font-bold tracking-[0.2em] uppercase text-emerald-600">
-                  Facility Operations, Spoken
+                  Connected cultivation operations
                 </p>
               </div>
-              <h1 className="text-5xl sm:text-6xl lg:text-[4.5rem] font-black text-gray-900 leading-[1.02] tracking-tight mb-7">
-                Run your facility
-                <br />
-                with your <span className="text-emerald-600">voice</span>.
+              <h1 className="text-[2.75rem] sm:text-6xl lg:text-[4.35rem] font-black text-gray-900 leading-[1.04] sm:leading-[1.02] tracking-tight mb-7">
+                The plan, the SOP,
+                <br className="hidden sm:block" />
+                {' '}the task, the <span className="text-emerald-600">proof</span>.
+                <br className="hidden sm:block" />
+                {' '}One system.
               </h1>
-              <p className="text-lg text-gray-600 leading-relaxed max-w-xl mb-10">
-                NeuroCann manages cultivation, harvests, trim, extraction, packaging, ordering, supplies, and compliance — through a single conversational interface. Voice-first. Hands-free.
+              <p className="text-lg text-gray-600 leading-relaxed max-w-xl mb-9">
+                NeuroCann connects your plant map, your standard operating procedures, your crew&apos;s tasks and a conversational AI that reads all of it.
+                Write the procedure once, assign the work, track it to done, and ask about any of it out loud.
               </p>
               <div className="flex flex-wrap gap-3">
+                <PrimaryCta />
                 <Link
                   href={demoPath('hero')}
-                  className="group relative bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-4 rounded-xl transition-all text-sm inline-block shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30"
+                  className="inline-flex items-center border-2 border-gray-200 hover:border-gray-900 text-gray-700 hover:text-gray-900 font-bold px-8 py-4 rounded-xl transition-all text-sm"
                 >
-                  Book a Demo
-                  <span className="inline-block ml-2 transition-transform group-hover:translate-x-0.5">&rarr;</span>
+                  Book a demo
                 </Link>
-                <a
-                  href="#how-it-works"
-                  className="border-2 border-gray-200 hover:border-gray-900 text-gray-700 hover:text-gray-900 font-bold px-8 py-4 rounded-xl transition-all text-sm"
-                >
-                  See How It Works
-                </a>
               </div>
-              <p className="text-sm text-gray-500 leading-relaxed max-w-md mt-5">
-                {DEMO_EXPLAINER}
-              </p>
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 mt-6 text-sm text-gray-500">
+                {[
+                  `${TRIAL_DAYS}-day trial, no card`,
+                  'Unlimited free floor users',
+                  `${formatCredits(TRIAL_MICROCREDITS)} AI credits to start`,
+                  'Metrc read sync included',
+                ].map((t) => (
+                  <li key={t} className="inline-flex items-center gap-2">
+                    <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={3} aria-hidden="true" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div
@@ -866,164 +747,255 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ STATS BAR ═══════════════════ */}
-      <section className="border-y border-gray-100 bg-gray-50/50">
-        <div className="max-w-6xl mx-auto px-6 lg:px-8 py-14 grid grid-cols-1 sm:grid-cols-3 gap-8">
-          {STATS.map((s, i) => (
-            <Reveal key={s.label} delay={i * 100}>
-              <div className="text-center">
-                <div className={`w-6 h-1 ${s.accent} rounded-full mx-auto mb-3`} />
-                <div className="text-3xl sm:text-4xl font-black text-gray-900 tabular-nums">{s.value}</div>
-                <div className="text-xs sm:text-sm text-gray-400 mt-1.5 font-medium">{s.label}</div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {/* ═══════════════════ a. CULTIVATION & PLANT MAP ═══════════════════ */}
-      <section id="capabilities" className="py-24 lg:py-32 px-6 lg:px-8">
+      {/* ═══════════════════ THE LOOP ═══════════════════ */}
+      <section id="platform" className="py-20 lg:py-28 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100">
         <div className="max-w-7xl mx-auto">
           <Reveal>
-            <div className="max-w-xl mb-14">
+            <div className="max-w-2xl mb-14">
               <div className="text-emerald-600">
-                <Eyebrow accent="bg-emerald-500" label="Cultivation & Plant Map" />
+                <Eyebrow accent="bg-emerald-500" label="Why connected" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
-                Every room. Every plant.
+                Five things that usually live in five places.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed">
-                A live view of your entire facility — phase, health, strain distribution, batch history. Issues surface before they spread.
+                The plan is on a whiteboard, the SOP in a binder, the tasks in a group chat, the proof in Metrc, and the answers in one person&apos;s head.
+                NeuroCann keeps them in one loop, so each one updates the others.
               </p>
             </div>
           </Reveal>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { name: 'Flower Room 1', phase: 'Flower', strain: 'Wedding Cake', plants: 48, health: 96, daysLeft: 18, phaseColor: 'text-emerald-600 bg-emerald-50' },
-              { name: 'Flower Room 2', phase: 'Flower', strain: 'OG Kush', plants: 36, health: 72, daysLeft: 31, phaseColor: 'text-emerald-600 bg-emerald-50' },
-              { name: 'Veg Room A', phase: 'Veg', strain: 'Gelato', plants: 64, health: 98, daysLeft: undefined, phaseColor: 'text-blue-600 bg-blue-50' },
-              { name: 'Dry Room 1', phase: 'Dry', strain: 'GDP', plants: 24, health: 100, daysLeft: 5, phaseColor: 'text-amber-600 bg-amber-50' },
-            ].map((room, i) => (
-              <Reveal key={room.name} delay={i * 80}>
-                <MockRoomCard {...room} />
+          <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-4">
+            {LOOP.map((node, i) => (
+              <Reveal key={node.title} delay={i * 80} className="h-full">
+                <div className="relative bg-white rounded-2xl border border-gray-200 p-6 h-full" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                  <div className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border ${node.accent} mb-5`}>
+                    <node.icon className="w-5 h-5" strokeWidth={2.25} aria-hidden="true" />
+                  </div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400 mb-1">Step {i + 1}</div>
+                  <h3 className="text-xl font-black text-gray-900 leading-tight mb-3">
+                    {node.title} <span className="text-gray-400 font-bold">{node.sub}</span>
+                  </h3>
+                  <p className="text-sm text-gray-500 leading-relaxed">{node.body}</p>
+                  {i < LOOP.length - 1 && (
+                    <ChevronRight className="hidden lg:block absolute -right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-300" aria-hidden="true" />
+                  )}
+                </div>
               </Reveal>
             ))}
           </div>
-          <Reveal delay={350}>
-            <div className="flex flex-wrap gap-2 mt-8">
-              {['Nursery', 'Vegetative', 'Flowering', 'Drying', 'Curing', 'Health scoring', 'Strain mix'].map((phase) => (
-                <span key={phase} className="text-xs font-bold text-gray-400 bg-gray-100 px-3.5 py-1.5 rounded-lg">{phase}</span>
-              ))}
-            </div>
+          <Reveal delay={450}>
+            <p className="text-sm text-gray-500 mt-8 max-w-2xl">
+              Then back to the plan: what the crew logged this week changes what the map shows, what the SOP says next, and what the AI suggests tomorrow.
+            </p>
           </Reveal>
         </div>
       </section>
 
-      {/* ═══════════════════ b. HARVEST PIPELINE ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
+      {/* ═══════════════════ 1. CULTIVATION MANAGEMENT ═══════════════════ */}
+      <section id="cultivation" className="py-24 lg:py-32 px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-start">
+            <Reveal className="lg:col-span-4 lg:sticky lg:top-28" direction="left">
+              <div className="text-emerald-600">
+                <Eyebrow accent="bg-emerald-500" label="Cultivation management" />
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
+                Every room.<br />Every bench.<br />Every plant.
+              </h2>
+              <p className="text-lg text-gray-500 leading-relaxed mb-6">
+                A live map of the facility: phase, day count, strain mix and health per room, and a bench-by-position grid underneath it.
+                Log an issue on a plant and the map remembers the spot across cycles, so a wet corner shows up before it costs you a harvest.
+              </p>
+              <ul className="space-y-2.5 text-sm text-gray-700">
+                {[
+                  'Bud rot and pest hot spots scored per cell, with a move plan: cull, isolate, relocate, leave empty at flip',
+                  'Cohort sorting by feed profile, flower length and stretch when you fill a room',
+                  'Table-granularity rooms straight from the room sheet you already keep',
+                  'Grids from a photo of the floor plan',
+                ].map((t) => (
+                  <li key={t} className="flex gap-3">
+                    <Check className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+            <div className="lg:col-span-8 space-y-4">
+              <Reveal delay={100} direction="right">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    { name: 'Flower 1', phase: 'Flower', strain: 'Wedding Cake', plants: 48, health: 96, day: 'day 45 / 63', phaseColor: 'text-emerald-600 bg-emerald-50' },
+                    { name: 'Flower 2', phase: 'Flower', strain: 'OG Kush', plants: 36, health: 72, day: 'day 38 / 63', phaseColor: 'text-emerald-600 bg-emerald-50' },
+                    { name: 'Veg A', phase: 'Veg', strain: 'Gelato', plants: 64, health: 98, day: 'day 12', phaseColor: 'text-blue-600 bg-blue-50' },
+                    { name: 'Dry 1', phase: 'Dry', strain: 'GDP', plants: 24, health: 100, day: 'day 5 / 10', phaseColor: 'text-amber-600 bg-amber-50' },
+                  ].map((room) => (
+                    <MockRoomCard key={room.name} {...room} />
+                  ))}
+                </div>
+              </Reveal>
+              <Reveal delay={200} direction="right">
+                <ShowcasePanel label="Plant map — map view" accent="bg-emerald-500">
+                  <MockRoomGrid />
+                </ShowcasePanel>
+              </Reveal>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════ 2. SOPs ═══════════════════ */}
+      <section id="sops" className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+            <Reveal className="lg:col-span-8 order-2 lg:order-1" direction="left">
+              <ShowcasePanel label="SOP builder — cultivation" accent="bg-violet-500">
+                <MockSOPCalendar />
+              </ShowcasePanel>
+            </Reveal>
+            <Reveal className="lg:col-span-4 order-1 lg:order-2" delay={150} direction="right">
+              <div className="text-violet-600">
+                <Eyebrow accent="bg-violet-500" label="SOP creation" />
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
+                Write it once.<br />Run it every cycle.
+              </h2>
+              <p className="text-lg text-gray-500 leading-relaxed mb-6">
+                A cultivation SOP is not a flat checklist. It is a calendar: phases across the top, tracks down the side, the feed change, the IPM rhythm, the defoliation week and the environment targets where they belong.
+                New hires see the whole cycle on one screen. Nobody reinvents week six.
+              </p>
+              <ul className="space-y-2.5 text-sm text-gray-700">
+                {[
+                  'Phase durations, recurring events, spans, critical flags and supplies per event',
+                  'Presets so the editor is never blank',
+                  'Extraction SOPs are multi-step templates that start real runs with inputs, outputs and yields',
+                  'The template that defines the process is the one the floor executes',
+                ].map((t) => (
+                  <li key={t} className="flex gap-3">
+                    <Check className="w-4 h-4 text-violet-600 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════ 3. TASKS ═══════════════════ */}
+      <section id="tasks" className="py-24 lg:py-32 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             <Reveal className="lg:col-span-4" direction="left">
-              <div className="text-amber-600">
-                <Eyebrow accent="bg-amber-500" label="Harvest Pipeline" />
+              <div className="text-blue-600">
+                <Eyebrow accent="bg-blue-500" label="Task assignment & tracking" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Weigh.<br />Allocate.<br />Submit.
+                If it still needs a person, it becomes a task.
               </h2>
-              <p className="text-lg text-gray-500 leading-relaxed">
-                Six stages, one cockpit. Bins move from cutting through hanging to bucking. Allocation splits route flower to dry rooms and fresh frozen to the freezer. Voice-enabled for gloved hands. Contamination flagged in the moment.
+              <p className="text-lg text-gray-500 leading-relaxed mb-6">
+                Scouting, cleaning, trellising, calibration, Metrc paperwork. Anything that falls out of a conversation, a voice note, a low par level or the week&apos;s SOP lands on someone&apos;s list with a due date and a priority, instead of in a group chat.
               </p>
+              <ul className="space-y-2.5 text-sm text-gray-700">
+                {[
+                  'Cards, table and calendar views; saved views per team',
+                  'Assign to anyone on the crew, and the crew is free',
+                  'Hybrid tasks: finish the physical step, the digital follow-up fires',
+                  'Every completion is timestamped and attributed',
+                ].map((t) => (
+                  <li key={t} className="flex gap-3">
+                    <Check className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
             </Reveal>
             <Reveal className="lg:col-span-8" delay={150} direction="right">
-              <ShowcasePanel label="Harvest Day — Wedding Cake" accent="bg-amber-500">
-                <MockHarvestStats />
+              <ShowcasePanel label="Tasks — cultivation, this week" accent="bg-blue-500">
+                <MockTaskBoard />
               </ShowcasePanel>
             </Reveal>
           </div>
         </div>
       </section>
 
-      {/* ═══════════════════ c. TRIM SESSIONS ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8">
+      {/* ═══════════════════ 4. CONVERSATIONAL AI ═══════════════════ */}
+      <section id="ai" className="relative py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80 overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 80% 30%, rgba(59,181,112,0.05) 0%, transparent 55%), radial-gradient(circle at 20% 70%, rgba(223,91,89,0.04) 0%, transparent 55%)' }} />
+        <div className="max-w-7xl mx-auto relative">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+            <Reveal className="lg:col-span-7 order-2 lg:order-1" direction="left">
+              <ShowcasePanel label="Ask the facility" accent="bg-red-500">
+                <MockAskAnything />
+              </ShowcasePanel>
+            </Reveal>
+            <Reveal className="lg:col-span-5 order-1 lg:order-2" delay={150} direction="right">
+              <div className="text-red-500">
+                <Eyebrow accent="bg-red-500" label="Conversational AI" />
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
+                Ask the facility.<br /><span className="text-gray-400">Then tell it what to do.</span>
+              </h2>
+              <p className="text-lg text-gray-500 leading-relaxed mb-6">
+                Because the map, the SOPs, the tasks and the records live together, the AI can answer from them and act on them.
+                It proposes, you confirm, it executes. Every write is previewed field by field, and nothing changes on its own.
+              </p>
+              <ul className="space-y-2.5 text-sm text-gray-700">
+                {[
+                  'Type, or talk with gloves on: action mode for commands, ambient mode for the whole shift',
+                  'Read-only lookups for plants, hot spots, schedule and facility metrics',
+                  'Natural-language reports you can save and re-run',
+                  'Works inside ChatGPT, claude.ai and Cursor through MCP',
+                ].map((t) => (
+                  <li key={t} className="flex gap-3">
+                    <Check className="w-4 h-4 text-red-500 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════ DOWNSTREAM ═══════════════════ */}
+      <section className="py-20 lg:py-24 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-12">
               <div>
-                <div className="text-blue-600">
-                  <Eyebrow accent="bg-blue-500" label="Trim Sessions" />
+                <div className="text-gray-500">
+                  <Eyebrow accent="bg-gray-400" label="Downstream, still connected" />
                 </div>
                 <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight">
-                  Flower. Shake. Waste.<br className="hidden sm:block" /> Accounted.
+                  The floor writes the record<br className="hidden sm:block" /> as it works.
                 </h2>
               </div>
               <p className="text-lg text-gray-500 leading-relaxed max-w-md lg:text-right">
-                Multi-batch sessions, trimmer assignment, real-time weight entry, session rollover. Every gram lands in the right bucket.
+                Harvest, trim, extraction, packaging and ordering run on the same plants, people and templates. Nothing is re-keyed.
               </p>
             </div>
           </Reveal>
-          <Reveal delay={150}>
-            <ShowcasePanel label="Trim Session — GDP Harvest #4" accent="bg-blue-500">
-              <MockTrimProgress />
-            </ShowcasePanel>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ═══════════════════ d. EXTRACTION ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <Reveal className="lg:col-span-8" direction="left">
-              <ShowcasePanel label="Extraction Run — R-018" accent="bg-emerald-500">
-                <MockExtractionRun />
-              </ShowcasePanel>
-            </Reveal>
-            <Reveal className="lg:col-span-4" delay={150} direction="right">
-              <div className="text-emerald-600">
-                <Eyebrow accent="bg-emerald-500" label="Extraction" />
-              </div>
-              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Fresh frozen<br />to finished goods.
-              </h2>
-              <p className="text-lg text-gray-500 leading-relaxed">
-                Template-based runs with multi-step weight and timestamp check-ins. SOPs define accepted inputs and producible outputs. Equipment, yields, and run history captured automatically.
-              </p>
-            </Reveal>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {DOWNSTREAM.map((m, i) => (
+              <Reveal key={m.label} delay={i * 60} className="h-full">
+                <div className="bg-white rounded-xl p-6 border border-gray-200 hover:shadow-md transition-shadow h-full" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                  <m.icon className="w-5 h-5 text-gray-400 mb-4" strokeWidth={2} aria-hidden="true" />
+                  <h3 className="text-sm font-black text-gray-900 mb-2">{m.label}</h3>
+                  <p className="text-sm text-gray-500 leading-relaxed">{m.detail}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ═══════════════════ e. PACKAGING & COMPLIANCE ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <Reveal className="lg:col-span-4" direction="left">
-              <div className="text-violet-600">
-                <Eyebrow accent="bg-violet-500" label="Packaging & Compliance" />
-              </div>
-              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Every gram.<br />Every tag.
-              </h2>
-              <p className="text-lg text-gray-500 leading-relaxed">
-                Finished product inventory with lab testing states, METRC tag management, package adjustments, production batch and trade sample flags. The compliance trail is built as you work.
-              </p>
-            </Reveal>
-            <Reveal className="lg:col-span-8" delay={150} direction="right">
-              <ShowcasePanel label="Packages — Active Inventory" accent="bg-violet-500">
-                <MockPackages />
-              </ShowcasePanel>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════ e2. METRC VIA T3 ═══════════════════ */}
+      {/* ═══════════════════ METRC VIA T3 ═══════════════════ */}
       <section id="metrc" className="py-20 lg:py-28 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="max-w-2xl mb-12">
               <div className="text-violet-600">
-                <Eyebrow accent="bg-violet-500" label="METRC Integration" />
+                <Eyebrow accent="bg-violet-500" label="METRC integration" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
                 Connected to METRC.<br />Available today.
@@ -1081,125 +1053,66 @@ export const LandingPage: React.FC = () => {
           </div>
           <Reveal delay={300}>
             <p className="text-sm text-gray-500 leading-relaxed max-w-2xl mt-8">
-              Outbound transfers leave through the manifest picker: as a T3 Autofill file by default, or submitted to METRC directly once you switch that on. Writing harvests, new packages and adjustments back to METRC is still on the roadmap. Ask about the T3 connection when you book a demo.
+              Outbound transfers leave through the manifest picker: as a T3 Autofill file by default, or submitted to METRC directly once you switch that on. Each person who submits does so under their own Metrc login with a {usd(METRC_SEAT.priceCents)}/month writer seat; everyone else reads the mirror for free.
             </p>
           </Reveal>
         </div>
       </section>
 
-      {/* ═══════════════════ f. ORDERING & PROCUREMENT ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <Reveal className="lg:col-span-8" direction="left">
-              <ShowcasePanel label="Purchase Order — PO-2026-041" accent="bg-blue-500">
-                <MockOrderingPO />
-              </ShowcasePanel>
-            </Reveal>
-            <Reveal className="lg:col-span-4" delay={150} direction="right">
-              <div className="text-blue-600">
-                <Eyebrow accent="bg-blue-500" label="Ordering & Procurement" />
-              </div>
-              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Vendor<br />to shelf.
-              </h2>
-              <p className="text-lg text-gray-500 leading-relaxed">
-                Vendor catalogs, multi-store purchase orders, lead time tracking, full order lifecycle. Build POs by voice — quantities split across stores in one shot.
-              </p>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════ g. SOPs ═══════════════════ */}
+      {/* ═══════════════════ CHAMPIONS ═══════════════════ */}
       <section className="py-24 lg:py-32 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <Reveal className="lg:col-span-4" direction="left">
-              <div className="text-violet-600">
-                <Eyebrow accent="bg-violet-500" label="SOP Development" />
+          <Reveal>
+            <div className="max-w-2xl mb-14">
+              <div className="text-emerald-600">
+                <Eyebrow accent="bg-emerald-500" label="Who it makes" />
               </div>
-              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Build once.<br />Run every time.
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
+                Compliance and operational champions.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed">
-                Define standard operating procedures as step-by-step templates. The AI generates tasks on trigger — assigning crew, setting durations, tracking completion. Your process, systematized.
+                The person who signs up becomes the one who knows where everything is. Because the crew joins free, the whole facility follows.
               </p>
-            </Reveal>
-            <Reveal className="lg:col-span-8" delay={150} direction="right">
-              <ShowcasePanel label="SOP Editor — Harvest Day" accent="bg-violet-500">
-                <MockSOPEditor />
-              </ShowcasePanel>
-            </Reveal>
+            </div>
+          </Reveal>
+          <div className="grid md:grid-cols-3 gap-4">
+            {CHAMPIONS.map((c, i) => (
+              <Reveal key={c.role} delay={i * 100} className="h-full">
+                <div className={`bg-white rounded-2xl p-7 border border-gray-200 border-l-2 ${c.accent} h-full flex flex-col`} style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400 mb-3">{c.role}</div>
+                  <p className="text-lg font-bold text-gray-900 leading-snug mb-6">{c.line}</p>
+                  <ul className="mt-auto space-y-2">
+                    {c.proof.map((p) => (
+                      <li key={p} className="flex gap-2.5 text-sm text-gray-500">
+                        <ShieldCheck className="w-4 h-4 text-gray-300 mt-0.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* ═══════════════════ h. REPORTS ═══════════════════ */}
-      <section className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
-        <div className="max-w-7xl mx-auto text-center">
-          <Reveal>
-            <div className="text-red-500">
-              <Eyebrow accent="bg-red-400" label="Reports & Analytics" align="center" />
-            </div>
-            <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
-              Data that drives decisions.
-            </h2>
-            <p className="text-lg text-gray-500 leading-relaxed max-w-lg mx-auto mb-12">
-              Natural language report generation. Throughput, trimmer performance, labor cost, yield trends. Save, share, and re-run.
-            </p>
-          </Reveal>
-          <Reveal delay={150}>
-            <div className="max-w-3xl mx-auto">
-              <ShowcasePanel label="Weekly Report — Apr 1" accent="bg-red-400">
-                <MockReportsChart />
-              </ShowcasePanel>
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ═══════════════════ AMBIENT VOICE — feature spotlight ═══════════════════ */}
-      <section className="relative py-24 lg:py-28 px-6 lg:px-8 overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 80% 30%, rgba(59,181,112,0.05) 0%, transparent 55%), radial-gradient(circle at 20% 70%, rgba(223,91,89,0.04) 0%, transparent 55%)' }} />
-        <div className="max-w-7xl mx-auto relative">
-          <div className="grid lg:grid-cols-12 gap-12 items-start">
-            <Reveal className="lg:col-span-5">
-              <div className="text-red-500">
-                <Eyebrow accent="bg-red-500" label="Ambient Voice" />
-              </div>
-              <h2 className="text-5xl sm:text-6xl font-black text-gray-900 tracking-tight leading-[1.02] mb-6">
-                Always listening.<br />
-                <span className="text-gray-400">Never in the way.</span>
-              </h2>
-              <p className="text-lg text-gray-500 leading-relaxed mb-6">
-                Ambient mode runs continuously in the background. Speak naturally while you work — weights, tasks, contamination flags, status updates. NeuroCann captures everything, queues actions for review, and stays out of your way.
-              </p>
-              <p className="text-lg text-gray-900 font-bold">
-                No buttons. No screens. Just your voice.
-              </p>
-            </Reveal>
-            <Reveal className="lg:col-span-7" delay={150}>
-              <ShowcasePanel label="Ambient Capture — Live" accent="bg-red-500">
-                <MockAmbientStream />
-              </ShowcasePanel>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════ HOW IT WORKS ═══════════════════ */}
-      <section id="how-it-works" className="relative py-20 lg:py-28 px-6 lg:px-8 overflow-hidden bg-gray-50/80">
+      {/* ═══════════════════ HOW IT WORKS / START FREE ═══════════════════ */}
+      <section id="how-it-works" className="relative py-20 lg:py-28 px-6 lg:px-8 overflow-hidden bg-gray-50/80 border-y border-gray-100">
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 20% 50%, rgba(59,181,112,0.04) 0%, transparent 50%), radial-gradient(circle at 80% 50%, rgba(28,158,255,0.04) 0%, transparent 50%)' }} />
         <div className="absolute inset-0 pointer-events-none opacity-[0.02]" style={{ backgroundImage: 'linear-gradient(#1A1A1A 1px, transparent 1px), linear-gradient(90deg, #1A1A1A 1px, transparent 1px)', backgroundSize: '64px 64px' }} />
         <div className="max-w-7xl mx-auto relative">
           <Reveal>
-            <div className="text-emerald-600">
-              <Eyebrow accent="bg-emerald-500" label="How It Works" />
+            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-14">
+              <div>
+                <div className="text-emerald-600">
+                  <Eyebrow accent="bg-emerald-500" label="How it works" />
+                </div>
+                <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight max-w-md">
+                  On your floor<br />this afternoon.
+                </h2>
+              </div>
+              <PrimaryCta />
             </div>
-            <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-14 max-w-md">
-              Three steps.<br />Zero friction.
-            </h2>
           </Reveal>
 
           <div className="grid md:grid-cols-3 gap-12 md:gap-10">
@@ -1217,70 +1130,83 @@ export const LandingPage: React.FC = () => {
               );
             })}
           </div>
+
+          <Reveal delay={300}>
+            <div className="mt-14 rounded-2xl bg-white border border-gray-200 p-6 sm:p-8 grid md:grid-cols-[1fr_auto] gap-6 items-center" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <Users className="w-4 h-4 text-emerald-600" strokeWidth={2.5} aria-hidden="true" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Simple pricing</span>
+                </div>
+                <p className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+                  {usd(PLANS.workspace_monthly.priceCents)}<span className="text-base text-gray-400 font-bold">/month</span> for the facility.
+                  <span className="text-gray-400"> Floor users free.</span>
+                </p>
+                <p className="text-sm text-gray-500 mt-2">
+                  {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} AI credits a month included. {usd(METRC_SEAT.priceCents)}/month per person who writes to Metrc. Cancel any time.
+                </p>
+              </div>
+              <Link href={PRICING_PATH} className="group inline-flex items-center gap-2 text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors whitespace-nowrap">
+                See pricing
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2.5} aria-hidden="true" />
+              </Link>
+            </div>
+          </Reveal>
         </div>
       </section>
 
-      {/* ═══════════════════ ALSO BUILT IN + ROADMAP ═══════════════════ */}
-      <section className="py-20 lg:py-24 px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <Reveal>
-            <div className="text-gray-500">
-              <Eyebrow accent="bg-gray-400" label="Also Built In" />
+      {/* ═══════════════════ FAQ + ROADMAP ═══════════════════ */}
+      <section id="faq" className="py-20 lg:py-28 px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-12 lg:gap-16">
+          <div className="lg:col-span-7">
+            <Reveal>
+              <div className="text-violet-600">
+                <Eyebrow accent="bg-violet-500" label="Questions" />
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-10">Straight answers.</h2>
+            </Reveal>
+            <div className="grid sm:grid-cols-2 gap-x-10 gap-y-8">
+              {FAQ.map((item, i) => (
+                <Reveal key={item.q} delay={i * 60}>
+                  <h3 className="text-base font-bold text-gray-900 mb-2">{item.q}</h3>
+                  <p className="text-sm text-gray-500 leading-relaxed">{item.a}</p>
+                </Reveal>
+              ))}
             </div>
-          </Reveal>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-14">
-            {[
-              { label: 'Task management', detail: 'AI-created tasks with priority, assignees, and due dates. Hybrid physical-then-digital flows.', border: 'border-l-emerald-500' },
-              { label: 'Supply management', detail: 'Par levels, ledger tracking, vendor linkage. Restock alerts feed back into ordering.', border: 'border-l-blue-500' },
-              { label: 'Team & roles', detail: 'Admin, director, manager, technician tiers with department scoping.', border: 'border-l-amber-500' },
-              { label: 'Bin & cure tracking', detail: 'Daily cure logs, moisture readings, ready-to-trim transitions. Bins bridge harvest to trim.', border: 'border-l-violet-500' },
-              { label: 'Settings & strain library', detail: 'Lifecycle defaults, room and equipment inventory, license management.', border: 'border-l-red-400' },
-              { label: 'Voice command modes', detail: 'Action mode for direct commands. Ambient mode for hands-free background capture.', border: 'border-l-emerald-500' },
-            ].map((cap, i) => (
-              <Reveal key={cap.label} delay={i * 60}>
-                <div className={`bg-white rounded-xl p-6 border border-gray-100 border-l-2 ${cap.border} hover:shadow-md transition-shadow h-full`} style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
-                  <h3 className="text-sm font-black text-gray-900 mb-2">{cap.label}</h3>
-                  <p className="text-sm text-gray-500 leading-relaxed">{cap.detail}</p>
-                </div>
-              </Reveal>
-            ))}
           </div>
-
-          <Reveal delay={200}>
-            <div className="text-gray-400">
-              <Eyebrow accent="bg-gray-300" label="On the Roadmap" />
-            </div>
-          </Reveal>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              { label: 'METRC write-back', detail: 'Submit harvests, new packages and adjustments to METRC from NeuroCann. Reads and transfer checks are live today via T3.' },
-              { label: 'AI sub-agents', detail: 'Autonomous monitoring, anomaly detection, routine SOP execution.' },
-              { label: 'Multi-facility view', detail: 'Cross-location dashboards and comparative analytics.' },
-              { label: 'Push notifications', detail: 'Task due dates, daily summaries, anomaly alerts.' },
-            ].map((cap, i) => (
-              <Reveal key={cap.label} delay={250 + i * 60}>
-                <div className="bg-white/60 rounded-xl p-6 border border-gray-100 border-l-2 border-l-gray-300 border-dashed hover:shadow-md transition-shadow h-full" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-                  <div className="flex items-center gap-2 mb-2">
-                    <h3 className="text-sm font-black text-gray-600">{cap.label}</h3>
-                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-400">Soon</span>
+          <div className="lg:col-span-5">
+            <Reveal delay={150}>
+              <div className="text-gray-400">
+                <Eyebrow accent="bg-gray-300" label="On the roadmap" />
+              </div>
+              <h2 className="text-2xl font-black text-gray-900 tracking-tight mb-6">What we say is next, not what is live.</h2>
+            </Reveal>
+            <div className="space-y-3">
+              {ROADMAP.map((cap, i) => (
+                <Reveal key={cap.label} delay={200 + i * 60}>
+                  <div className="bg-white/60 rounded-xl p-5 border border-gray-100 border-l-2 border-l-gray-300 border-dashed" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <h3 className="text-sm font-black text-gray-600">{cap.label}</h3>
+                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-gray-100 text-gray-400">Soon</span>
+                    </div>
+                    <p className="text-sm text-gray-500 leading-relaxed">{cap.detail}</p>
                   </div>
-                  <p className="text-sm text-gray-500 leading-relaxed">{cap.detail}</p>
-                </div>
-              </Reveal>
-            ))}
+                </Reveal>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
       {/* ═══════════════════ FROM THE BLOG ═══════════════════ */}
       {latestPosts.length > 0 && (
-        <section id="blog" className="py-20 lg:py-24 px-6 lg:px-8 bg-gray-50/80">
+        <section id="blog" className="py-20 lg:py-24 px-6 lg:px-8 bg-gray-50/80 border-t border-gray-100">
           <div className="max-w-7xl mx-auto">
             <Reveal>
               <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-12">
                 <div>
                   <div className="text-emerald-600">
-                    <Eyebrow accent="bg-emerald-500" label="From the Blog" />
+                    <Eyebrow accent="bg-emerald-500" label="From the blog" />
                   </div>
                   <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight">
                     Notes from the floor.
@@ -1319,46 +1245,37 @@ export const LandingPage: React.FC = () => {
               <span className="text-emerald-400">Cultivated for cannabis.</span>
             </h2>
             <p className="text-lg text-gray-400 max-w-lg mx-auto mb-12">
-              Built by operators who&apos;ve managed rooms, run harvests, and trimmed alongside their crews. NeuroCann is the tool we wished we had.
+              Built by operators who&apos;ve managed rooms, run harvests and trimmed alongside their crews. Start with one room and one SOP; the rest of the facility follows.
             </p>
             <div className="flex flex-wrap justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => startTrial()}
+                className="group inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold px-10 py-4 rounded-xl transition-all text-sm shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40"
+              >
+                {ctaLabelLong}
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" strokeWidth={2.5} aria-hidden="true" />
+              </button>
               <Link
                 href={demoPath('footer-cta')}
-                className="group bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-10 py-4 rounded-xl transition-all text-sm inline-block shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40"
+                className="inline-flex items-center border-2 border-gray-700 hover:border-gray-500 text-gray-300 hover:text-white font-bold px-10 py-4 rounded-xl transition-all text-sm"
               >
-                Book a Demo
-                <span className="inline-block ml-2 transition-transform group-hover:translate-x-0.5">&rarr;</span>
+                Book a demo
               </Link>
-              <button
-                onClick={() => login()}
-                className="border-2 border-gray-700 hover:border-gray-500 text-gray-300 hover:text-white font-bold px-10 py-4 rounded-xl transition-all text-sm"
-              >
-                Sign In
-              </button>
             </div>
             <p className="text-sm text-gray-500 leading-relaxed max-w-md mx-auto mt-8">
-              {DEMO_EXPLAINER}
+              A demo is thirty minutes with someone who has run rooms. Your facility in the product, no slides.
             </p>
           </div>
         </Reveal>
       </section>
 
-      {/* ═══════════════════ FOOTER ═══════════════════ */}
       <PublicFooter />
 
-      {/* ═══════════════════ Keyframes ═══════════════════ */}
       <style>{`
-        @keyframes pulse {
-          0% { transform: scaleY(0.6); }
-          100% { transform: scaleY(1); }
-        }
         @keyframes heroFadeIn {
           from { opacity: 0; transform: translateY(20px); }
           to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes voiceWave {
-          0% { transform: scaleY(0.3); }
-          100% { transform: scaleY(1); }
         }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { scrollbar-width: none; -ms-overflow-style: none; }
