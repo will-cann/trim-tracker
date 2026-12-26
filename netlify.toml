@@ -107,6 +107,10 @@
   to = "https://github.com/will-cann/trim-tracker/blob/main/docs/llm-plugin.md"
   status = 302
 
+# SPA fallback. Also serves the public site's real URLs (/pricing, /demo, /blog/*,
+# /contact, /terms, /privacy, /refunds — see shared/site/publicPaths.ts), which the
+# client router resolves; /sitemap.xml and /robots.txt are static files and never
+# reach this rule.
 [[redirects]]
   from = "/*"
   to = "/index.html"
