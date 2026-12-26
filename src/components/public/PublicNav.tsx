@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/authContext';
 import { NeurocannLogo } from './NeurocannLogo';
 import { Link } from './Link';
+import { useStartTrial } from './useStartTrial';
 import { BLOG_BASE_PATH, PRICING_PATH, demoPath } from '../../lib/publicRouter';
 
 interface PublicNavProps {
@@ -16,6 +17,7 @@ interface PublicNavProps {
 
 export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', active }) => {
   const { user, login } = useAuth();
+  const { startTrial, ctaLabel } = useStartTrial();
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
 
   const opaque = variant === 'solid' || scrolled;
   const linkClass = (isActive: boolean) =>
-    `hidden sm:block text-sm font-medium transition-colors ${isActive ? 'text-gray-900' : 'text-gray-500 hover:text-gray-900'}`;
+    `hidden md:block text-sm font-medium transition-colors ${isActive ? 'text-gray-900' : 'text-gray-500 hover:text-gray-900'}`;
 
   return (
     <nav
@@ -43,12 +45,12 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
             neuro<span className="text-gray-400">cann</span>
           </span>
         </Link>
-        <div className="flex items-center gap-8">
-          <Link href="/#capabilities" className={linkClass(false)}>
+        <div className="flex items-center gap-5 lg:gap-7">
+          <Link href="/#platform" className={linkClass(false)}>
             Platform
           </Link>
           <Link href="/#how-it-works" className={linkClass(false)}>
-            How It Works
+            How it works
           </Link>
           <Link href={PRICING_PATH} className={linkClass(active === 'pricing')} aria-current={active === 'pricing' ? 'page' : undefined}>
             Pricing
@@ -56,24 +58,28 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
           <Link href={BLOG_BASE_PATH} className={linkClass(active === 'blog')} aria-current={active === 'blog' ? 'page' : undefined}>
             Blog
           </Link>
+          <Link href={demoPath('nav')} className={`${linkClass(false)} hidden lg:block`}>
+            Book a demo
+          </Link>
           {user ? (
-            <Link href="/" className="text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors">
-              Open App
+            <Link href="/" className="hidden sm:block text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors">
+              Open app
             </Link>
           ) : (
             <button
               onClick={() => login()}
               className="text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors"
             >
-              Sign In
+              Sign in
             </button>
           )}
-          <Link
-            href={demoPath('nav')}
-            className="bg-gray-900 hover:bg-gray-800 text-white text-sm font-bold px-5 py-2 rounded-lg transition-colors"
+          <button
+            type="button"
+            onClick={() => startTrial()}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 sm:px-5 py-2 rounded-lg transition-colors shadow-sm shadow-emerald-500/20"
           >
-            Book Demo
-          </Link>
+            {ctaLabel}
+          </button>
         </div>
       </div>
     </nav>
