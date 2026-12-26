@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /manifest
+Disallow: /settings
+Disallow: /.netlify/
+
+Sitemap: https://neurocann.app/sitemap.xml

@@ -1,4 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import {
+  BLOG_BASE_PATH,
+  CONTACT_PATH,
+  DEMO_PATH,
+  LEGAL_PATHS,
+  PRICING_PATH,
+  type LegalPageKind,
+} from '../../shared/site/publicPaths';
 
 /**
  * Minimal pathname router for the public (unauthenticated) site.
@@ -46,15 +54,25 @@ export function navigate(path: string, { replace = false }: { replace?: boolean 
   window.scrollTo({ top: 0, left: 0 });
 }
 
-export const BLOG_BASE_PATH = '/blog';
-export const DEMO_PATH = '/demo';
-export const PRICING_PATH = '/pricing';
+export {
+  BLOG_BASE_PATH,
+  CONTACT_PATH,
+  DEMO_PATH,
+  LEGAL_PATHS,
+  PRICING_PATH,
+  PRIVACY_PATH,
+  REFUNDS_PATH,
+  TERMS_PATH,
+  type LegalPageKind,
+} from '../../shared/site/publicPaths';
 
 export type PublicRoute =
   | { kind: 'blog-index' }
   | { kind: 'blog-post'; slug: string }
   | { kind: 'demo' }
   | { kind: 'pricing' }
+  | { kind: 'legal'; page: LegalPageKind }
+  | { kind: 'contact' }
   | null;
 
 /** Resolve a pathname to a public route, or `null` if it is not a public page. */
@@ -62,6 +80,10 @@ export function matchPublicRoute(pathname: string): PublicRoute {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === DEMO_PATH) return { kind: 'demo' };
   if (normalized === PRICING_PATH) return { kind: 'pricing' };
+  if (normalized === CONTACT_PATH) return { kind: 'contact' };
+  for (const page of Object.keys(LEGAL_PATHS) as LegalPageKind[]) {
+    if (normalized === LEGAL_PATHS[page]) return { kind: 'legal', page };
+  }
   if (normalized === BLOG_BASE_PATH) return { kind: 'blog-index' };
   if (normalized.startsWith(`${BLOG_BASE_PATH}/`)) {
     const slug = decodeURIComponent(normalized.slice(BLOG_BASE_PATH.length + 1));

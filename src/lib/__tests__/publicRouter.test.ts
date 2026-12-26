@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { matchPublicRoute, blogPostPath, demoPath, PRICING_PATH } from '../publicRouter';
+import { matchPublicRoute, blogPostPath, demoPath, PRICING_PATH, CONTACT_PATH, LEGAL_PATHS } from '../publicRouter';
+import { STATIC_PUBLIC_PATHS } from '../../../shared/site/publicPaths';
 
 describe('matchPublicRoute', () => {
   it('matches the blog index with or without a trailing slash', () => {
@@ -52,5 +53,34 @@ describe('pricing route', () => {
   it('does not match look-alike paths', () => {
     expect(matchPublicRoute('/pricing/plans')).toBeNull();
     expect(matchPublicRoute('/prices')).toBeNull();
+  });
+});
+
+describe('legal and contact routes', () => {
+  it('matches each policy page with or without a trailing slash', () => {
+    expect(LEGAL_PATHS).toEqual({ terms: '/terms', privacy: '/privacy', refunds: '/refunds' });
+    expect(matchPublicRoute('/terms')).toEqual({ kind: 'legal', page: 'terms' });
+    expect(matchPublicRoute('/privacy/')).toEqual({ kind: 'legal', page: 'privacy' });
+    expect(matchPublicRoute('/refunds')).toEqual({ kind: 'legal', page: 'refunds' });
+  });
+
+  it('matches /contact', () => {
+    expect(CONTACT_PATH).toBe('/contact');
+    expect(matchPublicRoute('/contact')).toEqual({ kind: 'contact' });
+    expect(matchPublicRoute('/contact/')).toEqual({ kind: 'contact' });
+  });
+
+  it('does not match look-alike or nested paths', () => {
+    expect(matchPublicRoute('/terms-of-service')).toBeNull();
+    expect(matchPublicRoute('/privacy/cookies')).toBeNull();
+    expect(matchPublicRoute('/contacts')).toBeNull();
+  });
+
+  it('lists every static public path in the sitemap source', () => {
+    for (const path of STATIC_PUBLIC_PATHS) {
+      if (path === '/') continue;
+      expect(matchPublicRoute(path), path).not.toBeNull();
+    }
+    expect(STATIC_PUBLIC_PATHS).toEqual(expect.arrayContaining(['/pricing', '/terms', '/privacy', '/refunds', '/contact']));
   });
 });

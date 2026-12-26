@@ -1,10 +1,39 @@
-import { defineConfig } from 'vite'
+import { readdirSync } from 'node:fs'
+import { defineConfig, type Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { BLOG_BASE_PATH, STATIC_PUBLIC_PATHS } from './shared/site/publicPaths'
+
+const SITE_ORIGIN = 'https://neurocann.app'
+
+/**
+ * Emits `sitemap.xml` for the public site: the static pages from
+ * `shared/site/publicPaths.ts` plus one entry per blog post (`src/content/blog/*.md`,
+ * slug = filename, matching `src/lib/blog.ts`). `public/robots.txt` points at it.
+ */
+function sitemapPlugin(): Plugin {
+  return {
+    name: 'neurocann-sitemap',
+    apply: 'build',
+    generateBundle() {
+      const blogSlugs = readdirSync(new URL('./src/content/blog', import.meta.url))
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => f.replace(/\.md$/, ''))
+        .sort()
+      const paths = [...STATIC_PUBLIC_PATHS, ...blogSlugs.map((s) => `${BLOG_BASE_PATH}/${encodeURIComponent(s)}`)]
+      const urls = paths.map((p) => `  <url><loc>${SITE_ORIGIN}${p}</loc></url>`).join('\n')
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sitemap.xml',
+        source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), sitemapPlugin()],
   build: {
     rollupOptions: {
       input: {
