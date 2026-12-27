@@ -1,7 +1,8 @@
 import React from 'react';
 import { NeurocannLogo } from './NeurocannLogo';
 import { Link } from './Link';
-import { BLOG_BASE_PATH, PRICING_PATH, demoPath } from '../../lib/publicRouter';
+import { BLOG_BASE_PATH, CONTACT_PATH, PRICING_PATH, PRIVACY_PATH, REFUNDS_PATH, TERMS_PATH, demoPath } from '../../lib/publicRouter';
+import { LEGAL_ENTITY_NAME } from '../../../shared/legal/company';
 
 const COLUMNS: { heading: string; links: { label: string; href: string }[] }[] = [
   {
@@ -27,7 +28,15 @@ const COLUMNS: { heading: string; links: { label: string; href: string }[] }[] =
     heading: 'Company',
     links: [
       { label: 'Blog', href: BLOG_BASE_PATH },
-      { label: 'Contact', href: 'mailto:will@neurocann.app' },
+      { label: 'Contact', href: CONTACT_PATH },
+    ],
+  },
+  {
+    heading: 'Legal',
+    links: [
+      { label: 'Terms of Service', href: TERMS_PATH },
+      { label: 'Privacy Policy', href: PRIVACY_PATH },
+      { label: 'Refunds & cancellation', href: REFUNDS_PATH },
     ],
   },
 ];
@@ -35,7 +44,7 @@ const COLUMNS: { heading: string; links: { label: string; href: string }[] }[] =
 export const PublicFooter: React.FC = () => (
   <footer className="bg-gray-950 border-t border-gray-800 py-14 px-6 lg:px-8">
     <div className="max-w-7xl mx-auto">
-      <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
+      <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.4fr_repeat(4,1fr)]">
         <div>
           <Link href="/" className="inline-flex items-center gap-2.5" aria-label="NeuroCann home">
             <NeurocannLogo className="w-6 h-6" stroke="#4B5563" />
@@ -61,12 +70,18 @@ export const PublicFooter: React.FC = () => (
         ))}
       </div>
       <div className="mt-12 pt-6 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 text-xs text-gray-600">
-          <a href="/privacy" className="hover:text-gray-400 transition-colors">Privacy Policy</a>
-          <a href="/terms" className="hover:text-gray-400 transition-colors">Terms of Service</a>
-          <p>&copy; {new Date().getFullYear()} NeuroCann. All rights reserved.</p>
-        </div>
-        <p className="text-xs text-gray-600">Operations and compliance software. NeuroCann never touches the plant.</p>
+        <p className="text-xs text-gray-600">
+          &copy; {new Date().getFullYear()} {LEGAL_ENTITY_NAME}. All rights reserved.
+        </p>
+        <p className="text-xs text-gray-600 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <span>Operations and compliance software. NeuroCann never touches the plant.</span>
+          <span className="flex items-center gap-x-3">
+            <Link href={TERMS_PATH} className="hover:text-gray-300 transition-colors">Terms</Link>
+            <Link href={PRIVACY_PATH} className="hover:text-gray-300 transition-colors">Privacy</Link>
+            <Link href={REFUNDS_PATH} className="hover:text-gray-300 transition-colors">Refunds</Link>
+            <Link href={CONTACT_PATH} className="hover:text-gray-300 transition-colors">Contact</Link>
+          </span>
+        </p>
       </div>
     </div>
   </footer>

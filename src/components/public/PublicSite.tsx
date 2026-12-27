@@ -4,6 +4,10 @@ import { BlogIndex } from '../Blog/BlogIndex';
 import { BlogPostPage } from '../Blog/BlogPostPage';
 import { DemoRequestPage } from './DemoRequestPage';
 import { PricingPage } from './PricingPage';
+import { TermsPage } from './TermsPage';
+import { PrivacyPage } from './PrivacyPage';
+import { RefundPolicyPage } from './RefundPolicyPage';
+import { ContactPage } from './ContactPage';
 
 /**
  * Renders a matched public route. Public pages are reachable whether or not
@@ -19,5 +23,16 @@ export const PublicSite: React.FC<{ route: NonNullable<PublicRoute> }> = ({ rout
       return <DemoRequestPage />;
     case 'pricing':
       return <PricingPage />;
+    case 'contact':
+      return <ContactPage />;
+    case 'legal':
+      switch (route.page) {
+        case 'terms':
+          return <TermsPage />;
+        case 'privacy':
+          return <PrivacyPage />;
+        case 'refunds':
+          return <RefundPolicyPage />;
+      }
   }
 };

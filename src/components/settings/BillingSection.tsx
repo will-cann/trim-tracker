@@ -13,6 +13,19 @@ import {
 import type { AutoReloadConfig, BillingInvoiceDto, BillingStatus, SubscriptionStatus } from '../../../shared/billing/types';
 import { CreditTopUpCard, PACK_ORDER, fmtUsd } from '../billing/CreditTopUpCard';
 import type { SettingsSection } from './SettingsNav';
+import { CONTACT_PATH, PRIVACY_PATH, REFUNDS_PATH, TERMS_PATH } from '../../../shared/site/publicPaths';
+import { SUPPORT_EMAIL } from '../../../shared/legal/company';
+
+/** Policies a paying customer may need from the billing page; they open in a new tab so the settings view stays put. */
+const BillingPolicyLinks: React.FC = () => (
+    <p className="billing-plan-note flex flex-wrap items-center gap-x-3 gap-y-1 pt-2">
+        <a href={TERMS_PATH} target="_blank" rel="noopener noreferrer" className="billing-link">Terms of Service <ExternalLink size={11} /></a>
+        <a href={PRIVACY_PATH} target="_blank" rel="noopener noreferrer" className="billing-link">Privacy Policy <ExternalLink size={11} /></a>
+        <a href={REFUNDS_PATH} target="_blank" rel="noopener noreferrer" className="billing-link">Refunds &amp; cancellation <ExternalLink size={11} /></a>
+        <a href={CONTACT_PATH} target="_blank" rel="noopener noreferrer" className="billing-link">Contact <ExternalLink size={11} /></a>
+        <span className="sync-muted">Billing questions: {SUPPORT_EMAIL}</span>
+    </p>
+);
 
 /**
  * Settings → Billing. Plan and trial state, Stripe Checkout / portal entry
@@ -167,8 +180,9 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
             <div className="billing">
                 <Header onRefresh={refresh} refreshing={loading} />
                 <div className="settings-empty">
-                    {error ? error : 'Billing isn\'t set up for this workspace. Nothing to pay here — if that seems wrong, email will@neurocann.app.'}
+                    {error ? error : `Billing isn't set up for this workspace. Nothing to pay here — if that seems wrong, email ${SUPPORT_EMAIL}.`}
                 </div>
+                <BillingPolicyLinks />
             </div>
         );
     }
@@ -406,6 +420,8 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
                     )}
                 </section>
             )}
+
+            <BillingPolicyLinks />
         </div>
     );
 };
