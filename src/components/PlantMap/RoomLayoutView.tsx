@@ -10,6 +10,7 @@ import { LogHealthEventModal } from './LogHealthEventModal';
 import { MovePlannerPanel } from './MovePlannerPanel';
 import { CohortPanel, cohortValue } from './CohortPanel';
 import { HealthEventLog } from './HealthEventLog';
+import { PhotoStrip } from './EventPhotos';
 import { TableRoomMap } from './TableRoomMap';
 import { categoryColor, RISK_LABEL, RISK_TEXT_COLOR } from './plantMapColors';
 import { CenteredSpinner } from '../Spinner';
@@ -666,10 +667,13 @@ const TablePanel: React.FC<{
                     <p className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">Active</p>
                     <ul className="space-y-1">
                         {active.map(e => (
-                            <li key={e.id} className="text-xs text-gray-800 flex items-center gap-2">
-                                <span className="room-map-event-sev" style={{ background: e.severity >= 4 ? '#C53030' : e.severity >= 2 ? '#E0604A' : '#F0BF00' }}>{e.rotScore ?? e.severity}</span>
-                                {e.contaminant === 'botrytis' && e.rotScore != null ? `Bud rot ${e.rotScore} · ${rotScoreLabel(e.rotScore)}` : contaminantLabel(e.contaminant)}
-                                <span className="text-gray-400">{e.observedAt.slice(0, 10)}</span>
+                            <li key={e.id} className="text-xs text-gray-800">
+                                <div className="flex items-center gap-2">
+                                    <span className="room-map-event-sev" style={{ background: e.severity >= 4 ? '#C53030' : e.severity >= 2 ? '#E0604A' : '#F0BF00' }}>{e.rotScore ?? e.severity}</span>
+                                    {e.contaminant === 'botrytis' && e.rotScore != null ? `Bud rot ${e.rotScore} · ${rotScoreLabel(e.rotScore)}` : contaminantLabel(e.contaminant)}
+                                    <span className="text-gray-400">{e.observedAt.slice(0, 10)}</span>
+                                </div>
+                                <PhotoStrip photos={e.photos} size={44} className="mt-1 ml-6" />
                             </li>
                         ))}
                     </ul>

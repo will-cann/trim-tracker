@@ -2,6 +2,7 @@
 // AI's find_hotspots lookup. Everything is scoped by company_id.
 
 import { sql } from './db';
+import { attachPhotos } from './plantHealthPhotos';
 import { scoreHotspots } from '../../../shared/plantMap/hotspots';
 import type { HotspotEventInput } from '../../../shared/plantMap/hotspots';
 import { planMoves } from '../../../shared/plantMap/movePlanner';
@@ -207,7 +208,7 @@ export async function buildRoomLayout(companyId: string, roomId: string): Promis
             stretchTrait: p.stretch_trait ?? null,
             activeIssues: activeByPlant.get(p.id) ?? [],
         })),
-        events: eventRows.filter((e: any) => e.room_id === room.id).map(serializeEvent),
+        events: await attachPhotos(companyId, eventRows.filter((e: any) => e.room_id === room.id).map(serializeEvent)),
         cells: thisRoom.cells,
         plan,
         otherRooms: otherRooms.map(r => ({
