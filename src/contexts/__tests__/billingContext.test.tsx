@@ -16,11 +16,12 @@ vi.mock('../authContext', () => ({
 }));
 
 const api = vi.hoisted(() => ({ getBillingStatus: vi.fn<() => Promise<BillingStatus | null>>() }));
-vi.mock('../../services/billingApi', () => ({ getBillingStatus: api.getBillingStatus }));
+vi.mock('../../services/billingApi', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../services/billingApi')>()), getBillingStatus: api.getBillingStatus }));
 
-import { BillingProvider, checkoutOutcomeFromSearch, useBilling } from '../BillingContext';
+import { BillingProvider, checkoutOutcomeFromSearch, useBilling, FOCUS_REFRESH_MIN_MS, PROVISIONING_RETRY_MS } from '../BillingContext';
 import { AUTH_RETURN_EVENT } from '../authContext';
-import { fetchWithAuth, BILLING_ERROR_EVENT } from '../../services/apiService';
+import { fetchWithAuth, AI_USAGE_EVENT, BILLING_ERROR_EVENT, aiParse } from '../../services/apiService';
+import { BillingProvisioningError } from '../../services/billingApi';
 
 export const trialingStatus: BillingStatus = {
   companyId: 'c1', billingMode: 'self_serve', paymentProvider: 'stripe', planCode: 'trial', subscriptionStatus: 'trialing',
@@ -166,6 +167,147 @@ describe('BillingProvider', () => {
     const Err: React.FC = () => <span data-testid="err">{useBilling().error ?? ''}</span>;
     render(<BillingProvider><Err /></BillingProvider>);
     await waitFor(() => expect(screen.getByTestId('err').textContent).toBe('boom'));
+  });
+
+  describe('fresh sign-up whose billing row is still being provisioned', () => {
+    const provisioning = () => new BillingProvisioningError('Billing for this workspace is still being set up.', 2000);
+    const Err: React.FC = () => <span data-testid="err">{useBilling().error ?? ''}</span>;
+
+    it('stays loading (no error, no enterprise status) and retries until the trial row lands', async () => {
+      vi.useFakeTimers();
+      try {
+        api.getBillingStatus.mockRejectedValueOnce(provisioning()).mockResolvedValue(trialingStatus);
+        render(<BillingProvider><Probe /><Err /></BillingProvider>);
+        await act(async () => {});
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('status').textContent).toBe('none');
+        expect(screen.getByTestId('loading').textContent).toBe('true');
+        expect(screen.getByTestId('err').textContent).toBe('');
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROVISIONING_RETRY_MS[0]); });
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(2);
+        expect(screen.getByTestId('status').textContent).toBe('trialing');
+        expect(screen.getByTestId('loading').textContent).toBe('false');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('billingApi.getBillingStatus turns the 503 provisioning body into BillingProvisioningError; other 503s stay plain errors', async () => {
+      const { getBillingStatus: real } = await vi.importActual<typeof import('../../services/billingApi')>('../../services/billingApi');
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Still setting up.', provisioning: true, retryAfterMs: 2500 }), { status: 503, headers: { 'Content-Type': 'application/json' } })));
+      const err = await real().catch((e: unknown) => e) as BillingProvisioningError;
+      expect(err.name).toBe('BillingProvisioningError');
+      expect(err.message).toBe('Still setting up.');
+      expect(err.retryAfterMs).toBe(2500);
+
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 503 })));
+      const plain = await real().catch((e: unknown) => e) as Error;
+      expect(plain.name).toBe('BillingApiError');
+      expect(plain.message).toBe('Could not load billing status.');
+    });
+
+    it('gives up after the bounded retries and shows the server message', async () => {
+      vi.useFakeTimers();
+      try {
+        api.getBillingStatus.mockRejectedValue(provisioning());
+        render(<BillingProvider><Probe /><Err /></BillingProvider>);
+        await act(async () => {});
+        for (const ms of PROVISIONING_RETRY_MS) await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(1 + PROVISIONING_RETRY_MS.length);
+        expect(screen.getByTestId('err').textContent).toBe('Billing for this workspace is still being set up.');
+        expect(screen.getByTestId('loading').textContent).toBe('false');
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(1 + PROVISIONING_RETRY_MS.length); // no polling
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('keeping the balance fresh without polling', () => {
+    it('re-reads the status when a metered AI call reports usage', async () => {
+      render(<BillingProvider><Probe /></BillingProvider>);
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('trialing'));
+      api.getBillingStatus.mockResolvedValue({ ...trialingStatus, subscriptionStatus: 'active' });
+      act(() => { window.dispatchEvent(new CustomEvent(AI_USAGE_EVENT, { detail: { workflow: 'ai_chat' } })); });
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('active'));
+      expect(api.getBillingStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('end to end: apiService.aiParse fires the usage event after the reply, for JSON and streamed replies', async () => {
+      const usage: unknown[] = [];
+      const onUsage = (e: Event) => usage.push((e as CustomEvent).detail);
+      window.addEventListener(AI_USAGE_EVENT, onUsage);
+      try {
+        const request: Parameters<typeof aiParse>[0] = { message: 'hello', context: { hasActiveSession: false, trimmerProfiles: [], existingEntries: [] } };
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ actions: [], message: 'hi' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+        await aiParse(request);
+        expect(usage).toEqual([{ workflow: 'ai_chat' }]);
+
+        const ndjson = [JSON.stringify({ type: 'text_delta', text: 'h' }), JSON.stringify({ type: 'done', actions: [], message: 'hi' })].join('\n') + '\n';
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(ndjson, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })));
+        await aiParse({ ...request, onTextDelta: () => {} });
+        expect(usage).toHaveLength(2);
+
+        // A refusal never ran the model, so nothing was charged and nothing fires.
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(insufficient), { status: 402, headers: { 'Content-Type': 'application/json' } })));
+        await expect(aiParse(request)).rejects.toThrow();
+        expect(usage).toHaveLength(2);
+      } finally {
+        window.removeEventListener(AI_USAGE_EVENT, onUsage);
+      }
+    });
+
+    it('fetchWithAuth reports usage for the other metered functions but not for ordinary reads', async () => {
+      const usage: unknown[] = [];
+      const onUsage = (e: Event) => usage.push((e as CustomEvent).detail);
+      window.addEventListener(AI_USAGE_EVENT, onUsage);
+      try {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
+        await fetchWithAuth('/.netlify/functions/generate-report', { method: 'POST' });
+        await fetchWithAuth('/.netlify/functions/get-harvests?status=active');
+        await fetchWithAuth('/.netlify/functions/billing-status');
+        expect(usage).toEqual([{ workflow: 'generate-report' }]);
+      } finally {
+        window.removeEventListener(AI_USAGE_EVENT, onUsage);
+      }
+    });
+
+    it('re-reads on focus at most once per FOCUS_REFRESH_MIN_MS', async () => {
+      vi.useFakeTimers();
+      try {
+        render(<BillingProvider><Probe /></BillingProvider>);
+        await act(async () => {});
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(1);
+
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        await act(async () => {});
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(1); // just loaded; throttled
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(FOCUS_REFRESH_MIN_MS); });
+        act(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+        await act(async () => {});
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(2); // one refresh for the pair of events
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
+        expect(api.getBillingStatus).toHaveBeenCalledTimes(2); // idle tab: nothing scheduled
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does nothing for AI usage or focus when signed out', async () => {
+      auth.user = null;
+      render(<BillingProvider><Probe /></BillingProvider>);
+      await act(async () => {});
+      act(() => {
+        window.dispatchEvent(new CustomEvent(AI_USAGE_EVENT, { detail: { workflow: 'ai_chat' } }));
+        window.dispatchEvent(new Event('focus'));
+      });
+      await act(async () => {});
+      expect(api.getBillingStatus).not.toHaveBeenCalled();
+    });
   });
 });
 

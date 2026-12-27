@@ -129,9 +129,52 @@ describe('billing-status', () => {
         expect(typeof body.trialEndsAt).toBe('string');
     });
 
-    it('describes a company with no billing row as grandfathered and never blocked', async () => {
-        const body = parse(await call(status, 'GET'));
-        expect(body).toMatchObject({ billingMode: 'grandfathered', planCode: 'enterprise', subscriptionStatus: 'active', trialDaysLeft: null, portalAvailable: false, checkoutAvailable: true, enforcement: { writesAllowed: true } });
+    describe('company with no billing row yet (sign-up provisioning still in flight)', () => {
+        it('provisions the trial row with the starter credits on read instead of describing an enterprise plan', async () => {
+            const res = await call(status, 'GET', undefined, { as: 'tech' });
+            expect(res.statusCode).toBe(200);
+            const body = parse(res);
+            expect(body).toMatchObject({ billingMode: 'self_serve', planCode: 'trial', subscriptionStatus: 'trialing', trialDaysLeft: 14, billingEmail: 'u-tech@x.com', checkoutAvailable: true, enforcement: { writesAllowed: true } });
+            expect(body.billingMode).not.toBe('grandfathered');
+            expect(fake.accounts.get(COMPANY)).toMatchObject({ billing_mode: 'self_serve', subscription_status: 'trialing', billing_email: 'u-tech@x.com' });
+            expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'trial', idempotencyKey: `trial:${COMPANY}`, microcredits: 500_000 })]);
+        });
+
+        it('withholds the starter credits when the signed-in user has a disposable email', async () => {
+            fake.users.set('u-dir', user('u-dir', { role: 'director', email: 'x@mailinator.com' }));
+            const body = parse(await call(status, 'GET'));
+            expect(body.subscriptionStatus).toBe('trialing');
+            expect(grants.grants).toEqual([]);
+            expect(fake.accounts.get(COMPANY)!.provider_metadata.trialCreditsWithheld).toBe('disposable_email');
+        });
+
+        it('converges with auth.ts provisioning racing it: one row, one starter grant', async () => {
+            const { ensureBillingAccount } = await import('../utils/billing');
+            const [, res] = await Promise.all([
+                ensureBillingAccount(COMPANY, { billingEmail: 'u-dir@x.com' }, { grantCredits: grants.grantCredits }),
+                call(status, 'GET'),
+            ]);
+            expect(parse(res)).toMatchObject({ billingMode: 'self_serve', subscriptionStatus: 'trialing' });
+            expect(fake.accounts.size).toBe(1);
+            expect(grants.grants).toHaveLength(1);
+            // The next read has nothing left to provision or grant.
+            await call(status, 'GET');
+            expect(grants.grants).toHaveLength(1);
+        });
+
+        it('answers 503 provisioning (never an enterprise status) when the row cannot be created', async () => {
+            const insert = vi.spyOn(fake.module, 'insertBillingAccount').mockRejectedValue(Object.assign(new Error('relation "billing_accounts" does not exist'), { code: '42P01' }));
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            try {
+                const res = await call(status, 'GET');
+                expect(res.statusCode).toBe(503);
+                expect((res as { headers?: Record<string, string> }).headers?.['Retry-After']).toBe('2');
+                expect(parse(res)).toMatchObject({ provisioning: true, retryAfterMs: 2000 });
+                expect(parse(res).billingMode).toBeUndefined();
+            } finally {
+                insert.mockRestore();
+            }
+        });
     });
 
     it('falls back to the cached balance when the credit engine fails', async () => {

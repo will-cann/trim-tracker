@@ -10,7 +10,7 @@ vi.mock('../utils/billing', () => ({ ensureBillingAccount: (...a: unknown[]) => 
 const grantCredits = vi.fn();
 vi.mock('../utils/aiCredits', () => ({ grantCredits: (...a: unknown[]) => grantCredits(...a) }));
 
-import { authorize, contextForAuth0User, isDisposableEmail } from '../utils/auth';
+import { authorize, contextForAuth0User, isDisposableEmail, provisionTrialForNewCompany } from '../utils/auth';
 import type { AuthenticatedContext } from '../utils/auth';
 
 function makeContext(role: string, departments: string[] = []): AuthenticatedContext {
@@ -214,6 +214,21 @@ describe('contextForAuth0User provisioning', () => {
         ensureBillingAccount.mockRejectedValue(Object.assign(new Error('relation "billing_accounts" does not exist'), { code: '42P01' }));
         const ctx = await contextForAuth0User(claims());
         expect(ctx?.companyId).toBe(NEW_COMPANY);
+    });
+
+    it('provisionTrialForNewCompany returns the row (null on failure) and uses a caller-supplied ledger, for billing-status', async () => {
+        const row = { company_id: NEW_COMPANY, subscription_status: 'trialing' };
+        ensureBillingAccount.mockResolvedValue(row);
+        const ledger = { grantCredits: vi.fn() };
+        expect(await provisionTrialForNewCompany(NEW_COMPANY, 'owner@greenvalley.com', ledger)).toBe(row);
+        expect(ensureBillingAccount).toHaveBeenCalledWith(NEW_COMPANY, { billingEmail: 'owner@greenvalley.com', withholdStarterCredits: null }, ledger);
+        expect(grantCredits).not.toHaveBeenCalled();
+
+        expect(await provisionTrialForNewCompany(NEW_COMPANY, null, ledger)).toBe(row);
+        expect(ensureBillingAccount).toHaveBeenLastCalledWith(NEW_COMPANY, { billingEmail: null, withholdStarterCredits: null }, ledger);
+
+        ensureBillingAccount.mockRejectedValue(new Error('no db'));
+        expect(await provisionTrialForNewCompany(NEW_COMPANY, 'owner@greenvalley.com', ledger)).toBeNull();
     });
 
     it('does not provision billing for an existing user, and exposes the 074 permission columns on the context', async () => {
