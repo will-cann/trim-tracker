@@ -236,7 +236,15 @@ describe('connectionStatus', () => {
 
     it('is empty when nothing is configured', async () => {
         expect(await connectionStatus(COMPANY, true)).toEqual({
-            connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: false, canManage: true, connection: null, env: null,
+            connected: false, source: null, selfServeAvailable: true, metrcLoginAvailable: true, canManage: true, connection: null, env: null,
+            personal: null, metrcWriteSeat: false, canConnectPersonal: false,
+        });
+    });
+
+    it('disables self-serve and Metrc login when METRC_CONNECTION_KEY is unset', async () => {
+        delete process.env.METRC_CONNECTION_KEY;
+        expect(await connectionStatus(COMPANY, true)).toEqual({
+            connected: false, source: null, selfServeAvailable: false, metrcLoginAvailable: false, canManage: true, connection: null, env: null,
             personal: null, metrcWriteSeat: false, canConnectPersonal: false,
         });
     });

@@ -84,21 +84,27 @@ message quotes your company id, which is what goes in `MANIFEST_COMPANY_IDS`.
 
 ### Self-serve with a Metrc login (preferred)
 
-Set `T3_REGISTRATION_SECRET` on the site to NeuroCann's T3 organisation
-registration secret (dash.trackandtrace.tools → organisation; rotatable). The
-connect form in Settings → Metrc and on the picker's gate then leads with
-**Sign in with Metrc**: state host, username, password (Colorado adds the login
-email, Michigan the authenticator seed) and the mode. `metrc-connection` POSTs
-`{ metrcLogin, mode }` and `mintKeyFromMetrcLogin()` (`utils/metrcConnections.ts`)
-turns it into a key with T3's own auth endpoints (`utils/t3.ts`):
+Whenever `METRC_CONNECTION_KEY` is set on the site, the connect form in
+Settings → Metrc, on the picker's gate, and inline in the picker's Settings
+and Review cards leads with **Sign in with Metrc**: state host, username,
+password (Colorado adds the login email, Michigan the authenticator seed) and
+the mode. Optionally set `T3_REGISTRATION_SECRET` to NeuroCann's T3
+organisation registration secret (dash.trackandtrace.tools → organisation;
+rotatable) to also auto-register new logins under our T3+ organisation.
+`metrc-connection` POSTs `{ metrcLogin, mode }` and `mintKeyFromMetrcLogin()`
+(`utils/metrcConnections.ts`) turns it into a key with T3's own auth endpoints
+(`utils/t3.ts`):
 
 1. `POST /v2/auth/credentials` — a free login check, so a wrong password costs
    one failed Metrc login and is reported as exactly that (skipped for Michigan,
    which wants a live OTP rather than the seed).
-2. `POST /v2/auth/register` with the registration secret — T3 validates the
-   login against Metrc, registers it under our T3+ organisation (one seat) and
-   returns a secret key. 409 means it is already in the organisation, so
-3. `POST /v2/auth/secretkey` mints a plain key for the known login.
+2. `POST /v2/auth/register` with `T3_REGISTRATION_SECRET` (only when configured) —
+   T3 validates the login against Metrc, registers it under our T3+ organisation
+   (one seat) and returns a secret key. 409 means it is already in the
+   organisation, so
+3. `POST /v2/auth/secretkey` mints a key directly for the Metrc login (works for
+   logins already added to a T3+ organisation in the dash or with their own T3+
+   subscription).
 
 The key is then verified and stored exactly as a pasted one. The password
 transits the Netlify function and is never stored or logged; T3 keeps the
@@ -106,8 +112,6 @@ credentials encrypted behind the key, the same as a key made on their dash.
 Error codes: `METRC_LOGIN_REJECTED` (400), `REGISTRATION_SECRET` (503, our
 secret is stale), `T3_SEATS` (503, organisation full; the message offers the
 key path). The form's "Paste it instead" link falls back to the key flow.
-Without `T3_REGISTRATION_SECRET` the status reports `metrcLoginAvailable:
-false` and only the key form shows.
 
 ### Self-serve with a T3 secret key
 

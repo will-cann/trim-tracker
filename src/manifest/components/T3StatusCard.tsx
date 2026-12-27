@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button, Card, Notice, Pill } from './ui'
+import { InlineMetrcConnect } from './ConnectMetrcGate'
 import { cachedT3Status, MODE_LABEL } from '../lib/t3api'
 import type { T3Status } from '../../../shared/manifest/t3'
 
-type State = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string }
+type State = { kind: 'loading' } | { kind: 'ready'; status: T3Status } | { kind: 'error'; message: string; httpStatus?: number }
 
 const MODE_HINT: Record<T3Status['mode'], string> = {
   'read-only': 'Reads real Metrc data. Transfers can be validated against Metrc but never submitted from here.',
@@ -17,12 +18,12 @@ export function T3StatusCard() {
 
   const load = (force: boolean) => {
     setState({ kind: 'loading' })
-    void cachedT3Status(force).then((r) => setState(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message }))
+    void cachedT3Status(force).then((r) => setState(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message, httpStatus: r.status }))
   }
   useEffect(() => {
     let cancelled = false
     void cachedT3Status().then((r) => {
-      if (!cancelled) setState(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message })
+      if (!cancelled) setState(r.ok ? { kind: 'ready', status: r.data } : { kind: 'error', message: r.message, httpStatus: r.status })
     })
     return () => {
       cancelled = true
@@ -30,6 +31,7 @@ export function T3StatusCard() {
   }, [])
 
   const s = state.kind === 'ready' ? state.status : null
+  const needsConnection = Boolean((s && !s.configured) || (state.kind === 'error' && state.httpStatus === 403))
 
   return (
     <Card className="p-4 space-y-3">
@@ -38,9 +40,9 @@ export function T3StatusCard() {
           <h2 className="text-subhead">Metrc via T3</h2>
           <p className="text-xs text-gray-500">Server-side connection to metrc.com through Track & Trace Tools. The key lives on the server, not this device.</p>
         </div>
-        {s && (
-          <Pill tone={!s.configured ? 'gray' : !s.connected ? 'red' : s.mode === 'live' ? 'green' : 'blue'}>
-            {!s.configured ? 'Not set up' : !s.connected ? 'Offline' : MODE_LABEL[s.mode]}
+        {(s || needsConnection) && (
+          <Pill tone={!s || !s.configured ? 'gray' : !s.connected ? 'red' : s.mode === 'live' ? 'green' : 'blue'}>
+            {!s || !s.configured ? 'Not set up' : !s.connected ? 'Offline' : MODE_LABEL[s.mode]}
           </Pill>
         )}
       </div>
@@ -50,16 +52,19 @@ export function T3StatusCard() {
           <Loader2 className="h-3 w-3 animate-spin" /> Checking…
         </p>
       )}
-      {state.kind === 'error' && (
+      {state.kind === 'error' && !needsConnection && (
         <Notice tone="amber">{state.message}</Notice>
       )}
 
-      {s && !s.configured && (
-        <Notice tone="blue">
-          <p className="text-xs">
-            Your company has no Metrc connection. A director connects one with their Metrc login (or a T3 secret key) in NeuroCann → Settings → Metrc, or by reloading this page and following the connect screen.
-          </p>
-        </Notice>
+      {needsConnection && (
+        <div className="space-y-3">
+          <Notice tone="blue">
+            <p className="text-xs">
+              Your company has no Metrc connection yet. A director can sign in with their Metrc login (or paste a T3 secret key) right here.
+            </p>
+          </Notice>
+          <InlineMetrcConnect onConnected={() => load(true)} />
+        </div>
       )}
       {s?.configured && !s.connected && <Notice tone="red">{s.error ?? 'T3 is configured but not responding.'}</Notice>}
 
