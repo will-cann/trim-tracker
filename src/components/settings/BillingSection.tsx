@@ -10,6 +10,7 @@ import {
     CREDIT_PACKS, GRACE_PERIOD_DAYS, METRC_SEAT, PLANS, TRIAL_DAYS, formatCredits, microcreditsToRetailUsd,
     type AiWorkflow, type CreditPackCode,
 } from '../../../shared/billing/plans';
+import { billingPeriodFor } from '../../../shared/billing/period';
 import type { AutoReloadConfig, BillingInvoiceDto, BillingStatus, SubscriptionStatus } from '../../../shared/billing/types';
 import { CreditTopUpCard, PACK_ORDER, fmtUsd } from '../billing/CreditTopUpCard';
 import type { SettingsSection } from './SettingsNav';
@@ -77,8 +78,6 @@ const fmtDate = (iso: string | null | undefined) =>
 const fmtDay = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
 
-const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86400_000).toISOString();
-
 const planLabel = (s: BillingStatus): string => {
     if (s.planCode === 'trial') return `${TRIAL_DAYS}-day free trial`;
     if (s.planCode === 'enterprise') return s.billingMode === 'grandfathered' ? 'Founding partner plan' : 'Enterprise';
@@ -129,9 +128,8 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
     const loadUsage = useCallback(async () => {
         if (!status) return;
         try {
-            const from = status.currentPeriodStart ?? isoDaysAgo(30);
-            const to = new Date().toISOString();
-            setUsage(await getCreditUsage(from, to));
+            const period = billingPeriodFor(status);
+            setUsage(await getCreditUsage(period.start, period.end));
             setUsageError(null);
         } catch (err) {
             setUsageError(err instanceof Error ? err.message : 'Could not load usage.');

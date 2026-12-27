@@ -4,12 +4,14 @@ import { autoReloadConfigFor, creditEngine, jsonResponse as json } from './utils
 import { findBillingAccount, updateBillingAccount, type BillingAccountPatch } from './utils/billingStore';
 import { captureError } from './utils/sentry';
 import { CREDIT_PACKS, type CreditPackCode } from '../../shared/billing/plans';
+import { billingPeriodFor } from '../../shared/billing/period';
 import type { AutoReloadConfig, AutoReloadPatch, CreditBalance, CreditUsageBreakdown } from '../../shared/billing/types';
 
 /**
  * Director or admin.
  *   GET ?from&to → `CreditUsageBreakdown & { balance: CreditBalance }`
- *       (defaults to the current billing period, else the last 30 days; max 366 days)
+ *       (defaults to the billing period from shared/billing/period.ts: the trial, the
+ *       provider's current period, else the UTC calendar month; max 366 days)
  *   PATCH `AutoReloadPatch` → `AutoReloadConfig`
  *       enabling needs a pack, a threshold and a saved payment method;
  *       the monthly cap, when set, must cover at least one pack.
@@ -42,11 +44,14 @@ export const handler: Handler = async (event) => {
         const engine = creditEngine();
 
         if (event.httpMethod === 'GET') {
-            const now = new Date();
-            const defaultStart = account?.current_period_start ? new Date(account.current_period_start) : new Date(now.getTime() - 30 * DAY_MS);
-            const defaultEnd = account?.current_period_end && Date.parse(account.current_period_end) > now.getTime() ? new Date(account.current_period_end) : now;
-            const from = parseDate(event.queryStringParameters?.from, defaultStart);
-            const to = parseDate(event.queryStringParameters?.to, defaultEnd);
+            const period = billingPeriodFor({
+                subscriptionStatus: account?.subscription_status ?? 'active',
+                trialEndsAt: account?.trial_ends_at ?? null,
+                currentPeriodStart: account?.current_period_start ?? null,
+                currentPeriodEnd: account?.current_period_end ?? null,
+            });
+            const from = parseDate(event.queryStringParameters?.from, new Date(period.start));
+            const to = parseDate(event.queryStringParameters?.to, new Date(period.end));
             if (!from || !to) return json(400, { error: 'from and to must be ISO dates.', code: 'RANGE' });
             if (to.getTime() < from.getTime()) return json(400, { error: 'to must be after from.', code: 'RANGE' });
             if (to.getTime() - from.getTime() > 366 * DAY_MS) return json(400, { error: 'The range cannot exceed 366 days.', code: 'RANGE' });

@@ -294,13 +294,27 @@ describe('billing-credits', () => {
     it('GET returns the usage breakdown plus balance, defaulting to the billing period', async () => {
         const start = new Date(Date.now() - 10 * 86_400_000).toISOString();
         const end = new Date(Date.now() + 20 * 86_400_000).toISOString();
-        fake.accounts.set(COMPANY, accountRow({ current_period_start: start, current_period_end: end }));
+        fake.accounts.set(COMPANY, accountRow({ subscription_status: 'active', plan_code: 'workspace_monthly', current_period_start: start, current_period_end: end }));
         const body = parse(await call(credits, 'GET'));
         expect(body).toMatchObject({ periodStart: start, periodEnd: end, totalMicrocredits: 80_000, balance: { availableMicrocredits: 420_000 } });
         // Exact key set the Settings → Billing UI (WS-F) consumes.
         expect(Object.keys(body).sort()).toEqual(['balance', 'byDay', 'byUser', 'byWorkflow', 'ledger', 'periodEnd', 'periodStart', 'totalMicrocredits']);
         expect(parse(await call(credits, 'GET', undefined, { query: { from: 'yesterday' } })).code).toBe('RANGE');
         expect(parse(await call(credits, 'GET', undefined, { query: { from: '2026-01-01', to: '2025-01-01' } })).code).toBe('RANGE');
+    });
+
+    it('GET defaults to the trial window for a trialing company and the calendar month for a grandfathered one', async () => {
+        const trialEndsAt = new Date(Date.now() + 10 * 86_400_000).toISOString();
+        fake.accounts.set(COMPANY, accountRow({ trial_ends_at: trialEndsAt }));
+        const trial = parse(await call(credits, 'GET'));
+        expect(trial.periodEnd).toBe(trialEndsAt);
+        expect(Math.round((Date.parse(trial.periodEnd) - Date.parse(trial.periodStart)) / 86_400_000)).toBe(14);
+
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'grandfathered', plan_code: 'enterprise', subscription_status: 'active', trial_ends_at: null, current_period_start: null, current_period_end: null }));
+        const month = parse(await call(credits, 'GET'));
+        const now = new Date();
+        expect(month.periodStart).toBe(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString());
+        expect(month.periodEnd).toBe(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString());
     });
 
     it('PATCH validates auto-reload and requires a saved payment method to enable it', async () => {
