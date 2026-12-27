@@ -8,14 +8,15 @@ production, and how to take them from shadow mode to enforcement. Design rationa
 
 | Piece | Where | Shadow mode (default) | Enforced (`BILLING_SHADOW_MODE=false`) |
 |---|---|---|---|
-| Trial provisioning | `utils/auth.ts` → `utils/billing.ensureBillingAccount` | New companies get a `trialing` row; 500 credits if the Auth0 email is verified and not disposable | same |
+| Trial provisioning | `utils/auth.ts` → `utils/billing.ensureBillingAccount` | New companies get a `trialing` row with 500 starter credits (withheld only for disposable email domains) | same |
+| Included credits top-up | `utils/billing.ensureIncludedCredits` (provisioning, daily pass, every `billing-status` read) | trials missing their starter grant get it; grandfathered / enterprise / internal rows get `ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS` (5,000) per UTC month, expiring at month end | same |
 | Workspace gate | `utils/billing.assertWorkspaceActive` (MCP facility tools, Metrc gates) | logs `would refuse` | `trial_expired` / `unpaid` / `canceled` / `past_due` past grace → 402 `TRIAL_EXPIRED` / `SUBSCRIPTION_INACTIVE` |
-| AI credits | `utils/aiCredits.withAiCredits` around all 9 AI workflows | reserve + settle rows written with `shadow=true`, balances untouched | grants consumed FIFO; `INSUFFICIENT_CREDITS` 402 at zero |
+| AI credits | `utils/aiCredits.withAiCredits` around all 9 AI workflows | reserve + settle rows written with `shadow=true`; settles burn grants FIFO so the shown balance tracks usage, but reservations hold nothing and a zero balance only records a shortfall | grants consumed FIFO; `INSUFFICIENT_CREDITS` 402 at zero |
 | Metrc writes | `utils/metrcAuthz.authorizeMetrcMutation` (`t3-create-transfer`) | seat / personal-connection checks log only; role + T3 checks still apply | 402 `METRC_SEAT_REQUIRED` / `METRC_CONNECTION_REQUIRED` |
 | Metrc sync | `isMetrcSyncBillable` in `cron-metrc-sync` / `metrc-sync-start` | always billable (`shadow`) | skipped / 402 `METRC_SYNC_UNBILLABLE` without a seat, BYO key or deploy key |
 | T3 login registration | `canRegisterMetrcLogin` in `metrc-connection` | allowed | needs an active subscription with ≥ 1 seat |
 | Checkout, portal, invoices, packs, seats | `billing-*` handlers + `stripe-webhook` | live (not gated by shadow mode) | live |
-| Daily pass | `cron-billing-daily` (06:15 UTC) | live: expires trials (status only), sends reminders, auto-reloads, annual grants | live |
+| Daily pass | `cron-billing-daily` (06:15 UTC) | live: expires trials (status only), sends reminders, auto-reloads, annual grants, included-credit top-ups | live |
 
 Core operational CRUD (trim sessions, harvests, plants, tasks …) is never gated by credits, and
 every company that existed before migration 072 is `billing_mode='grandfathered'` and never refused.
@@ -111,9 +112,10 @@ indexes), so deploy the code before or with 074, not after.
 4. **Enforce on a preview first.** Set `BILLING_SHADOW_MODE=false` on a deploy preview with Stripe
    test keys; run the flow trial → checkout → `invoice.paid` → active with 1,000 credits → chat until
    402 → top-up pack → restored. Confirm a grandfathered company is untouched.
-5. **Flip prod** by setting `BILLING_SHADOW_MODE=false` in Netlify and redeploying. The trial banner
-   already shows SHADOW while in shadow so support can tell the modes apart.
-6. **Roll back** by unsetting the variable; no data changes are needed (shadow rows never touched grants).
+5. **Flip prod** by setting `BILLING_SHADOW_MODE=false` in Netlify and redeploying. Settings → Billing shows
+   directors a "Billing preview" footnote while in shadow so support can tell the modes apart; balances are
+   already honest because shadow settles burn grants.
+6. **Roll back** by unsetting the variable; no data changes are needed.
 
 ## Polypay cutover (Phase 5, not built)
 
@@ -127,8 +129,8 @@ tokens with `idempotencyKey = invoice.id`; set `DEFAULT_PAYMENT_PROVIDER=polypay
 ## Follow-ups
 
 - Exact per-minute Deepgram metering (each voice token settles a fixed 10-minute estimate today).
-- Auth0 Post-Login Action: include `email_verified` (standard claim or `https://neurocann.app/email_verified`)
-  in the access token; without it new companies get a trial row with **0** starter credits.
+- Sign-up does not verify email addresses, so starter credits are gated only by the disposable-domain list. If
+  trial abuse shows up, add an Auth0 verification step and gate `ensureStarterCredits` on it.
 - A "Parse now" affordance for inbound supplier menus marked `skipped_no_credits`.
 - The manifest picker's Review screen only shows the `error` string of a 402 from `t3-create-transfer`;
   surface `upgradePath`.

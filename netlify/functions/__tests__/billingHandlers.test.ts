@@ -139,6 +139,41 @@ describe('billing-status', () => {
         fake.accounts.set(COMPANY, accountRow({ cached_microcredit_balance: 123_000 }));
         expect(parse(await call(status, 'GET')).credits.availableMicrocredits).toBe(123_000);
     });
+
+    it('self-heals a trial that never received its starter credits, before reading the balance', async () => {
+        fake.accounts.set(COMPANY, accountRow());
+        const order: string[] = [];
+        setCreditEngine({
+            available: true,
+            grantCredits: async (input) => { order.push('grant'); return grants.grantCredits(input); },
+            async getCreditBalance() { order.push('balance'); return { availableMicrocredits: 500_000, reservedMicrocredits: 0, trialRemainingMicrocredits: 500_000, includedRemainingMicrocredits: 0, purchasedRemainingMicrocredits: 0, includedMonthlyMicrocredits: 1_000_000, lowCredit: false, nextResetAt: null }; },
+            async getUsageBreakdown() { throw new Error('unused'); },
+        });
+        const body = parse(await call(status, 'GET', undefined, { as: 'tech' }));
+        expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'trial', idempotencyKey: `trial:${COMPANY}`, microcredits: 500_000 })]);
+        expect(order).toEqual(['grant', 'balance']);
+        expect(body.credits.availableMicrocredits).toBe(500_000);
+        expect(fake.accounts.get(COMPANY)!.provider_metadata.trialGrantedAt).toBeTruthy();
+        // Second read: nothing more to grant.
+        await call(status, 'GET');
+        expect(grants.grants).toHaveLength(1);
+    });
+
+    it('gives a grandfathered row the enterprise allowance on read and reports 5,000 included with no period end', async () => {
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'grandfathered', plan_code: 'enterprise', subscription_status: 'active', current_period_end: null, trial_ends_at: null }));
+        const body = parse(await call(status, 'GET'));
+        expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'plan_monthly', microcredits: 5_000_000, idempotencyKey: expect.stringMatching(new RegExp(`^ent:${COMPANY}:\\d{4}-\\d{2}$`)) })]);
+        expect(body).toMatchObject({ billingMode: 'grandfathered', planCode: 'enterprise', currentPeriodEnd: null });
+        expect(fake.accounts.get(COMPANY)!.included_monthly_microcredits).toBe(5_000_000);
+    });
+
+    it('keeps serving status when the top-up itself fails', async () => {
+        fake.accounts.set(COMPANY, accountRow());
+        setCreditEngine({ available: true, grantCredits: async () => { throw new Error('ledger down'); }, getCreditBalance: async () => ({ availableMicrocredits: 0, reservedMicrocredits: 0, trialRemainingMicrocredits: 0, includedRemainingMicrocredits: 0, purchasedRemainingMicrocredits: 0, includedMonthlyMicrocredits: 1_000_000, lowCredit: true, nextResetAt: null }), getUsageBreakdown: async () => { throw new Error('x'); } });
+        const res = await call(status, 'GET');
+        expect(res.statusCode).toBe(200);
+        expect(parse(res).subscriptionStatus).toBe('trialing');
+    });
 });
 
 describe('billing-checkout', () => {
@@ -169,7 +204,7 @@ describe('billing-checkout', () => {
         const res = await call(checkout, 'POST', { kind: 'credit_pack', packCode: 'pack_25', successPath: '/settings?section=billing&billing=success', cancelPath: '/settings?section=billing&billing=cancel' });
         expect(res.statusCode).toBe(200);
         expect(fake.accounts.get(COMPANY)).toMatchObject({ subscription_status: 'trialing', billing_mode: 'self_serve' });
-        expect(grants.grants).toHaveLength(0);
+        expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'trial', idempotencyKey: `trial:${COMPANY}` })]);
         const provider = getBillingProvider('mock') as ReturnType<typeof import('../utils/payments/mock').createMockProvider>;
         expect(provider.state.calls[0]).toMatchObject({
             method: 'createCreditTopUpCheckout',

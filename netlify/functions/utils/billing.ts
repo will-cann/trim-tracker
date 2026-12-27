@@ -21,6 +21,7 @@ import {
 import { configuredProviderId, defaultPaymentProvider, providerConfigured } from './payments';
 import {
     CREDIT_PACKS,
+    ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS,
     GRACE_PERIOD_DAYS,
     INCLUDED_MONTHLY_MICROCREDITS,
     PLANS,
@@ -186,15 +187,98 @@ export async function assertWorkspaceActive(companyId: string, opts: { write?: b
 // ---------------------------------------------------------------------------
 
 const TRIAL_GRANTED_KEY = 'trialGrantedAt';
+/** Set when provisioning withheld the starter credits (disposable email) so the daily backfill leaves the row alone too. */
+const TRIAL_WITHHELD_KEY = 'trialCreditsWithheld';
+const ENTERPRISE_GRANT_MONTH_KEY = 'enterpriseGrantMonth';
+
+/** Billed outside the app: the migration-072 backfill (`grandfathered`), `enterprise_manual` and `internal` rows. */
+export const isEnterpriseAccount = (account: BillingAccountRow): boolean =>
+    account.billing_mode !== 'self_serve' || account.plan_code === 'enterprise';
+
+/** `YYYY-MM` in UTC — the period key for enterprise monthly grants. */
+export const utcMonthKey = (d: Date): string => d.toISOString().slice(0, 7);
+const startOfNextUtcMonth = (d: Date): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+
+export interface IncludedCreditsResult { account: BillingAccountRow; starterGranted: boolean; enterpriseGranted: boolean; }
+
+/**
+ * The 500 starter credits for a trialing self-serve account, once (ledger key
+ * `trial:<companyId>`; `provider_metadata.trialGrantedAt` remembers it so a
+ * grant that failed after the insert is retried on the next call instead of
+ * lost). Expires with the trial.
+ */
+export async function ensureStarterCredits(account: BillingAccountRow, deps: BillingDeps): Promise<{ account: BillingAccountRow; granted: boolean }> {
+    if (account.billing_mode !== 'self_serve' || account.subscription_status !== 'trialing' || account.provider_metadata[TRIAL_GRANTED_KEY] || account.provider_metadata[TRIAL_WITHHELD_KEY]) {
+        return { account, granted: false };
+    }
+    const result = await deps.grantCredits({
+        companyId: account.company_id,
+        sourceType: 'trial',
+        microcredits: TRIAL_MICROCREDITS,
+        idempotencyKey: `trial:${account.company_id}`,
+        expiresAt: account.trial_ends_at,
+        metadata: { reason: 'trial_start' },
+    });
+    const next = await updateBillingAccount(account.company_id, {
+        provider_metadata: { ...account.provider_metadata, [TRIAL_GRANTED_KEY]: new Date().toISOString(), trialGrantId: result.grantId },
+    });
+    console.log(`[billing] trial credits company=${account.company_id} granted=${result.granted}`);
+    return { account: next, granted: result.granted };
+}
+
+/**
+ * The monthly allowance for a workspace billed outside the app
+ * (`ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS`): one `plan_monthly` grant per
+ * UTC calendar month, keyed `ent:<companyId>:<YYYY-MM>` and expiring when the
+ * next month starts, so the balance resets like a paid plan's does. Also pins
+ * `included_monthly_microcredits` so the "x / 5,000" label and the low-credit
+ * threshold agree with the grant.
+ */
+export async function ensureEnterpriseCredits(account: BillingAccountRow, deps: BillingDeps, now: Date = new Date()): Promise<{ account: BillingAccountRow; granted: boolean }> {
+    if (!isEnterpriseAccount(account)) return { account, granted: false };
+    const month = utcMonthKey(now);
+    const patch: BillingAccountPatch = {};
+    if (account.included_monthly_microcredits !== ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS) patch.included_monthly_microcredits = ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS;
+    let granted = false;
+    if (account.provider_metadata[ENTERPRISE_GRANT_MONTH_KEY] !== month) {
+        const result = await deps.grantCredits({
+            companyId: account.company_id,
+            sourceType: 'plan_monthly',
+            microcredits: ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS,
+            idempotencyKey: `ent:${account.company_id}:${month}`,
+            expiresAt: startOfNextUtcMonth(now).toISOString(),
+            metadata: { reason: 'enterprise_monthly', month },
+        });
+        granted = result.granted;
+        patch.provider_metadata = { ...account.provider_metadata, [ENTERPRISE_GRANT_MONTH_KEY]: month };
+        console.log(`[billing] enterprise monthly credits company=${account.company_id} month=${month} granted=${result.granted}`);
+    }
+    if (!Object.keys(patch).length) return { account, granted: false };
+    return { account: await updateBillingAccount(account.company_id, patch), granted };
+}
+
+/**
+ * Whatever included credits this account is owed right now: the starter grant
+ * for a trial, the current month's allowance for an enterprise account.
+ * Idempotent, so it runs at provisioning, from the daily pass (which is the
+ * backfill for rows created before these rules) and when billing-status is
+ * read, so a fix reaches an open workspace without waiting for the cron.
+ */
+export async function ensureIncludedCredits(account: BillingAccountRow, deps: BillingDeps, now: Date = new Date()): Promise<IncludedCreditsResult> {
+    const starter = await ensureStarterCredits(account, deps);
+    const enterprise = await ensureEnterpriseCredits(starter.account, deps, now);
+    return { account: enterprise.account, starterGranted: starter.granted, enterpriseGranted: enterprise.granted };
+}
 
 /**
  * Create the billing row for a company on first sign-in (WS-G calls this from
- * auth.ts). A new self-serve row is `trialing` for TRIAL_DAYS; with `startTrial`
- * the 500 starter credits are granted under key `trial:<companyId>` (idempotent
- * in the ledger, and remembered in provider_metadata so a grant that failed
- * after the insert is retried on the next call rather than lost).
+ * auth.ts; billing-checkout calls it for a company that somehow has none). A
+ * new self-serve row is `trialing` for TRIAL_DAYS and receives the starter
+ * credits straight away; `withholdStarterCredits` (a reason, e.g. a disposable
+ * email domain) records the refusal in provider_metadata instead so neither
+ * this call nor the daily backfill grants them.
  */
-export async function ensureBillingAccount(companyId: string, opts: { billingEmail?: string | null; startTrial: boolean }, deps: BillingDeps): Promise<BillingAccountRow> {
+export async function ensureBillingAccount(companyId: string, opts: { billingEmail?: string | null; withholdStarterCredits?: string | null } = {}, deps: BillingDeps): Promise<BillingAccountRow> {
     let account = await findBillingAccount(companyId);
     if (!account) {
         const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * DAY_MS).toISOString();
@@ -207,23 +291,15 @@ export async function ensureBillingAccount(companyId: string, opts: { billingEma
             billingEmail: opts.billingEmail ?? null,
             paymentProvider: defaultPaymentProvider(),
         });
-        console.log(`[billing] provisioned trialing account company=${companyId} trialEndsAt=${trialEndsAt} startTrial=${opts.startTrial}`);
+        console.log(`[billing] provisioned trialing account company=${companyId} trialEndsAt=${trialEndsAt} starterCredits=${opts.withholdStarterCredits ? `withheld (${opts.withholdStarterCredits})` : 'yes'}`);
     }
-    if (opts.startTrial && account.billing_mode === 'self_serve' && account.subscription_status === 'trialing' && !account.provider_metadata[TRIAL_GRANTED_KEY]) {
-        const result = await deps.grantCredits({
-            companyId,
-            sourceType: 'trial',
-            microcredits: TRIAL_MICROCREDITS,
-            idempotencyKey: `trial:${companyId}`,
-            expiresAt: account.trial_ends_at,
-            metadata: { reason: 'trial_start' },
-        });
-        account = await updateBillingAccount(companyId, {
-            provider_metadata: { ...account.provider_metadata, [TRIAL_GRANTED_KEY]: new Date().toISOString(), trialGrantId: result.grantId },
-        });
-        console.log(`[billing] trial credits company=${companyId} granted=${result.granted}`);
+    if (opts.withholdStarterCredits) {
+        if (!account.provider_metadata[TRIAL_GRANTED_KEY] && !account.provider_metadata[TRIAL_WITHHELD_KEY]) {
+            account = await updateBillingAccount(companyId, { provider_metadata: { ...account.provider_metadata, [TRIAL_WITHHELD_KEY]: opts.withholdStarterCredits } });
+        }
+        return account;
     }
-    return account;
+    return (await ensureStarterCredits(account, deps)).account;
 }
 
 // ---------------------------------------------------------------------------
@@ -284,9 +360,19 @@ export function autoReloadConfigFor(account: BillingAccountRow | null): AutoRelo
 export async function getBillingStatus(
     companyId: string,
     ctx: { role: Role },
-    deps: { getCreditBalance: (companyId: string) => Promise<CreditBalance> },
+    deps: { getCreditBalance: (companyId: string) => Promise<CreditBalance>; grantCredits?: GrantCreditsFn },
 ): Promise<BillingStatus> {
-    const account = await findBillingAccount(companyId);
+    let account = await findBillingAccount(companyId);
+    if (account && deps.grantCredits) {
+        // Self-heal: a trial that never got its starter credits or an enterprise
+        // row whose month has rolled over is topped up on read (idempotent, and
+        // a no-op once the provider_metadata markers are set).
+        try {
+            account = (await ensureIncludedCredits(account, { grantCredits: deps.grantCredits })).account;
+        } catch (err) {
+            console.warn('[billing] could not top up included credits on status read:', (err as Error).message);
+        }
+    }
     const [credits, assignedMetrcSeats] = await Promise.all([
         deps.getCreditBalance(companyId).catch(err => {
             console.warn('[billing] getCreditBalance failed; using cached balance:', (err as Error).message);

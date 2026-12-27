@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAuth } from './authContext';
+import { AUTH_RETURN_EVENT, useAuth } from './authContext';
 import { BILLING_ERROR_EVENT } from '../services/apiService';
 import { getBillingStatus } from '../services/billingApi';
 import type { BillingErrorBody, BillingStatus } from '../../shared/billing/types';
@@ -30,12 +30,23 @@ export interface BillingContextValue {
 
 const BillingContext = createContext<BillingContextValue | undefined>(undefined);
 
-/** Reads and strips `?billing=…` from the current URL. */
+/** The `billing` query value when it is a checkout outcome. */
+export function checkoutOutcomeFromSearch(search: string): CheckoutOutcome | null {
+    const value = new URLSearchParams(search).get('billing');
+    return value === 'success' || value === 'cancel' ? value : null;
+}
+
+/**
+ * Reads and strips `?billing=…` from the current URL. Runs at mount and again
+ * after the Auth0 callback: a Stripe return that had to sign in again lands on
+ * `/?code=…&state=…` first and only gets its deep link (with `billing=…`)
+ * back when `authContext` restores it.
+ */
 function consumeCheckoutParam(): CheckoutOutcome | null {
     if (typeof window === 'undefined') return null;
     const url = new URL(window.location.href);
-    const value = url.searchParams.get('billing');
-    if (value !== 'success' && value !== 'cancel') return null;
+    const value = checkoutOutcomeFromSearch(url.search);
+    if (!value) return null;
     url.searchParams.delete('billing');
     url.searchParams.delete('mock_checkout');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
@@ -86,6 +97,16 @@ export const BillingProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
         void refresh();
     }, [signedIn, refresh]);
+
+    // The Auth0 callback restored a deep link that may carry the checkout outcome.
+    useEffect(() => {
+        const onAuthReturn = () => {
+            const value = consumeCheckoutParam();
+            if (value) setCheckoutOutcome(value);
+        };
+        window.addEventListener(AUTH_RETURN_EVENT, onAuthReturn);
+        return () => window.removeEventListener(AUTH_RETURN_EVENT, onAuthReturn);
+    }, []);
 
     // Returning from a successful checkout: re-poll while the webhook catches up.
     useEffect(() => {

@@ -73,7 +73,7 @@ describe('isShadowMode', () => {
 });
 
 describe('shadow mode', () => {
-    it('logs reserve + settle rows flagged shadow, never touches grants and never refuses at zero balance', async () => {
+    it('logs reserve + settle rows flagged shadow and never refuses at zero balance', async () => {
         db.account(COMPANY, { cached_microcredit_balance: 0 });
         const out = await withAiCredits({ companyId: COMPANY, userId: USER, workflow: 'ai_chat' }, async (meter) => {
             meter.usage('claude-sonnet-5-5', { inputTokens: 2000, outputTokens: 500, cacheReadTokens: 18000 });
@@ -88,6 +88,45 @@ describe('shadow mode', () => {
         expect(settle.metadata.chargedMicrocredits).toBe(expected);
         expect(settle.delta_microcredits).toBe(RESERVE_CEILINGS.ai_chat - expected);
         expect(db.lastTransaction().some(s => s.includes('FOR UPDATE'))).toBe(true);
+    });
+
+    it('still burns grants on settle so the displayed balance follows usage, while holding nothing during the call', async () => {
+        db.account(COMPANY, { cached_microcredit_balance: 3_500_000 });
+        const trial = db.grant(COMPANY, 'trial', 500_000, { expiresAt: hoursFromNow(24 * 10) });
+        const monthly = db.grant(COMPANY, 'plan_monthly', 3_000_000, { expiresAt: hoursFromNow(24 * 20) });
+
+        const during = await withAiCredits({ companyId: COMPANY, userId: USER, workflow: 'ai_chat' }, async (meter) => {
+            meter.addMicrocredits(11_116);
+            return getCreditBalance(COMPANY);
+        });
+        // Shadow reservations hold no balance while the call runs...
+        expect(during.reservedMicrocredits).toBe(0);
+        expect(during.availableMicrocredits).toBe(3_500_000);
+        // ...but the settled charge is taken out of the grants, oldest-expiring first.
+        expect(trial.remaining_microcredits).toBe(500_000 - 11_116);
+        expect(monthly.remaining_microcredits).toBe(3_000_000);
+        const settle = db.ledger.find(l => l.entry_type === 'settle')!;
+        expect(settle).toMatchObject({ shadow: true, balance_after_microcredits: 3_500_000 - 11_116 });
+        expect(settle.metadata.grants).toEqual([{ grantId: trial.id, sourceType: 'trial', microcredits: 11_116 }]);
+        expect(db.accounts.get(COMPANY)!.cached_microcredit_balance).toBe(3_500_000 - 11_116);
+
+        const after = await getCreditBalance(COMPANY);
+        expect(after.availableMicrocredits).toBe(3_500_000 - 11_116);
+        expect(after.trialRemainingMicrocredits).toBe(500_000 - 11_116);
+        expect(after.includedRemainingMicrocredits).toBe(3_000_000);
+    });
+
+    it('records a shortfall instead of refusing when shadow usage outruns the grants', async () => {
+        db.account(COMPANY, { cached_microcredit_balance: 1_000 });
+        const trial = db.grant(COMPANY, 'trial', 1_000, { expiresAt: hoursFromNow(24) });
+        const out = await withAiCredits({ companyId: COMPANY, userId: USER, workflow: 'ai_chat' }, async (meter) => { meter.addMicrocredits(4_000); return 'ok'; });
+        expect(out).toBe('ok');
+        expect(trial.remaining_microcredits).toBe(0);
+        const settle = db.ledger.find(l => l.entry_type === 'settle')!;
+        expect(settle.metadata.shortfallMicrocredits).toBe(3_000);
+        expect((await getCreditBalance(COMPANY)).availableMicrocredits).toBe(0);
+        // Still never refuses: the next call runs too.
+        expect(await withAiCredits({ companyId: COMPANY, userId: USER, workflow: 'ai_chat' }, async () => 'again')).toBe('again');
     });
 
     it('meters a company with no billing row and a grandfathered account the same way, even when enforcing', async () => {
@@ -333,6 +372,16 @@ describe('reads', () => {
         });
         db.failWith = missingTable();
         expect((await getCreditBalance(COMPANY)).availableMicrocredits).toBe(0);
+    });
+
+    it('getCreditBalance falls back to the live monthly grant expiry for nextResetAt when the account has no period end (enterprise)', async () => {
+        db.account(COMPANY, { billing_mode: 'grandfathered', included_monthly_microcredits: 5_000_000, current_period_end: null });
+        const monthEnd = hoursFromNow(24 * 12);
+        db.grant(COMPANY, 'plan_monthly', 5_000_000, { expiresAt: monthEnd });
+        const balance = await getCreditBalance(COMPANY);
+        expect(balance).toMatchObject({ includedRemainingMicrocredits: 5_000_000, includedMonthlyMicrocredits: 5_000_000, nextResetAt: monthEnd, lowCredit: false });
+        db.account('no-grant', { current_period_end: null });
+        expect((await getCreditBalance('no-grant')).nextResetAt).toBeNull();
     });
 
     it('getUsageBreakdown aggregates settled calls by workflow, user and day with a recent ledger', async () => {

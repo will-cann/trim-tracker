@@ -6,7 +6,9 @@
  *     canceled subscription),
  *   - the monthly included credits are granted once per invoice,
  *   - payment failure → past_due with a 7-day grace, paid → active again,
- *   - ensureBillingAccount grants the trial once,
+ *   - ensureBillingAccount grants the trial once (or withholds it for a disposable email),
+ *   - ensureIncludedCredits backfills missing starter credits and gives
+ *     enterprise / grandfathered rows one monthly allowance per UTC month,
  *   - the workspace gate refuses only when enforcing,
  *   - trial expiry and reminder scheduling.
  *
@@ -20,8 +22,9 @@ const fake = await vi.hoisted(async () => (await import('./billingFakes')).creat
 vi.mock('../utils/billingStore', () => fake.module);
 vi.mock('../utils/db', () => ({ sql: async () => { throw Object.assign(new Error('no db'), { code: '42P01' }); }, pool: {} }));
 
-import { applyBillingEvent, assertWorkspaceActive, enforcementFor, ensureBillingAccount, expireTrials, markTrialReminderSent, trialReminderCandidates, workspaceBlock } from '../utils/billing';
+import { applyBillingEvent, assertWorkspaceActive, enforcementFor, ensureBillingAccount, ensureIncludedCredits, expireTrials, markTrialReminderSent, trialReminderCandidates, workspaceBlock } from '../utils/billing';
 import { mockCustomerId, mockEvent, mockPackCheckoutEvent, mockSubscriptionId } from '../utils/payments/mock';
+import { ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS, TRIAL_MICROCREDITS } from '../../../shared/billing/plans';
 
 const grants = createFakeGrants();
 const deps = { grantCredits: grants.grantCredits };
@@ -137,21 +140,102 @@ describe('applyBillingEvent', () => {
 
 describe('ensureBillingAccount', () => {
     it('creates a trialing row and grants 500 trial credits exactly once', async () => {
-        const first = await ensureBillingAccount(COMPANY, { billingEmail: 'o@x.com', startTrial: true }, deps);
+        const first = await ensureBillingAccount(COMPANY, { billingEmail: 'o@x.com' }, deps);
         expect(first).toMatchObject({ subscription_status: 'trialing', plan_code: 'trial', billing_mode: 'self_serve', billing_email: 'o@x.com' });
         expect(new Date(first.trial_ends_at!).getTime() - Date.now()).toBeGreaterThan(13.9 * DAY_MS);
         expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'trial', microcredits: 500_000, idempotencyKey: `trial:${COMPANY}`, expiresAt: first.trial_ends_at })]);
         expect(first.provider_metadata.trialGrantedAt).toBeTruthy();
 
-        const again = await ensureBillingAccount(COMPANY, { billingEmail: 'o@x.com', startTrial: true }, deps);
+        const again = await ensureBillingAccount(COMPANY, { billingEmail: 'o@x.com' }, deps);
         expect(again.company_id).toBe(COMPANY);
         expect(grants.grants).toHaveLength(1);
     });
 
-    it('creates the row without credits when the email is unverified (startTrial false)', async () => {
-        const row = await ensureBillingAccount(COMPANY, { startTrial: false }, deps);
+    it('grants the starter credits by default, with no options at all', async () => {
+        await ensureBillingAccount(COMPANY, undefined, deps);
+        expect(grants.grants).toHaveLength(1);
+    });
+
+    it('withholds the credits for a disposable email, records why, and keeps withholding on later calls and backfills', async () => {
+        const row = await ensureBillingAccount(COMPANY, { withholdStarterCredits: 'disposable_email' }, deps);
         expect(row.subscription_status).toBe('trialing');
+        expect(row.provider_metadata.trialCreditsWithheld).toBe('disposable_email');
         expect(grants.grants).toHaveLength(0);
+
+        // A later plain call (billing-checkout) and the daily top-up both respect the marker.
+        await ensureBillingAccount(COMPANY, {}, deps);
+        const topUp = await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps);
+        expect(topUp.starterGranted).toBe(false);
+        expect(grants.grants).toHaveLength(0);
+    });
+
+    it('retries a starter grant that failed after the row was inserted', async () => {
+        const boom = { grantCredits: async () => { throw new Error('ledger down'); } };
+        await expect(ensureBillingAccount(COMPANY, {}, boom)).rejects.toThrow('ledger down');
+        expect(fake.accounts.get(COMPANY)!.provider_metadata.trialGrantedAt).toBeUndefined();
+        await ensureBillingAccount(COMPANY, {}, deps);
+        expect(grants.grants).toHaveLength(1);
+        expect(fake.accounts.get(COMPANY)!.provider_metadata.trialGrantedAt).toBeTruthy();
+    });
+});
+
+describe('ensureIncludedCredits', () => {
+    const MAY = new Date('2026-05-20T15:00:00Z');
+
+    it('backfills a trialing row that never got its starter credits, once', async () => {
+        fake.accounts.set(COMPANY, accountRow({ subscription_status: 'trialing', plan_code: 'trial', trial_ends_at: new Date(MAY.getTime() + 10 * DAY_MS).toISOString() }));
+        const first = await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY);
+        expect(first).toMatchObject({ starterGranted: true, enterpriseGranted: false });
+        expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'trial', microcredits: TRIAL_MICROCREDITS, idempotencyKey: `trial:${COMPANY}` })]);
+        const second = await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY);
+        expect(second.starterGranted).toBe(false);
+        expect(grants.grants).toHaveLength(1);
+    });
+
+    it('does not hand starter credits to an active subscription or an expired trial', async () => {
+        fake.accounts.set(COMPANY, accountRow({ subscription_status: 'active', plan_code: 'workspace_monthly' }));
+        expect((await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY)).starterGranted).toBe(false);
+        fake.accounts.set(COMPANY, accountRow({ subscription_status: 'trial_expired', plan_code: 'trial' }));
+        expect((await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY)).starterGranted).toBe(false);
+        expect(grants.grants).toHaveLength(0);
+    });
+
+    it('gives a grandfathered (migration 072) account the enterprise allowance for the month and pins the included figure', async () => {
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'grandfathered', plan_code: 'enterprise', subscription_status: 'active', included_monthly_microcredits: 1_000_000, current_period_end: null }));
+        const out = await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY);
+        expect(out).toMatchObject({ starterGranted: false, enterpriseGranted: true });
+        expect(grants.grants).toEqual([expect.objectContaining({
+            sourceType: 'plan_monthly',
+            microcredits: ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS,
+            idempotencyKey: `ent:${COMPANY}:2026-05`,
+            expiresAt: '2026-06-01T00:00:00.000Z',
+        })]);
+        const account = fake.accounts.get(COMPANY)!;
+        expect(account.included_monthly_microcredits).toBe(ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS);
+        expect(account.provider_metadata.enterpriseGrantMonth).toBe('2026-05');
+        // Billed outside the app: no Stripe period, so nothing for the UI to call "renews".
+        expect(account.current_period_end).toBeNull();
+
+        // Same month again: nothing. Next month: a fresh grant under a new key.
+        expect((await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, new Date('2026-05-31T23:59:00Z'))).enterpriseGranted).toBe(false);
+        expect(grants.grants).toHaveLength(1);
+        const june = await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, new Date('2026-06-01T00:00:01Z'));
+        expect(june.enterpriseGranted).toBe(true);
+        expect(grants.grants[1]).toMatchObject({ idempotencyKey: `ent:${COMPANY}:2026-06`, expiresAt: '2026-07-01T00:00:00.000Z' });
+    });
+
+    it('treats enterprise_manual and internal rows the same, and leaves self-serve paid plans to invoice_paid', async () => {
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'enterprise_manual', plan_code: 'enterprise', subscription_status: 'active' }));
+        fake.accounts.set(OTHER_COMPANY, accountRow({ company_id: OTHER_COMPANY, billing_mode: 'internal', plan_code: 'enterprise', subscription_status: 'active' }));
+        expect((await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY)).enterpriseGranted).toBe(true);
+        expect((await ensureIncludedCredits(fake.accounts.get(OTHER_COMPANY)!, deps, MAY)).enterpriseGranted).toBe(true);
+        expect(grants.grants.map(g => g.companyId)).toEqual([COMPANY, OTHER_COMPANY]);
+
+        grants.reset();
+        fake.accounts.set(COMPANY, accountRow({ subscription_status: 'active', plan_code: 'workspace_monthly' }));
+        expect((await ensureIncludedCredits(fake.accounts.get(COMPANY)!, deps, MAY)).enterpriseGranted).toBe(false);
+        expect(grants.grants).toHaveLength(0);
+        expect(fake.accounts.get(COMPANY)!.included_monthly_microcredits).toBe(1_000_000);
     });
 });
 

@@ -11,13 +11,15 @@ import type { BillingErrorBody, BillingStatus } from '../../../shared/billing/ty
 
 const auth = vi.hoisted(() => ({ user: { id: 'u1', email: 'd@x.com', role: 'director' } as null | { id: string; email: string; role: string } }));
 vi.mock('../authContext', () => ({
+  AUTH_RETURN_EVENT: 'neurocann:auth-return',
   useAuth: () => ({ user: auth.user, loading: false, login: vi.fn(), signup: vi.fn(), logout: vi.fn(), getToken: async () => 'tok' }),
 }));
 
 const api = vi.hoisted(() => ({ getBillingStatus: vi.fn<() => Promise<BillingStatus | null>>() }));
 vi.mock('../../services/billingApi', () => ({ getBillingStatus: api.getBillingStatus }));
 
-import { BillingProvider, useBilling } from '../BillingContext';
+import { BillingProvider, checkoutOutcomeFromSearch, useBilling } from '../BillingContext';
+import { AUTH_RETURN_EVENT } from '../authContext';
 import { fetchWithAuth, BILLING_ERROR_EVENT } from '../../services/apiService';
 
 export const trialingStatus: BillingStatus = {
@@ -140,6 +142,23 @@ describe('BillingProvider', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('picks up ?billing= when the Auth0 callback restores the deep link after the provider mounted', async () => {
+    // Stripe → /settings?section=billing&billing=success → Auth0 login → callback restores the URL and fires the event.
+    render(<BillingProvider><Probe /></BillingProvider>);
+    expect(screen.getByTestId('outcome').textContent).toBe('');
+    window.history.replaceState(null, '', '/settings?section=billing&billing=cancel');
+    act(() => { window.dispatchEvent(new CustomEvent(AUTH_RETURN_EVENT, { detail: { path: '/settings?section=billing&billing=cancel' } })); });
+    expect(screen.getByTestId('outcome').textContent).toBe('cancel');
+    expect(window.location.search).toBe('?section=billing');
+  });
+
+  it('checkoutOutcomeFromSearch only recognises success and cancel', () => {
+    expect(checkoutOutcomeFromSearch('?billing=success')).toBe('success');
+    expect(checkoutOutcomeFromSearch('?section=billing&billing=cancel')).toBe('cancel');
+    expect(checkoutOutcomeFromSearch('?billing=nope')).toBeNull();
+    expect(checkoutOutcomeFromSearch('')).toBeNull();
   });
 
   it('surfaces load errors without throwing', async () => {

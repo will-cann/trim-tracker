@@ -189,8 +189,11 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   `BILLING_SHADOW_MODE=false`, and with `DEV_BYPASS_AUTH=true` also `DEV_ENFORCE_BILLING=true`. Grandfathered /
   enterprise_manual / internal accounts and companies with no `billing_accounts` row are never refused but are
   still metered. In shadow every gate logs what it would have refused (`[billing] shadow: would refuse …`).
-- **Rules layer** `utils/billing.ts` (WS-C): `ensureBillingAccount` (trial row + 500 credits once, key
-  `trial:<companyId>`), `assertWorkspaceActive` (trialing/active/past_due-in-grace pass; trial_expired / unpaid /
+- **Rules layer** `utils/billing.ts` (WS-C): `ensureBillingAccount` (trial row + 500 starter credits at creation,
+  key `trial:<companyId>`), `ensureIncludedCredits` (idempotent top-up: missing starter credits for a trial, and the
+  `ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS` allowance per UTC month for grandfathered / enterprise / internal rows,
+  key `ent:<companyId>:<YYYY-MM>`; run at provisioning, by the daily cron and on every `billing-status` read, so it is
+  also the backfill), `assertWorkspaceActive` (trialing/active/past_due-in-grace pass; trial_expired / unpaid /
   canceled refuse writes with a 402 `BillingErrorBody`), `getBillingStatus`, `applyBillingEvent` (exactly-once via
   `payment_webhook_events`; `invoice_paid` grants the month's included credits keyed `inv:<invoiceId>`),
   `expireTrials`. Payment providers sit behind `utils/payments/` (`stripe.ts`, `mock.ts`; `getBillingProvider()`
@@ -199,8 +202,8 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   (director+), `stripe-webhook`.
 - **Credit ledger** `utils/aiCredits.ts` + `aiCreditsStore.ts` (WS-B): `withAiCredits(reserve → run → settle in
   finally)`. Reserve rows carry `delta = −ceiling`; settle/release rows `delta = reserved − actual` so a pair nets
-  to `−actual`; grants are consumed FIFO (trial → monthly → top-up). Shadow rows log tokens but never touch grants
-  or `cached_microcredit_balance`. Fail-open: tables missing → one warning and an unpersisted shadow reservation;
+  to `−actual`; grants are consumed FIFO (trial → monthly → top-up) on settle in shadow mode too, so the displayed
+  balance tracks usage; shadow only means a call is never refused and holds no balance while it runs. Fail-open: tables missing → one warning and an unpersisted shadow reservation;
   any other DB failure → `captureError` and the call continues. One log line per call:
   `[ai-credits] settle workflow=… shadow=… reserved=… charged=… balance=… model=… tokens=in/out/cr/cw`. All nine
   AI workflows (`ai_chat`, the document/menu parsers, `product_match`, `report_generate`, `voice_stt`) are wrapped;
@@ -212,12 +215,12 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   15-minute mirror runs (paid seat / BYO key / deploy key / grandfathered / shadow). `canRegisterMetrcLogin` keeps a
   trial from drawing down NeuroCann's T3+ seat pool. The paid seat is toggled only through `billing-metrc-seats`.
 - **Provisioning & cron** (WS-G): `auth.ts` gives a brand-new company a trialing row via
-  `provisionTrialForNewCompany` (credits only for a verified, non-disposable email; `BILLING_DISPOSABLE_DOMAINS`
-  extends the list) and copies `license_scope` / `can_view_financials` from the invite profile to `users` on
+  `provisionTrialForNewCompany` (starter credits withheld only for a disposable email domain;
+  `BILLING_DISPOSABLE_DOMAINS` extends the list) and copies `license_scope` / `can_view_financials` from the invite profile to `users` on
   acceptance; `AuthenticatedContext` carries `licenseScope` / `canViewFinancials` / `metrcWriteSeat` post-074.
   `cron-compute-metrics` also reaps stale reservations, expires lapsed grants and reconciles cached balances;
   `cron-billing-daily` (06:15 UTC) runs `runBillingDaily` (trial expiry, day-7/12/14 reminders, auto-reload,
-  annual plans' monthly grants). `sync-user` records the pricing page's plan choice on the billing row and returns
+  annual plans' monthly grants, `ensureIncludedCredits` for every account). `sync-user` records the pricing page's plan choice on the billing row and returns
   `billingSummary`. MCP facility tools run `assertWorkspaceActive` and return the `BillingErrorBody` as a tool error.
 - **Frontend** (WS-F): `/pricing` (`PricingPage`), `BillingContext` (status + the `neurocann:billing-error` window
   event that `fetchWithAuth` dispatches on any 402), Settings → Billing (`BillingSection`; deep link

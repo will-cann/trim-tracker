@@ -498,7 +498,15 @@ export function createStripeProvider(options: StripeProviderOptions = {}): Billi
             const session = await stripe().checkout.sessions.create({
                 mode: 'payment',
                 ...(opts.customerId
-                    ? { customer: opts.customerId, customer_update: { address: 'auto', name: 'auto' } }
+                    ? {
+                        customer: opts.customerId,
+                        customer_update: { address: 'auto', name: 'auto' },
+                        // Offer the card already on file. The one the workspace
+                        // subscription saved is `limited` (saved for that
+                        // subscription, not explicitly for reuse), so it must be
+                        // allowed explicitly or Checkout asks for the card again.
+                        saved_payment_method_options: { allow_redisplay_filters: ['always', 'limited'] },
+                    }
                     : { customer_creation: 'always', ...(opts.customerEmail ? { customer_email: opts.customerEmail } : {}) }),
                 client_reference_id: opts.companyId,
                 line_items: [{ price, quantity: 1 }],

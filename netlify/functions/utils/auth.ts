@@ -99,31 +99,24 @@ export function isDisposableEmail(email: string | undefined | null, env: NodeJS.
     return (env.BILLING_DISPOSABLE_DOMAINS || '').split(',').map(d => d.trim().toLowerCase()).filter(Boolean).includes(domain);
 }
 
-/** `email_verified` from the access token: the standard claim or the namespaced one the Post-Login Action sets. */
-export function emailVerifiedFromClaims(auth0User: Auth0User): boolean {
-    const candidates = [auth0User.email_verified, auth0User['https://neurocann.app/email_verified'], auth0User['https://trimtracker.com/email_verified']];
-    return candidates.some(v => v === true || v === 'true');
-}
-
 /**
- * Give a brand-new company its trialing billing row (plan §9.2). The 500
- * starter credits only go to a verified, non-disposable address; otherwise
- * the row is still created as `trialing` with 0 credits and the reason is
- * logged. Never fails sign-in: a billing hiccup (for example the tables not
- * migrated yet) is logged and the user continues as a company with no
- * billing row, which the gates treat as grandfathered.
+ * Give a brand-new company its trialing billing row (plan §9.2) with the 500
+ * starter credits. Sign-up does not verify email addresses, so the only
+ * abuse guard is the disposable-domain list: those rows are still created as
+ * `trialing`, with the withholding recorded on the row and logged. Never
+ * fails sign-in: a billing hiccup (for example the tables not migrated yet)
+ * is logged and the user continues as a company with no billing row, which
+ * the gates treat as grandfathered.
  */
-export async function provisionTrialForNewCompany(companyId: string, email: string, auth0User: Auth0User): Promise<void> {
-    const verified = emailVerifiedFromClaims(auth0User);
-    const disposable = isDisposableEmail(email);
-    const startTrial = verified && !disposable;
-    if (!startTrial) {
-        console.log(`[billing] trial credits withheld for company=${companyId}: ${!verified ? 'email not verified' : 'disposable email domain'}`);
+export async function provisionTrialForNewCompany(companyId: string, email: string): Promise<void> {
+    const withholdStarterCredits = isDisposableEmail(email) ? 'disposable_email' : null;
+    if (withholdStarterCredits) {
+        console.log(`[billing] trial credits withheld for company=${companyId}: disposable email domain`);
     }
     try {
         // Loaded lazily: every function imports auth.ts, and only the new-company path needs billing + the ledger.
         const [{ ensureBillingAccount }, { grantCredits }] = await Promise.all([import('./billing'), import('./aiCredits')]);
-        await ensureBillingAccount(companyId, { billingEmail: email, startTrial }, { grantCredits });
+        await ensureBillingAccount(companyId, { billingEmail: email, withholdStarterCredits }, { grantCredits });
     } catch (err) {
         console.error(`[billing] could not provision billing account for company=${companyId}:`, err instanceof Error ? err.message : err);
     }
@@ -287,7 +280,7 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
             VALUES (gen_random_uuid(), ${newCompany.id}, ${name}, 'active', 'admin', ${email}, ${newUser.id}, 'accepted')
         `;
 
-        await provisionTrialForNewCompany(newCompany.id, email, auth0User);
+        await provisionTrialForNewCompany(newCompany.id, email);
 
         return {
             userId: newUser.id,
