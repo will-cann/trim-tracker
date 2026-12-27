@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Calendar, ChevronRight } from 'lucide-react';
+import { ArrowRight, BarChart3, Calendar, Camera, ChevronRight, Grid3x3, List, ZoomIn, ZoomOut } from 'lucide-react';
 import type { RoomTable, RoomLayoutMeta, PlantHealthEvent } from '../../types/plantMap';
 import { cellKey, rotScoreLabel } from '../../types/plantMap';
 import { PhotoStrip } from './EventPhotos';
+import { useIsMobilePlantMap } from './usePlantMapLayout';
+import { BottomSheet } from './BottomSheet';
+import { MobileBenchList } from './MobileBenchList';
 
 /**
  * Glance-level map for a room tracked at table granularity (trays of one
@@ -25,6 +28,8 @@ export interface TableRoomMapProps {
     /** Scores older than this read as stale (a flower cycle is ~8–9 weeks). */
     staleAfterDays?: number;
     onScoreTable?: (table: RoomTable) => void;
+    /** Mobile quick-score entry point (opens 3-screen quick-log flow). */
+    onQuickScore?: (table?: RoomTable) => void;
     onResolve?: (eventIds: string[]) => void;
     onImportSheet?: () => void;
 }
@@ -58,10 +63,14 @@ const strainCode = (t: RoomTable) => t.strains.map(s => s.strain).join('/');
 const strainDetail = (t: RoomTable) => t.strains.map(s => (s.count != null && t.strains.length > 1 ? `${s.strain} ×${s.count}` : s.strain)).join(' / ');
 const cellLabel = (t: RoomTable) => `R${t.row + 1}·${t.col + 1}`;
 
-export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events, now: nowProp, staleAfterDays = 56, onScoreTable, onResolve, onImportSheet }) => {
+export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events, now: nowProp, staleAfterDays = 56, onScoreTable, onQuickScore, onResolve, onImportSheet }) => {
+    const isMobile = useIsMobilePlantMap();
     const [mountedAt] = useState(() => Date.now());
     const now = nowProp ?? mountedAt;
     const [mode, setMode] = useState<Mode>('score');
+    const [mobileView, setMobileView] = useState<'benches' | 'grid'>('benches');
+    const [gridZoom, setGridZoom] = useState(1);
+    const [summaryOpen, setSummaryOpen] = useState(false);
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [hover, setHover] = useState<{ key: string; x: number; y: number; below: boolean } | null>(null);
 
@@ -134,10 +143,18 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
         const below = r.top - g.top < 160;
         setHover({ key, x: r.left - g.left + r.width / 2, y: below ? r.bottom - g.top + 8 : r.top - g.top - 8, below });
     };
-    const hovered = hover ? cells.get(hover.key) ?? null : null;
+    const hovered = hover && !isMobile ? cells.get(hover.key) ?? null : null;
+    const scoreMap = useMemo(() => {
+        const map = new Map<string, number>();
+        for (const [k, st] of cells.entries()) {
+            if (st.current?.rotScore != null) map.set(k, st.current.rotScore);
+        }
+        return map;
+    }, [cells]);
+    const mobileColPx = Math.round(74 * gridZoom);
 
     return (
-        <div className={`trm${stale ? ' trm--stale' : ''}`}>
+        <div className={`trm${stale ? ' trm--stale' : ''}${isMobile ? ' trm--mobile' : ''}`}>
             {/* ── Header: what you're looking at and how fresh it is ── */}
             <div className="trm-head">
                 <div className="trm-head-main">
@@ -148,6 +165,16 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                     </span>
                 </div>
                 <div className="trm-head-actions">
+                    {isMobile && (
+                        <div className="trm-seg" role="tablist" aria-label="Mobile room view">
+                            <button role="tab" aria-selected={mobileView === 'benches'} className={`trm-seg-btn${mobileView === 'benches' ? ' active' : ''}`} onClick={() => setMobileView('benches')}>
+                                <List size={14} className="inline mr-1" />Benches
+                            </button>
+                            <button role="tab" aria-selected={mobileView === 'grid'} className={`trm-seg-btn${mobileView === 'grid' ? ' active' : ''}`} onClick={() => setMobileView('grid')}>
+                                <Grid3x3 size={14} className="inline mr-1" />Grid
+                            </button>
+                        </div>
+                    )}
                     <div className="trm-seg" role="tablist" aria-label="Map mode">
                         <button role="tab" aria-selected={mode === 'score'} className={`trm-seg-btn${mode === 'score' ? ' active' : ''}`} onClick={() => setMode('score')}>Scores</button>
                         <button role="tab" aria-selected={mode === 'change'} className={`trm-seg-btn${mode === 'change' ? ' active' : ''}`} onClick={() => setMode('change')} disabled={!previousDay} title={previousDay ? `Change since ${fmtDate(previousDay)}` : 'Needs two imports'}>
@@ -166,14 +193,38 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
             )}
 
             <div className="trm-body">
-                {/* ── Grid ── */}
+                {/* ── Grid or Mobile Bench List ── */}
+                {isMobile && mobileView === 'benches' ? (
+                    <div className="trm-grid-wrap">
+                        <MobileBenchList
+                            rows={room.layoutRows}
+                            cols={room.layoutCols}
+                            tables={tables}
+                            tableScores={scoreMap}
+                            layoutMeta={room.layoutMeta}
+                            selectedTableKey={selectedKey}
+                            onTableTap={table => setSelectedKey(cellKey(table.row, table.col))}
+                        />
+                    </div>
+                ) : (
                 <div className="trm-grid-wrap" onMouseLeave={() => setHover(null)}>
+                    {isMobile && (
+                        <div className="pm-zoom-bar">
+                            <span className="text-[11px] text-gray-500">Scroll or zoom grid</span>
+                            <div className="pm-zoom-controls">
+                                <button type="button" className="pm-zoom-btn" onClick={() => setGridZoom(z => Math.max(0.75, +(z - 0.25).toFixed(2)))} disabled={gridZoom <= 0.75} aria-label="Zoom out"><ZoomOut size={15} /></button>
+                                <span className="pm-zoom-val">{Math.round(gridZoom * 100)}%</span>
+                                <button type="button" className="pm-zoom-btn" onClick={() => setGridZoom(z => Math.min(1.5, +(z + 0.25).toFixed(2)))} disabled={gridZoom >= 1.5} aria-label="Zoom in"><ZoomIn size={15} /></button>
+                            </div>
+                        </div>
+                    )}
                     {(room.layoutMeta?.colStartLabel || room.layoutMeta?.colEndLabel) && (
                         <div className="trm-axis">
                             <span>{room.layoutMeta?.colStartLabel}</span><span className="trm-axis-line" /><span>{room.layoutMeta?.colEndLabel}</span>
                         </div>
                     )}
-                    <div className="trm-grid" style={{ gridTemplateColumns: `34px repeat(${room.layoutCols}, minmax(0, 1fr))` }}>
+                    <div className={isMobile ? 'room-map-scroll' : undefined}>
+                    <div className="trm-grid" style={{ gridTemplateColumns: isMobile ? `34px repeat(${room.layoutCols}, minmax(${mobileColPx}px, 1fr))` : `34px repeat(${room.layoutCols}, minmax(0, 1fr))` }}>
                         <div />
                         {Array.from({ length: room.layoutCols }, (_, c) => <div key={`c${c}`} className="trm-col-label">{c + 1}</div>)}
                         {sections.map(sec => (
@@ -198,8 +249,8 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                                                         className={`trm-tile${selectedKey === key ? ' selected' : ''}${score != null ? ' scored' : ''}`}
                                                         style={tileStyle(st)}
                                                         onClick={() => setSelectedKey(k => (k === key ? null : key))}
-                                                        onMouseEnter={e => showHover(key, e.currentTarget)}
-                                                        onFocus={e => showHover(key, e.currentTarget)}
+                                                        onMouseEnter={e => { if (!isMobile) showHover(key, e.currentTarget); }}
+                                                        onFocus={e => { if (!isMobile) showHover(key, e.currentTarget); }}
                                                         onBlur={() => setHover(null)}
                                                         aria-label={`${strainDetail(st.table)}, ${st.table.plantCount} plants, ${cellLabel(st.table)}${score != null ? `, bud rot ${score}` : ''}`}
                                                     >
@@ -219,6 +270,7 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                                 })}
                             </React.Fragment>
                         ))}
+                    </div>
                     </div>
 
                     <div className="trm-legend">
@@ -259,12 +311,79 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                         </div>
                     )}
                 </div>
+                )}
 
-                {/* ── Panel ── */}
-                <aside className="trm-panel">
-                    {selected ? (
-                        <TableInspector state={selected} now={now} onBack={() => setSelectedKey(null)} onScore={onScoreTable} onResolve={onResolve} />
-                    ) : (
+                {/* ── Desktop Panel ── */}
+                {!isMobile && (
+                    <aside className="trm-panel">
+                        {selected ? (
+                            <TableInspector state={selected} now={now} onBack={() => setSelectedKey(null)} onScore={onScoreTable} onResolve={onResolve} />
+                        ) : (
+                            <RoomSummary
+                                tables={tables}
+                                cells={cells}
+                                distribution={distribution}
+                                unscored={unscored}
+                                sections={sections}
+                                currentDay={currentDay}
+                                previousDay={previousDay}
+                                importDays={importDays}
+                                changes={changes}
+                                now={now}
+                                onSelect={setSelectedKey}
+                            />
+                        )}
+                    </aside>
+                )}
+            </div>
+
+            {/* ── Mobile sticky bar & BottomSheets ── */}
+            {isMobile && (
+                <>
+                    <div className="pm-mobile-bar" role="toolbar" aria-label="Room actions">
+                        <button
+                            type="button"
+                            className="pm-mobile-bar-btn pm-mobile-bar-btn--primary"
+                            onClick={() => onQuickScore ? onQuickScore(selected?.table) : selected && onScoreTable?.(selected.table)}
+                        >
+                            <Camera size={16} /> Quick score
+                        </button>
+                        <button
+                            type="button"
+                            className="pm-mobile-bar-btn"
+                            onClick={() => setSummaryOpen(true)}
+                        >
+                            <BarChart3 size={16} /> Summary{scored.length ? ` (${scored.length})` : ''}
+                        </button>
+                    </div>
+
+                    <BottomSheet
+                        isOpen={!!selected}
+                        title={selected ? strainDetail(selected.table) : ''}
+                        subtitle={selected ? `${selected.table.plantCount} plants · ${cellLabel(selected.table)}${selected.table.section ? ` · ${selected.table.section}` : ''}` : undefined}
+                        onClose={() => setSelectedKey(null)}
+                    >
+                        {selected && (
+                            <TableInspector
+                                state={selected}
+                                now={now}
+                                onBack={() => setSelectedKey(null)}
+                                onScore={(t) => {
+                                    setSelectedKey(null);
+                                    if (onQuickScore) onQuickScore(t);
+                                    else onScoreTable?.(t);
+                                }}
+                                onResolve={onResolve}
+                                hideHeader
+                            />
+                        )}
+                    </BottomSheet>
+
+                    <BottomSheet
+                        isOpen={summaryOpen}
+                        title={`${room.name} summary`}
+                        onClose={() => setSummaryOpen(false)}
+                    >
                         <RoomSummary
                             tables={tables}
                             cells={cells}
@@ -276,11 +395,11 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                             importDays={importDays}
                             changes={changes}
                             now={now}
-                            onSelect={setSelectedKey}
+                            onSelect={(k) => { setSummaryOpen(false); setSelectedKey(k); }}
                         />
-                    )}
-                </aside>
-            </div>
+                    </BottomSheet>
+                </>
+            )}
         </div>
     );
 };
@@ -410,14 +529,19 @@ const TableInspector: React.FC<{
     onBack: () => void;
     onScore?: (table: RoomTable) => void;
     onResolve?: (eventIds: string[]) => void;
-}> = ({ state, now, onBack, onScore, onResolve }) => {
+    hideHeader?: boolean;
+}> = ({ state, now, onBack, onScore, onResolve, hideHeader = false }) => {
     const { table, current, history } = state;
     const earlier = history.filter(e => e !== current).slice(0, 6);
     return (
         <div className="trm-panel-body">
-            <button className="trm-back" onClick={onBack}>← Room</button>
-            <h3 className="trm-panel-title">{strainDetail(table)}</h3>
-            <p className="trm-muted" style={{ marginBottom: 12 }}>{table.plantCount} plants · {cellLabel(table)}{table.section ? ` · ${table.section}` : ''}</p>
+            {!hideHeader && (
+                <>
+                    <button className="trm-back" onClick={onBack}>← Room</button>
+                    <h3 className="trm-panel-title">{strainDetail(table)}</h3>
+                    <p className="trm-muted" style={{ marginBottom: 12 }}>{table.plantCount} plants · {cellLabel(table)}{table.section ? ` · ${table.section}` : ''}</p>
+                </>
+            )}
 
             <div className="trm-block">
                 <div className="trm-block-title">Bud rot</div>
