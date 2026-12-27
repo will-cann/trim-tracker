@@ -3,11 +3,12 @@ import {
     ArrowRight, FileText, Scissors, Sprout, ClipboardList,
     Leaf, Radio, ChevronDown, type LucideIcon, Thermometer,
     MoveRight, Package, User, Scale, ArrowRightLeft, Trash2,
-    Check, Shield, Dna, DoorOpen,
+    Check, Shield, Dna, DoorOpen, Camera, X, Loader2,
 } from 'lucide-react';
 import { VoicePill } from './VoicePill';
 import { SourcesDropdown } from './SourcesDropdown';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
+import type { PreparedPhoto } from '../lib/imagePrep';
 import type { ConversationSummary, License, SpeechMode } from '../types/definitions';
 
 // ── Setup status for first-run checklist ──
@@ -235,6 +236,10 @@ interface AIEmptyStateProps {
     onSend: (text: string) => void;
     onStartAmbient: () => void;
     onFileUpload: (file: File) => void;
+    onPhotoAttach?: (file: File) => void;
+    attachedPhoto?: PreparedPhoto | null;
+    preparingPhoto?: boolean;
+    onClearPhoto?: () => void;
     isLoading: boolean;
     isExecuting: boolean;
     // Voice
@@ -271,6 +276,10 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     onSend,
     onStartAmbient,
     onFileUpload,
+    onPhotoAttach,
+    attachedPhoto,
+    preparingPhoto,
+    onClearPhoto,
     isLoading,
     isExecuting,
     isListening,
@@ -297,6 +306,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     onLicenseChange,
 }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const photoInputRef = useRef<HTMLInputElement>(null);
     const [showAllWorkflows, setShowAllWorkflows] = useState(false);
 
     return (
@@ -316,6 +326,25 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
             {/* Primary input */}
             <form onSubmit={onSubmit} className="ai-hero-form">
                 <div className="ai-hero-input">
+                    {(attachedPhoto || preparingPhoto) && (
+                        <div className="flex items-center gap-2 px-3 pt-2">
+                            {attachedPhoto ? (
+                                <div className="relative inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-1 pr-2">
+                                    <img src={attachedPhoto.previewUrl} alt="Attached plant photo" className="h-10 w-10 rounded object-cover" />
+                                    <span className="text-xs text-gray-600">Photo attached</span>
+                                    {onClearPhoto && (
+                                        <button type="button" onClick={onClearPhoto} aria-label="Remove attached photo" className="text-gray-400 hover:text-gray-700 p-0.5">
+                                            <X size={14} />
+                                        </button>
+                                    )}
+                                </div>
+                            ) : (
+                                <span className="inline-flex items-center gap-1.5 text-xs text-gray-500">
+                                    <Loader2 size={12} className="animate-spin" /> Preparing photo…
+                                </span>
+                            )}
+                        </div>
+                    )}
                     <textarea
                         ref={textareaRef}
                         value={inputText}
@@ -335,6 +364,17 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                             >
                                 <FileText size={16} />
                             </button>
+                            {onPhotoAttach && (
+                                <button
+                                    type="button"
+                                    className="ai-hero-import"
+                                    onClick={() => photoInputRef.current?.click()}
+                                    title="Attach plant photo"
+                                    aria-label="Attach plant photo"
+                                >
+                                    <Camera size={16} />
+                                </button>
+                            )}
                             <SourcesDropdown
                                 licenses={licenses}
                                 activeLicenseId={activeLicenseId ?? null}
@@ -351,7 +391,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                             />
                             <button
                                 type="submit"
-                                disabled={!inputText.trim() || isLoading || isExecuting}
+                                disabled={(!inputText.trim() && !attachedPhoto) || isLoading || isExecuting || !!preparingPhoto}
                                 className="ai-hero-send"
                             >
                                 <ArrowRight size={18} />
@@ -370,6 +410,20 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                     }}
                     className="hidden"
                 />
+                {onPhotoAttach && (
+                    <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) onPhotoAttach(file);
+                            e.target.value = '';
+                        }}
+                        className="hidden"
+                    />
+                )}
             </form>
 
             {/* Static suggestions */}

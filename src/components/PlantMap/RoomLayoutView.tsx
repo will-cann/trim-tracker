@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, FileSpreadsheet, Flame, Grid3x3, MousePointerClick, X } from 'lucide-react';
+import { AlertTriangle, Camera, ClipboardList, FileSpreadsheet, Flame, Grid3x3, Layers, List, MousePointerClick, ShieldAlert, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { MapPlant, RoomLayout, HotspotSummary, CohortSortKey, Placement, CellScore, RoomTable, PlantHealthEvent } from '../../types/plantMap';
 import { scoreHotspots, proposeLayout, cellKey, CONTAMINANT_MAP, SPREADING_CONTAMINANTS, floweringWeek, contaminantLabel, riskLevel, severityToRotScore, rotScoreLabel } from '../../types/plantMap';
 import { ImportRoomSheetModal } from './ImportRoomSheetModal';
@@ -12,6 +12,10 @@ import { CohortPanel, cohortValue } from './CohortPanel';
 import { HealthEventLog } from './HealthEventLog';
 import { PhotoStrip } from './EventPhotos';
 import { TableRoomMap } from './TableRoomMap';
+import { BottomSheet } from './BottomSheet';
+import { MobileBenchList } from './MobileBenchList';
+import { QuickLogSheet, type QuickLogTarget } from './QuickLogSheet';
+import { useIsMobilePlantMap } from './usePlantMapLayout';
 import { categoryColor, RISK_LABEL, RISK_TEXT_COLOR } from './plantMapColors';
 import { CenteredSpinner } from '../Spinner';
 import { ErrorRetry } from '../ErrorRetry';
@@ -51,6 +55,7 @@ const GRID_PRESETS: Array<{ key: string; label: string; rows: number; cols: numb
 ];
 
 export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWithPlants, refreshKey, onChanged }) => {
+    const isMobile = useIsMobilePlantMap();
     const mappable = useMemo(() => rooms
         .filter(r => ['flower', 'veg', 'vegetative', 'nursery', 'general', ''].includes(r.room_type || ''))
         .filter(r => !roomsWithPlants || roomsWithPlants.has(r.name))
@@ -68,6 +73,12 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
     const [heatWindow, setHeatWindow] = useState<HeatWindow>('all');
     const [panelTab, setPanelTab] = useState<PanelTab>('plan');
     const [cohortOrder, setCohortOrder] = useState<CohortSortKey[]>(['feed', 'flower', 'stretch']);
+
+    // Mobile-specific state: bench-by-bench vs scrollable grid, zoom, bottom sheet, 3-screen quick log
+    const [mobileView, setMobileView] = useState<'benches' | 'grid'>('benches');
+    const [gridZoom, setGridZoom] = useState(1);
+    const [mobileSheet, setMobileSheet] = useState<PanelTab | null>(null);
+    const [quickLogTarget, setQuickLogTarget] = useState<{ open: boolean; target: QuickLogTarget | null }>({ open: false, target: null });
 
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [movingId, setMovingId] = useState<string | null>(null);
@@ -168,7 +179,7 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
     const selectedPlants = plants.filter(p => selected.has(p.id));
     const focusPlant = selectedPlants.length === 1 ? selectedPlants[0] : null;
 
-    const handlePlantClick = (plant: MapPlant, e: React.MouseEvent) => {
+    const handlePlantClick = (plant: MapPlant, e?: React.MouseEvent) => {
         if (movingId) {
             // Clicking an occupied cell while moving = swap.
             if (plant.id !== movingId && plant.row != null && plant.col != null) {
@@ -178,12 +189,14 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
         }
         setSelectedTable(null);
         setSelected(prev => {
-            const next = e.metaKey || e.ctrlKey || e.shiftKey ? new Set(prev) : new Set<string>();
-            if (prev.has(plant.id) && (e.metaKey || e.ctrlKey || e.shiftKey)) next.delete(plant.id);
+            const multi = !!(e && (e.metaKey || e.ctrlKey || e.shiftKey));
+            const next = multi ? new Set(prev) : new Set<string>();
+            if (prev.has(plant.id) && multi) next.delete(plant.id);
             else next.add(plant.id);
             return next;
         });
         setPanelTab('plant');
+        if (isMobile) setMobileSheet('plant');
     };
 
     const handleTableClick = (table: RoomTable) => {
@@ -191,6 +204,12 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
         setSelected(new Set());
         setSelectedTable(prev => prev && prev.row === table.row && prev.col === table.col ? null : table);
         setPanelTab('plant');
+        if (isMobile) setMobileSheet('plant');
+    };
+
+    const openQuickLog = (target: QuickLogTarget | null = null) => {
+        setMobileSheet(null);
+        setQuickLogTarget({ open: true, target });
     };
 
     const placeMoving = async (row: number, col: number, occupant: MapPlant | null) => {
@@ -322,11 +341,13 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
         );
     }
 
+    const activeEventsCount = layout ? layout.events.filter(e => e.status === 'active').length : 0;
+
     return (
-        <div className="room-map">
+        <div className={`room-map${isMobile ? ' room-map--mobile' : ''}`}>
             {/* ── Toolbar ─────────────────────────────────────────────── */}
             <div className="room-map-toolbar">
-                <select className="field-input room-map-room-select" value={roomId ?? ''} onChange={e => { setRoomId(e.target.value); setSelected(new Set()); setMovingId(null); setPreview(null); }}>
+                <select className="field-input room-map-room-select" value={roomId ?? ''} onChange={e => { setRoomId(e.target.value); setSelected(new Set()); setSelectedTable(null); setMovingId(null); setPreview(null); setMobileSheet(null); }}>
                     {mappable.map(r => {
                         const hs = hotspots?.rooms.find(h => h.roomId === r.id);
                         return (
@@ -337,8 +358,19 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     })}
                 </select>
 
+                {isMobile && !isTableRoom && hasLayout && (
+                    <div className="room-map-seg pm-view-seg" role="tablist" aria-label="Mobile room view">
+                        <button type="button" role="tab" aria-selected={mobileView === 'benches'} className={`room-map-seg-btn ${mobileView === 'benches' ? 'active' : ''}`} onClick={() => setMobileView('benches')}>
+                            <List size={14} className="inline mr-1" />Benches
+                        </button>
+                        <button type="button" role="tab" aria-selected={mobileView === 'grid'} className={`room-map-seg-btn ${mobileView === 'grid' ? 'active' : ''}`} onClick={() => setMobileView('grid')}>
+                            <Grid3x3 size={14} className="inline mr-1" />Grid
+                        </button>
+                    </div>
+                )}
+
                 {!isTableRoom && (
-                    <div className="room-map-seg">
+                    <div className="room-map-seg room-map-seg--scroll">
                         {OVERLAYS.map(o => (
                             <button key={o.value} className={`room-map-seg-btn ${overlay === o.value ? 'active' : ''}`} onClick={() => setOverlay(o.value)}>{o.label}</button>
                         ))}
@@ -362,14 +394,14 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     </>
                 )}
 
-                <div className="flex-1" />
+                {!isMobile && <div className="flex-1" />}
 
                 {!isTableRoom && (
                     <button className="btn-secondary text-xs px-2.5 py-1.5" onClick={() => setShowImport(true)} title="Import a room map + health report workbook">
                         <FileSpreadsheet size={13} /> Import sheet
                     </button>
                 )}
-                {!isTableRoom && (
+                {!isTableRoom && !isMobile && (
                 <button
                     className="btn-new-batch text-xs px-2.5 py-1.5"
                     onClick={() => setShowLog(true)}
@@ -459,6 +491,7 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                             tables={tables}
                             events={layout.events.filter(e => e.plantId == null)}
                             onScoreTable={(table) => { setSelected(new Set()); setSelectedTable(table); setShowLog(true); }}
+                            onQuickScore={(table) => openQuickLog(table ? { kind: 'table', table } : null)}
                             onResolve={async (eventIds) => {
                                 setBusy(true);
                                 try { await apiService.resolvePlantHealthEvents({ eventIds }); refresh(); }
@@ -469,26 +502,57 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                         />
                     ) : layout ? (
                         <>
-                            <RoomGrid
-                                rows={layout.room.layoutRows!}
-                                cols={layout.room.layoutCols!}
-                                plants={plants}
-                                tables={tables}
-                                tableScores={tableScores}
-                                layoutMeta={layout.room.layoutMeta}
-                                cells={heatCells}
-                                overlay={overlay}
-                                cohortColor={cohortColor}
-                                selectedIds={selected}
-                                selectedTableKey={selectedTableLive ? cellKey(selectedTableLive.row, selectedTableLive.col) : null}
-                                movingId={movingId}
-                                onTableClick={handleTableClick}
-                                preview={preview?.placements ?? null}
-                                avoidCells={layout.plan.avoidCells}
-                                targetCells={targetCells}
-                                onPlantClick={handlePlantClick}
-                                onCellClick={handleCellClick}
-                            />
+                            {isMobile && mobileView === 'benches' ? (
+                                <MobileBenchList
+                                    rows={layout.room.layoutRows!}
+                                    cols={layout.room.layoutCols!}
+                                    plants={plants}
+                                    tables={tables}
+                                    tableScores={tableScores}
+                                    layoutMeta={layout.room.layoutMeta}
+                                    heatCells={heatCells}
+                                    selectedPlantIds={selected}
+                                    selectedTableKey={selectedTableLive ? cellKey(selectedTableLive.row, selectedTableLive.col) : null}
+                                    movingId={movingId}
+                                    onPlantTap={p => handlePlantClick(p)}
+                                    onTableTap={handleTableClick}
+                                    onEmptyCellTap={(r, c) => handleCellClick(r, c, null)}
+                                />
+                            ) : (
+                                <>
+                                    {isMobile && (
+                                        <div className="pm-zoom-bar">
+                                            <span className="text-[11px] text-gray-500">Scroll or zoom grid</span>
+                                            <div className="pm-zoom-controls">
+                                                <button type="button" className="pm-zoom-btn" onClick={() => setGridZoom(z => Math.max(0.75, +(z - 0.25).toFixed(2)))} disabled={gridZoom <= 0.75} aria-label="Zoom out"><ZoomOut size={15} /></button>
+                                                <span className="pm-zoom-val">{Math.round(gridZoom * 100)}%</span>
+                                                <button type="button" className="pm-zoom-btn" onClick={() => setGridZoom(z => Math.min(1.5, +(z + 0.25).toFixed(2)))} disabled={gridZoom >= 1.5} aria-label="Zoom in"><ZoomIn size={15} /></button>
+                                            </div>
+                                        </div>
+                                    )}
+                                    <RoomGrid
+                                        rows={layout.room.layoutRows!}
+                                        cols={layout.room.layoutCols!}
+                                        plants={plants}
+                                        tables={tables}
+                                        tableScores={tableScores}
+                                        layoutMeta={layout.room.layoutMeta}
+                                        cells={heatCells}
+                                        overlay={overlay}
+                                        cohortColor={cohortColor}
+                                        selectedIds={selected}
+                                        selectedTableKey={selectedTableLive ? cellKey(selectedTableLive.row, selectedTableLive.col) : null}
+                                        movingId={movingId}
+                                        onTableClick={handleTableClick}
+                                        preview={preview?.placements ?? null}
+                                        avoidCells={layout.plan.avoidCells}
+                                        targetCells={targetCells}
+                                        onPlantClick={handlePlantClick}
+                                        onCellClick={handleCellClick}
+                                        zoom={isMobile ? gridZoom : 1}
+                                    />
+                                </>
+                            )}
                             <div className="room-map-legend">
                                 {overlay === 'hotspots' && (
                                     <>
@@ -535,15 +599,15 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     ) : null}
                 </div>
 
-                {/* ── Side panel ──────────────────────────────────────── */}
-                {layout && hasLayout && !isTableRoom && (
+                {/* ── Side panel (desktop) ────────────────────────────── */}
+                {layout && hasLayout && !isTableRoom && !isMobile && (
                     <aside className="room-map-panel">
                         <div className="room-map-tabs">
                             {([
                                 ['plan', `Plan${layout.plan.suggestions.length ? ` (${layout.plan.suggestions.length})` : ''}`],
                                 ['plant', selectedTableLive ? 'Table' : focusPlant ? focusPlant.label : `Plant${selectedPlants.length > 1 ? `s (${selectedPlants.length})` : ''}`],
                                 ['cohorts', 'Sort'],
-                                ['log', `Log${layout.events.filter(e => e.status === 'active').length ? ` (${layout.events.filter(e => e.status === 'active').length})` : ''}`],
+                                ['log', `Log${activeEventsCount ? ` (${activeEventsCount})` : ''}`],
                             ] as Array<[PanelTab, string]>).map(([key, label]) => (
                                 <button key={key} className={`room-map-tab ${panelTab === key ? 'active' : ''}`} onClick={() => setPanelTab(key)}>{label}</button>
                             ))}
@@ -614,6 +678,129 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     </aside>
                 )}
             </div>
+
+            {/* ── Mobile sticky bar & BottomSheets ─────────────────────── */}
+            {isMobile && layout && hasLayout && !isTableRoom && (
+                <>
+                    <div className="pm-mobile-bar" role="toolbar" aria-label="Room actions">
+                        <button
+                            type="button"
+                            className="pm-mobile-bar-btn pm-mobile-bar-btn--primary"
+                            onClick={() => openQuickLog(
+                                selectedTableLive
+                                    ? { kind: 'table', table: selectedTableLive }
+                                    : focusPlant
+                                        ? { kind: 'plant', plant: focusPlant }
+                                        : null
+                            )}
+                        >
+                            <Camera size={16} /> Quick log
+                        </button>
+                        <button type="button" className="pm-mobile-bar-btn" onClick={() => setMobileSheet('plan')}>
+                            <ShieldAlert size={15} /> Plan{layout.plan.suggestions.length ? ` (${layout.plan.suggestions.length})` : ''}
+                        </button>
+                        <button type="button" className="pm-mobile-bar-btn" onClick={() => setMobileSheet('log')}>
+                            <ClipboardList size={15} /> Log{activeEventsCount ? ` (${activeEventsCount})` : ''}
+                        </button>
+                        <button type="button" className="pm-mobile-bar-btn" onClick={() => setMobileSheet('cohorts')}>
+                            <Layers size={15} /> Sort
+                        </button>
+                    </div>
+
+                    <BottomSheet
+                        isOpen={mobileSheet !== null}
+                        title={
+                            mobileSheet === 'plan' ? `Move plan · ${layout.room.name}` :
+                            mobileSheet === 'cohorts' ? `Sort benches · ${layout.room.name}` :
+                            mobileSheet === 'log' ? `Health log · ${layout.room.name}` :
+                            selectedTableLive ? `${selectedTableLive.strains.map(s => s.strain).join('/')} table` :
+                            focusPlant ? focusPlant.label :
+                            `Selected plants (${selectedPlants.length})`
+                        }
+                        subtitle={
+                            mobileSheet === 'plant' && focusPlant
+                                ? `${focusPlant.strainName}${focusPlant.row != null && focusPlant.col != null ? ` · R${focusPlant.row + 1}·${focusPlant.col + 1}` : ''}`
+                                : undefined
+                        }
+                        onClose={() => setMobileSheet(null)}
+                    >
+                        {mobileSheet === 'plan' && (
+                            <MovePlannerPanel
+                                roomName={layout.room.name}
+                                plan={layout.plan}
+                                hotspots={hotspots}
+                                onApplied={() => { setMobileSheet(null); refresh(); }}
+                                onFocusPlant={(id) => { setSelected(new Set([id])); setMobileSheet('plant'); }}
+                            />
+                        )}
+                        {mobileSheet === 'plant' && selectedTableLive && (
+                            <TablePanel
+                                table={selectedTableLive}
+                                events={layout.events.filter(e => e.row === selectedTableLive.row && e.col === selectedTableLive.col && e.plantId == null)}
+                                heatCells={heatCells}
+                                busy={busy}
+                                onLog={() => openQuickLog({ kind: 'table', table: selectedTableLive })}
+                                onResolve={async (eventIds) => {
+                                    setBusy(true);
+                                    try { await apiService.resolvePlantHealthEvents({ eventIds }); refresh(); }
+                                    finally { setBusy(false); }
+                                }}
+                            />
+                        )}
+                        {mobileSheet === 'plant' && !selectedTableLive && (
+                            <PlantPanel
+                                plants={selectedPlants}
+                                heatCells={heatCells}
+                                roomSummaryActive={roomSummary?.activeEvents ?? 0}
+                                busy={busy}
+                                onMove={(id) => { setMobileSheet(null); startMove(id); }}
+                                onClear={(ids) => { setMobileSheet(null); clearPosition(ids); }}
+                                onLog={() => focusPlant ? openQuickLog({ kind: 'plant', plant: focusPlant }) : (setMobileSheet(null), setShowLog(true))}
+                                onResolve={async (plantId) => {
+                                    setBusy(true);
+                                    try { await apiService.resolvePlantHealthEvents({ plantIds: [plantId] }); refresh(); }
+                                    finally { setBusy(false); }
+                                }}
+                            />
+                        )}
+                        {mobileSheet === 'cohorts' && (
+                            <CohortPanel
+                                plants={plants}
+                                order={cohortOrder}
+                                onOrderChange={setCohortOrder}
+                                onProposeLayout={() => { setMobileSheet(null); buildPreview(plants, false, 'Arrange by cohort'); }}
+                                onPlaceUnplaced={() => { setMobileSheet(null); buildPreview(unplaced, true, 'Place unplaced'); }}
+                                unplacedCount={unplaced.length}
+                                hasLayout={hasLayout}
+                                cohortColorIndex={cohortColorIndex}
+                                colorBy={colorBy}
+                            />
+                        )}
+                        {mobileSheet === 'log' && (
+                            <HealthEventLog
+                                events={layout.events}
+                                onChanged={refresh}
+                                onFocusPlant={(id) => { setSelected(new Set([id])); setMobileSheet('plant'); }}
+                            />
+                        )}
+                    </BottomSheet>
+                </>
+            )}
+
+            {quickLogTarget.open && layout && (
+                <QuickLogSheet
+                    key={`${layout.room.id}:${quickLogTarget.target ? (quickLogTarget.target.kind === 'plant' ? quickLogTarget.target.plant.id : quickLogTarget.target.table.id) : 'pick'}`}
+                    isOpen={quickLogTarget.open}
+                    roomId={layout.room.id}
+                    roomName={layout.room.name}
+                    plants={plants}
+                    tables={tables}
+                    initialTarget={quickLogTarget.target}
+                    defaultContaminant={heatContaminant === 'all' ? 'botrytis' : heatContaminant}
+                    onClose={() => setQuickLogTarget({ open: false, target: null })}
+                    onLogged={() => { setQuickLogTarget({ open: false, target: null }); refresh(); }}
+                />
+            )}
 
             {showLog && layout && (
                 <LogHealthEventModal

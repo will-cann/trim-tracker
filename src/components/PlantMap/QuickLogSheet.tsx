@@ -1,0 +1,492 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, Search } from 'lucide-react';
+import { BottomSheet } from './BottomSheet';
+import { PhotoPicker, type PendingPhoto } from './PhotoPicker';
+import { PhotoSuggestionBanner } from './PhotoSuggestionBanner';
+import { apiService } from '../../services/apiService';
+import type { MapPlant, RoomTable, PlantHealthSuggestion } from '../../types/plantMap';
+import { CONTAMINANT_MAP, SEVERITY_LABELS, ROT_SCORE_SCALE, rotScoreToSeverity, contaminantAbbrev } from '../../types/plantMap';
+import { SEVERITY_COLOR } from './plantMapColors';
+
+export type QuickLogTarget =
+    | { kind: 'plant'; plant: MapPlant }
+    | { kind: 'table'; table: RoomTable };
+
+interface QuickLogSheetProps {
+    isOpen: boolean;
+    roomId: string;
+    roomName: string;
+    plants: MapPlant[];
+    tables: RoomTable[];
+    /** If already tapped on the grid/list, skips straight to Step 2 (Photo). */
+    initialTarget?: QuickLogTarget | null;
+    defaultContaminant?: string;
+    onClose: () => void;
+    onLogged: () => void;
+}
+
+type Step = 1 | 2 | 3;
+
+const COMMON_CONTAMINANTS: ReadonlyArray<{ key: string; shortLabel: string }> = [
+    { key: 'botrytis', shortLabel: 'Bud rot' },
+    { key: 'powdery_mildew', shortLabel: 'Powdery mildew' },
+    { key: 'spider_mites', shortLabel: 'Spider mites' },
+    { key: 'thrips', shortLabel: 'Thrips' },
+    { key: 'aphids', shortLabel: 'Aphids' },
+    { key: 'nutrient_deficiency', shortLabel: 'Deficiency' },
+    { key: 'other', shortLabel: 'Other' },
+];
+
+const targetLabel = (t: QuickLogTarget): string => {
+    if (t.kind === 'plant') {
+        const coord = t.plant.row != null && t.plant.col != null ? ` · R${t.plant.row + 1}·${t.plant.col + 1}` : '';
+        return `${t.plant.label} (${t.plant.strainName}${coord})`;
+    }
+    const strains = t.table.strains.map(s => s.strain).join('/');
+    return `${strains} table · R${t.table.row + 1}·${t.table.col + 1}`;
+};
+
+const targetStrain = (t: QuickLogTarget): string | null =>
+    t.kind === 'plant' ? t.plant.strainName : (t.table.strains[0]?.strain ?? null);
+
+/**
+ * 3-screen mobile quick-log flow:
+ *   1. Pick cell (plant or table) — skipped if user tapped a cell first
+ *   2. Camera / photo capture + optional "Suggest from photo" prefill
+ *   3. Issue + severity / rot score + Save (with Step 1's upload retry safety)
+ */
+export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
+    isOpen,
+    roomId,
+    roomName,
+    plants,
+    tables,
+    initialTarget = null,
+    defaultContaminant = 'botrytis',
+    onClose,
+    onLogged,
+}) => {
+    const isTableRoom = tables.length > 0 && plants.length === 0;
+    const [target, setTarget] = useState<QuickLogTarget | null>(initialTarget);
+    const [step, setStep] = useState<Step>(initialTarget ? 2 : 1);
+    const [query, setQuery] = useState('');
+
+    const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+    const [contaminant, setContaminant] = useState(defaultContaminant);
+    const [severity, setSeverity] = useState(3);
+    const [rotScore, setRotScore] = useState<number>(0.5);
+    const [note, setNote] = useState('');
+
+    const [suggesting, setSuggesting] = useState(false);
+    const [suggestion, setSuggestion] = useState<PlantHealthSuggestion | null>(null);
+    const [suggestError, setSuggestError] = useState<string | null>(null);
+    const [preSuggestionSnapshot, setPreSuggestionSnapshot] = useState<{
+        contaminant: string;
+        severity: number;
+        rotScore: number;
+        note: string;
+    } | null>(null);
+
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [createdEventIds, setCreatedEventIds] = useState<string[] | null>(null);
+
+    const budRot = contaminant === 'botrytis';
+    const locked = createdEventIds != null;
+    const preparing = photos.some(p => p.status === 'preparing');
+    const readyPhoto = photos.find(p => p.status === 'ready' && p.prepared != null)?.prepared ?? null;
+    const pendingUploads = photos.filter(p => (p.status === 'ready' || p.status === 'error') && p.prepared);
+
+    const filteredPlants = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return plants.filter(p => {
+            if (!q) return true;
+            const coord = p.row != null && p.col != null ? `r${p.row + 1}·${p.col + 1} r${p.row + 1} ${p.col + 1}` : '';
+            return p.label.toLowerCase().includes(q) || p.strainName.toLowerCase().includes(q) || coord.includes(q);
+        });
+    }, [plants, query]);
+
+    const filteredTables = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return tables.filter(t => {
+            if (!q) return true;
+            const strains = t.strains.map(s => s.strain).join(' ').toLowerCase();
+            const coord = `r${t.row + 1}·${t.col + 1} r${t.row + 1} ${t.col + 1}`;
+            return strains.includes(q) || coord.includes(q) || (t.section?.toLowerCase().includes(q) ?? false);
+        });
+    }, [tables, query]);
+
+    const groups = useMemo(() => Object.entries(CONTAMINANT_MAP).reduce<Record<string, Array<[string, string]>>>((acc, [key, info]) => {
+        (acc[info.category] ??= []).push([key, info.label]);
+        return acc;
+    }, {}), []);
+
+    const handleSuggest = async (advanceToIssue = false) => {
+        if (!readyPhoto || suggesting || locked) return;
+        setSuggesting(true);
+        setSuggestError(null);
+        try {
+            const res = await apiService.suggestPlantHealthFromPhoto({
+                mediaType: readyPhoto.mediaType,
+                data: readyPhoto.data,
+                strainName: target ? (targetStrain(target) ?? undefined) : undefined,
+                growthPhase: target?.kind === 'plant' ? target.plant.growthPhase : 'flowering',
+                isTableRoom: target?.kind === 'table' || isTableRoom,
+            });
+            setSuggestion(res);
+            if (res.contaminant) {
+                setPreSuggestionSnapshot(prev => prev ?? { contaminant, severity, rotScore, note });
+                setContaminant(res.contaminant);
+                if (res.contaminant === 'botrytis' && res.rotScore != null) {
+                    setRotScore(res.rotScore);
+                    setSeverity(rotScoreToSeverity(res.rotScore));
+                } else if (res.severity != null) {
+                    setSeverity(res.severity);
+                }
+                if (res.suggestedNote && !note.trim()) {
+                    setNote(res.suggestedNote);
+                }
+            }
+            if (advanceToIssue) setStep(3);
+        } catch (e) {
+            setSuggestError(e instanceof Error ? e.message : 'Could not analyze photo');
+        } finally {
+            setSuggesting(false);
+        }
+    };
+
+    const resetSuggestion = () => {
+        if (preSuggestionSnapshot) {
+            setContaminant(preSuggestionSnapshot.contaminant);
+            setSeverity(preSuggestionSnapshot.severity);
+            setRotScore(preSuggestionSnapshot.rotScore);
+            setNote(preSuggestionSnapshot.note);
+            setPreSuggestionSnapshot(null);
+        }
+        setSuggestion(null);
+        setSuggestError(null);
+    };
+
+    const uploadPhotos = async (eventIds: string[]): Promise<number> => {
+        let failed = 0;
+        for (const photo of photos) {
+            if (!photo.prepared || photo.status === 'uploaded' || photo.status === 'uploading') continue;
+            setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'uploading', error: undefined } : p)));
+            try {
+                await apiService.uploadPlantHealthPhoto({
+                    eventIds,
+                    mediaType: photo.prepared.mediaType,
+                    data: photo.prepared.data,
+                    thumb: photo.prepared.thumb,
+                    width: photo.prepared.width,
+                    height: photo.prepared.height,
+                    takenAt: photo.prepared.takenAt,
+                });
+                setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'uploaded' } : p)));
+            } catch (e) {
+                failed += 1;
+                const msg = e instanceof Error ? e.message : 'Upload failed';
+                setPhotos(prev => prev.map(p => (p.key === photo.key ? { ...p, status: 'error', error: msg } : p)));
+            }
+        }
+        return failed;
+    };
+
+    const submit = async () => {
+        if (!target) return;
+        setSubmitting(true);
+        setError(null);
+        let eventIds = createdEventIds;
+        try {
+            if (!eventIds) {
+                const payload = target.kind === 'table'
+                    ? {
+                        roomId,
+                        row: target.table.row,
+                        col: target.table.col,
+                        strainName: target.table.strains[0]?.strain ?? undefined,
+                    }
+                    : { plantIds: [target.plant.id] };
+
+                const result = await apiService.logPlantHealthEvent({
+                    ...payload,
+                    contaminant,
+                    severity: budRot ? rotScoreToSeverity(rotScore) : severity,
+                    rotScore: budRot ? rotScore : undefined,
+                    note: note.trim() || undefined,
+                });
+                eventIds = result.created.map(e => e.id);
+                setCreatedEventIds(eventIds);
+            }
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Failed to log issue');
+            setSubmitting(false);
+            return;
+        }
+        const failed = await uploadPhotos(eventIds);
+        if (failed > 0) {
+            setError(`Issue saved, but ${failed} photo${failed === 1 ? '' : 's'} failed to upload. Tap Retry upload, or close to keep the entry.`);
+            setSubmitting(false);
+            return;
+        }
+        onLogged();
+    };
+
+    const close = () => (createdEventIds ? onLogged() : onClose());
+
+    const stepTitles: Record<Step, string> = {
+        1: isTableRoom ? '1 · Pick table' : '1 · Pick cell',
+        2: '2 · Take photo',
+        3: isTableRoom ? '3 · Score & save' : '3 · Issue & save',
+    };
+
+    const footer = step === 2 ? (
+        <div className="pm-quicklog-footer">
+            {!locked && (
+                <button type="button" className="btn-cancel pm-tap-btn" onClick={() => setStep(1)} disabled={suggesting}>
+                    <ArrowLeft size={16} /> Cell
+                </button>
+            )}
+            <button
+                type="button"
+                className="btn-primary pm-tap-btn flex-1 justify-center"
+                onClick={() => setStep(3)}
+                disabled={preparing || suggesting}
+            >
+                {preparing ? 'Preparing photo…' : photos.length > 0 ? 'Next: pick issue' : 'Skip photo'} <ArrowRight size={16} />
+            </button>
+        </div>
+    ) : step === 3 ? (
+        <div className="pm-quicklog-footer">
+            <button
+                type="button"
+                className="btn-cancel pm-tap-btn"
+                onClick={() => (locked ? close() : setStep(2))}
+                disabled={submitting}
+            >
+                {locked ? 'Close' : <><ArrowLeft size={16} /> Photo</>}
+            </button>
+            <button
+                type="button"
+                className="btn-primary pm-tap-btn flex-1 justify-center"
+                onClick={submit}
+                disabled={submitting || preparing || !target || (locked && pendingUploads.length === 0)}
+            >
+                <Check size={16} />
+                {submitting
+                    ? (locked ? 'Uploading photos…' : 'Saving…')
+                    : locked
+                        ? `Retry upload (${pendingUploads.length})`
+                        : target?.kind === 'table' ? 'Save table score' : 'Save issue'}
+            </button>
+        </div>
+    ) : undefined;
+
+    return (
+        <BottomSheet
+            isOpen={isOpen}
+            title={stepTitles[step]}
+            subtitle={target && step > 1 ? targetLabel(target) : roomName}
+            onClose={close}
+            disableBackdropClose={submitting}
+            footer={footer}
+        >
+            {/* 3-step indicator */}
+            <ol className="pm-steps" aria-label="Quick log steps">
+                {([
+                    [1, isTableRoom ? 'Table' : 'Cell'],
+                    [2, 'Photo'],
+                    [3, 'Issue'],
+                ] as const).map(([num, label]) => (
+                    <li key={num} className={`pm-step${step === num ? ' active' : step > num ? ' done' : ''}`}>
+                        <span className="pm-step-num">{num}</span>
+                        <span>{label}</span>
+                    </li>
+                ))}
+            </ol>
+
+            {/* ── Step 1: Pick cell ── */}
+            {step === 1 && (
+                <div className="pm-quicklog-step" data-testid="quicklog-step-1">
+                    <div className="pm-search-wrap">
+                        <Search size={16} className="pm-search-icon" />
+                        <input
+                            type="search"
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder={isTableRoom ? 'Filter by strain or bench (e.g. R2)…' : 'Filter by plant, strain, or cell…'}
+                            className="field-input pm-search-input"
+                        />
+                    </div>
+                    <div className="pm-quicklog-list">
+                        {isTableRoom ? (
+                            filteredTables.length === 0 ? (
+                                <p className="text-xs text-gray-500 text-center py-6">No matching tables.</p>
+                            ) : filteredTables.map(t => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    className="pm-bench-row"
+                                    onClick={() => { setTarget({ kind: 'table', table: t }); setStep(2); }}
+                                >
+                                    <span className="pm-bench-coord">R{t.row + 1}·{t.col + 1}</span>
+                                    <span className="pm-bench-main">
+                                        <span className="pm-bench-title">{t.strains.map(s => s.strain).join('/')}</span>
+                                        <span className="pm-bench-sub">{t.plantCount} plants{t.section ? ` · ${t.section}` : ''}</span>
+                                    </span>
+                                    <ArrowRight size={16} className="pm-bench-chev" />
+                                </button>
+                            ))
+                        ) : (
+                            filteredPlants.length === 0 ? (
+                                <p className="text-xs text-gray-500 text-center py-6">No matching plants in this room.</p>
+                            ) : filteredPlants.map(p => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    className="pm-bench-row"
+                                    onClick={() => { setTarget({ kind: 'plant', plant: p }); setStep(2); }}
+                                >
+                                    <span className="pm-bench-coord">
+                                        {p.row != null && p.col != null ? `R${p.row + 1}·${p.col + 1}` : 'Off'}
+                                    </span>
+                                    <span className="pm-bench-main">
+                                        <span className="pm-bench-title">{p.label}</span>
+                                        <span className="pm-bench-sub">{p.strainName}</span>
+                                    </span>
+                                    {p.activeIssues.length > 0 && (
+                                        <span className="pm-bench-badge" style={{ background: '#E0604A' }}>
+                                            {contaminantAbbrev(p.activeIssues[0].contaminant)}
+                                        </span>
+                                    )}
+                                    <ArrowRight size={16} className="pm-bench-chev" />
+                                </button>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* ── Step 2: Camera / photo capture ── */}
+            {step === 2 && (
+                <div className="pm-quicklog-step space-y-4" data-testid="quicklog-step-2">
+                    <p className="text-xs text-gray-500">
+                        Snap a close-up of the affected leaf or cola, or skip straight to picking the issue.
+                    </p>
+                    <PhotoPicker photos={photos} onChange={setPhotos} disabled={submitting} />
+                    <PhotoSuggestionBanner
+                        canSuggest={!!readyPhoto && !locked}
+                        suggesting={suggesting}
+                        suggestion={suggestion}
+                        error={suggestError}
+                        onSuggest={() => handleSuggest(true)}
+                        onReset={preSuggestionSnapshot ? resetSuggestion : undefined}
+                        disabled={submitting || locked}
+                    />
+                </div>
+            )}
+
+            {/* ── Step 3: Issue + severity + save ── */}
+            {step === 3 && (
+                <div className="pm-quicklog-step space-y-4" data-testid="quicklog-step-3">
+                    <PhotoSuggestionBanner
+                        canSuggest={!!readyPhoto && !locked}
+                        suggesting={suggesting}
+                        suggestion={suggestion}
+                        error={suggestError}
+                        onSuggest={() => handleSuggest(false)}
+                        onReset={preSuggestionSnapshot ? resetSuggestion : undefined}
+                        disabled={submitting || locked}
+                    />
+
+                    <div>
+                        <label className="field-label">Issue</label>
+                        <div className="pm-issue-chips">
+                            {COMMON_CONTAMINANTS.map(c => (
+                                <button
+                                    key={c.key}
+                                    type="button"
+                                    className={`pm-issue-chip${contaminant === c.key ? ' active' : ''}`}
+                                    onClick={() => setContaminant(c.key)}
+                                    disabled={locked}
+                                >
+                                    {c.shortLabel}
+                                </button>
+                            ))}
+                        </div>
+                        <select
+                            aria-label="All issues"
+                            value={contaminant}
+                            onChange={e => setContaminant(e.target.value)}
+                            className="field-input w-full mt-2 pm-tap-select"
+                            disabled={locked}
+                        >
+                            {(['fungus', 'pest', 'virus', 'general'] as const).map(cat => (
+                                <optgroup key={cat} label={{ fungus: 'Fungi', pest: 'Pests', virus: 'Viruses', general: 'General' }[cat]}>
+                                    {(groups[cat] ?? []).map(([key, label]) => (
+                                        <option key={key} value={key}>{label}</option>
+                                    ))}
+                                </optgroup>
+                            ))}
+                        </select>
+                    </div>
+
+                    {budRot ? (
+                        <div>
+                            <label className="field-label">Bud rot score</label>
+                            <div className="room-map-score-grid">
+                                {ROT_SCORE_SCALE.map(l => (
+                                    <button
+                                        key={l.score}
+                                        type="button"
+                                        className={`room-map-score-btn pm-score-btn${rotScore === l.score ? ' active' : ''}`}
+                                        style={rotScore === l.score ? { borderColor: SEVERITY_COLOR[l.severity], background: `${SEVERITY_COLOR[l.severity]}1A` } : undefined}
+                                        onClick={() => setRotScore(l.score)}
+                                        disabled={locked}
+                                    >
+                                        <span className="room-map-score-num" style={{ background: SEVERITY_COLOR[l.severity] }}>{l.score}</span>
+                                        <span className="room-map-score-label">{l.label}</span>
+                                        <span className="room-map-score-meaning">{l.meaning}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <div>
+                            <label className="field-label">Severity · {SEVERITY_LABELS[severity]}</label>
+                            <div className="pm-sev-row">
+                                {[1, 2, 3, 4, 5].map(n => (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        className={`pm-sev-btn${severity === n ? ' active' : ''}`}
+                                        style={severity === n ? { background: SEVERITY_COLOR[n], borderColor: SEVERITY_COLOR[n] } : undefined}
+                                        onClick={() => setSeverity(n)}
+                                        disabled={locked}
+                                        title={SEVERITY_LABELS[n]}
+                                    >
+                                        {n}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="field-label">Notes (optional)</label>
+                        <textarea
+                            value={note}
+                            onChange={e => setNote(e.target.value)}
+                            rows={2}
+                            placeholder="e.g. Grey mold inside top cola, bench edge"
+                            className="field-input w-full"
+                            disabled={locked}
+                        />
+                    </div>
+
+                    {error && <p className="text-xs text-red-600">{error}</p>}
+                </div>
+            )}
+        </BottomSheet>
+    );
+};

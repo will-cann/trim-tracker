@@ -16,6 +16,8 @@ import ResourceTimeline from '../ui/ResourceTimeline';
 import ResourceCalendar from '../ui/ResourceCalendar';
 import { buildCultivationSchedule } from './cultivationScheduleAdapter';
 import { RoomLayoutView } from './RoomLayoutView';
+import { MobileScheduleList } from './MobileScheduleList';
+import { useIsMobilePlantMap } from './usePlantMapLayout';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -94,6 +96,7 @@ interface PlantMapDashboardProps {
 }
 
 export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey }) => {
+    const isMobile = useIsMobilePlantMap();
     const [activePhase, setActivePhase] = useState<PlantPhase | 'all'>('all');
     const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -470,17 +473,56 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
             {viewMode === 'table' && (
                 <>
                     <div className="mt-3">
-                        <DataTable
-                            columns={PLANT_COLUMNS}
-                            data={sortedPlants}
-                            loading={tableLoading}
-                            emptyMessage={search || Object.values(activeFilters).some(v => v.length) ? 'No plants match your filters.' : 'Add plantings from the AI chat or create them above to start tracking your canopy.'}
-                            sortKey={sortKey}
-                            sortDir={sortDir}
-                            onSort={handleSort}
-                        />
+                        {isMobile ? (
+                            tableLoading ? (
+                                <div className="data-table-empty">Loading plants…</div>
+                            ) : sortedPlants.length === 0 ? (
+                                <div className="data-table-empty">
+                                    {search || Object.values(activeFilters).some(v => v.length) ? 'No plants match your filters.' : 'Add plantings from the AI chat or create them above to start tracking your canopy.'}
+                                </div>
+                            ) : (
+                                <div className="pm-mobile-plant-cards" data-testid="mobile-plant-cards">
+                                    {sortedPlants.map((r: any, idx: number) => (
+                                        <div key={r.id ?? `${r.label}-${idx}`} className="pm-mobile-plant-card">
+                                            <div className="pm-mobile-plant-card-head">
+                                                <span className="pm-mobile-plant-card-label">
+                                                    {r.label}
+                                                    {r.batchCount && <span className="text-gray-400 font-normal"> ({r.batchCount})</span>}
+                                                </span>
+                                                <TypeChip palette="plantPhase" value={r.growthPhase} />
+                                            </div>
+                                            <div className="pm-mobile-plant-card-sub">
+                                                <span>{r.strainName}</span>
+                                                {r.roomName && <span> · {r.roomName}</span>}
+                                                {r.row != null && r.col != null && <span> · R{r.row + 1}·{r.col + 1}</span>}
+                                            </div>
+                                            <div className="pm-mobile-plant-card-meta">
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <span className="data-table-dot" style={{ background: healthDotColor(r.plantHealth) }} />
+                                                    <span className="tabular-nums font-semibold">{r.plantHealth}%</span>
+                                                </span>
+                                                {r.feedProfile && <span className="pm-meta-pill">{r.feedProfile}</span>}
+                                                {r.floweringDays && <span className="pm-meta-pill">{r.floweringDays}d</span>}
+                                                {r.stretchTrait && <span className="pm-meta-pill capitalize">{r.stretchTrait}</span>}
+                                                {r.targetHarvestDate && <span className="text-gray-400 ml-auto">Harvest {formatDate(r.targetHarvestDate)}</span>}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )
+                        ) : (
+                            <DataTable
+                                columns={PLANT_COLUMNS}
+                                data={sortedPlants}
+                                loading={tableLoading}
+                                emptyMessage={search || Object.values(activeFilters).some(v => v.length) ? 'No plants match your filters.' : 'Add plantings from the AI chat or create them above to start tracking your canopy.'}
+                                sortKey={sortKey}
+                                sortDir={sortDir}
+                                onSort={handleSort}
+                            />
+                        )}
                         {!tableLoading && plantTotal > 0 && (
-                            <div className="flex items-center justify-between gap-3 px-1 py-2.5 text-xs text-[var(--detail-text)]">
+                            <div className="flex items-center justify-between gap-3 px-1 py-2.5 text-xs text-[var(--detail-text)] flex-wrap">
                                 <span>
                                     Showing {plantList.length.toLocaleString()} of {plantTotal.toLocaleString()}
                                     {activeFilters.phase?.includes('harvested') ? '' : ' · harvested plants hidden (use the Phase filter)'}
@@ -500,6 +542,11 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
                 <div className="mt-2">
                     {scheduleLoading ? (
                         <div className="data-table-empty">Loading schedule...</div>
+                    ) : isMobile ? (
+                        <MobileScheduleList
+                            resources={scheduleData.resources}
+                            blocks={scheduleData.blocks}
+                        />
                     ) : (
                         <ResourceTimeline
                             resources={scheduleData.resources}
@@ -513,6 +560,11 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
                 <div className="mt-2">
                     {scheduleLoading ? (
                         <div className="data-table-empty">Loading calendar...</div>
+                    ) : isMobile ? (
+                        <MobileScheduleList
+                            resources={scheduleData.resources}
+                            blocks={scheduleData.blocks}
+                        />
                     ) : (
                         <ResourceCalendar
                             resources={scheduleData.resources}
