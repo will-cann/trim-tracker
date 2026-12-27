@@ -195,7 +195,10 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   `ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS` allowance per UTC month for grandfathered / enterprise / internal rows,
   key `ent:<companyId>:<YYYY-MM>`; run at provisioning, by the daily cron and on every `billing-status` read, so it is
   also the backfill), `assertWorkspaceActive` (trialing/active/past_due-in-grace pass; trial_expired / unpaid /
-  canceled refuse writes with a 402 `BillingErrorBody`), `getBillingStatus`, `applyBillingEvent` (exactly-once via
+  canceled refuse writes with a 402 `BillingErrorBody`), `getBillingStatus` (provisions the trial row through
+  `deps.provisionAccount` when a company has none — since 072 that only means sign-in provisioning is still in
+  flight — and returns null, which `billing-status` answers as 503 `provisioning: true`, rather than ever describing a
+  missing row as grandfathered/enterprise), `applyBillingEvent` (exactly-once via
   `payment_webhook_events`; `invoice_paid` grants the month's included credits keyed `inv:<invoiceId>`),
   `expireTrials`. Payment providers sit behind `utils/payments/` (`stripe.ts`, `mock.ts`; `getBillingProvider()`
   picks `BILLING_PROVIDER`, else Stripe when `STRIPE_SECRET_KEY` is set, else mock). Handlers: `billing-status`
@@ -224,7 +227,9 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   annual plans' monthly grants, `ensureIncludedCredits` for every account). `sync-user` records the pricing page's plan choice on the billing row and returns
   `billingSummary`. MCP facility tools run `assertWorkspaceActive` and return the `BillingErrorBody` as a tool error.
 - **Frontend** (WS-F): `/pricing` (`PricingPage`), `BillingContext` (status + the `neurocann:billing-error` window
-  event that `fetchWithAuth` dispatches on any 402), Settings → Billing (`BillingSection`; deep link
+  event that `fetchWithAuth` dispatches on any 402; re-reads the status on `neurocann:ai-usage`, which `apiService`
+  fires once a metered AI call has settled, and on tab focus at most every 30 s — no polling; a `billing-status` 503
+  `provisioning: true` from a just-created company is retried twice before it counts as an error), Settings → Billing (`BillingSection`; deep link
   `/settings?section=billing`, which `authContext` carries through the Auth0 callback), `TrialBanner`,
   `OnboardingWizard`, `LowCreditPill` / `CreditTopUpCard` on the AI surfaces.
 

@@ -1,5 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { sql } from './db';
+import type { BillingAccountRow } from './billingStore';
+import type { GrantCreditsFn } from '../../../shared/billing/types';
 
 const AUTH0_DOMAIN = process.env.AUTH0_DOMAIN;
 const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE;
@@ -105,20 +107,32 @@ export function isDisposableEmail(email: string | undefined | null, env: NodeJS.
  * abuse guard is the disposable-domain list: those rows are still created as
  * `trialing`, with the withholding recorded on the row and logged. Never
  * fails sign-in: a billing hiccup (for example the tables not migrated yet)
- * is logged and the user continues as a company with no billing row, which
- * the gates treat as grandfathered.
+ * is logged (and `null` returned) and the user continues as a company with
+ * no billing row, which the gates treat as grandfathered.
+ *
+ * Also what `billing-status` runs when it finds no row: the first status read
+ * of a fresh sign-up races this call (every function invocation resolves its
+ * own context, and the browser fires several at once), so the read provisions
+ * too. Both sides converge: the insert is ON CONFLICT DO NOTHING and the
+ * starter grant is keyed `trial:<companyId>`. `deps` lets a caller supply the
+ * ledger it already holds (tests swap in a fake).
  */
-export async function provisionTrialForNewCompany(companyId: string, email: string): Promise<void> {
+export async function provisionTrialForNewCompany(
+    companyId: string,
+    email: string | null,
+    deps?: { grantCredits: GrantCreditsFn },
+): Promise<BillingAccountRow | null> {
     const withholdStarterCredits = isDisposableEmail(email) ? 'disposable_email' : null;
     if (withholdStarterCredits) {
         console.log(`[billing] trial credits withheld for company=${companyId}: disposable email domain`);
     }
     try {
         // Loaded lazily: every function imports auth.ts, and only the new-company path needs billing + the ledger.
-        const [{ ensureBillingAccount }, { grantCredits }] = await Promise.all([import('./billing'), import('./aiCredits')]);
-        await ensureBillingAccount(companyId, { billingEmail: email, withholdStarterCredits }, { grantCredits });
+        const [{ ensureBillingAccount }, ledger] = await Promise.all([import('./billing'), deps ?? import('./aiCredits')]);
+        return await ensureBillingAccount(companyId, { billingEmail: email, withholdStarterCredits }, { grantCredits: ledger.grantCredits });
     } catch (err) {
         console.error(`[billing] could not provision billing account for company=${companyId}:`, err instanceof Error ? err.message : err);
+        return null;
     }
 }
 

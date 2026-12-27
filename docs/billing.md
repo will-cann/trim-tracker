@@ -8,7 +8,7 @@ production, and how to take them from shadow mode to enforcement. Design rationa
 
 | Piece | Where | Shadow mode (default) | Enforced (`BILLING_SHADOW_MODE=false`) |
 |---|---|---|---|
-| Trial provisioning | `utils/auth.ts` → `utils/billing.ensureBillingAccount` | New companies get a `trialing` row with 500 starter credits (withheld only for disposable email domains) | same |
+| Trial provisioning | `utils/auth.ts` → `utils/billing.ensureBillingAccount`; `billing-status` runs the same `provisionTrialForNewCompany` when it finds no row (the browser's first requests race sign-in provisioning) and answers 503 `provisioning: true` if that fails too, which `BillingContext` retries twice | New companies get a `trialing` row with 500 starter credits (withheld only for disposable email domains); a missing row is never shown as an enterprise plan | same |
 | Included credits top-up | `utils/billing.ensureIncludedCredits` (provisioning, daily pass, every `billing-status` read) | trials missing their starter grant get it; grandfathered / enterprise / internal rows get `ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS` (5,000) per UTC month, expiring at month end | same |
 | Workspace gate | `utils/billing.assertWorkspaceActive` (MCP facility tools, Metrc gates) | logs `would refuse` | `trial_expired` / `unpaid` / `canceled` / `past_due` past grace → 402 `TRIAL_EXPIRED` / `SUBSCRIPTION_INACTIVE` |
 | AI credits | `utils/aiCredits.withAiCredits` around all 9 AI workflows | reserve + settle rows written with `shadow=true`; settles burn grants FIFO so the shown balance tracks usage, but reservations hold nothing and a zero balance only records a shortfall | grants consumed FIFO; `INSUFFICIENT_CREDITS` 402 at zero |

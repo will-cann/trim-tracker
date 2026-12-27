@@ -48,10 +48,30 @@ function json(method: 'POST' | 'PATCH', body: unknown): RequestInit {
     return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
+/**
+ * The server found no billing row and could not create one yet (a sign-up
+ * whose provisioning is still in flight). `BillingContext` retries a few times
+ * before showing it as an error.
+ */
+export class BillingProvisioningError extends BillingApiError {
+    retryAfterMs: number;
+    constructor(message: string, retryAfterMs: number) {
+        super(message, 503);
+        this.name = 'BillingProvisioningError';
+        this.retryAfterMs = retryAfterMs;
+    }
+}
+
 /** `null` when the deploy has no billing functions yet (404) so the UI degrades to "no billing". */
 export async function getBillingStatus(): Promise<BillingStatus | null> {
     const response = await fetchWithAuth(`${API_BASE}/billing-status`);
     if (response.status === 404) return null;
+    if (response.status === 503) {
+        const body = await response.clone().json().catch(() => null) as { error?: string; provisioning?: boolean; retryAfterMs?: number } | null;
+        if (body?.provisioning) {
+            throw new BillingProvisioningError(body.error || 'Billing is still being set up.', typeof body.retryAfterMs === 'number' ? body.retryAfterMs : 2000);
+        }
+    }
     return readJson<BillingStatus>(response, 'Could not load billing status.');
 }
 

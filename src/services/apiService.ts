@@ -23,6 +23,29 @@ const getAuthHeaders = (): Record<string, string> => {
 export const BILLING_ERROR_EVENT = 'neurocann:billing-error';
 
 /**
+ * Name of the window event fired when a metered AI call has finished. The
+ * server settles the call's credits before it answers, so BillingContext
+ * re-reads `billing-status` on this event and the balance shown in Settings →
+ * Billing and the credits pill moves without a reload.
+ */
+export const AI_USAGE_EVENT = 'neurocann:ai-usage';
+
+/**
+ * Functions wrapped in `withAiCredits` whose whole response is one JSON body,
+ * so the settle has happened by the time `fetch` resolves. `ai-parse` is not
+ * here: its streaming reply settles when the stream ends, so `aiParse` fires
+ * the event itself.
+ */
+const METERED_FUNCTIONS = new Set(['generate-report', 'parse-room-schematic', 'parse-vendor-menu', 'match-products-ai', 'deepgram-token']);
+
+const functionName = (url: string): string => url.split('?')[0].split('/').pop() ?? '';
+
+export const notifyAiUsage = (workflow: string): void => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent(AI_USAGE_EVENT, { detail: { workflow } }));
+};
+
+/**
  * Generic fetch wrapper to handle auth headers.
  *
  * A 402 carries a structured `BillingErrorBody` (shared/billing/types.ts). It is
@@ -48,6 +71,10 @@ export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
         } catch {
             // Not a billing body; leave the response for the caller.
         }
+    }
+    if (response.ok) {
+        const fn = functionName(url);
+        if (METERED_FUNCTIONS.has(fn)) notifyAiUsage(fn);
     }
     return response;
 };
@@ -302,7 +329,16 @@ export const aiParse = async (request: AiParseRequest): Promise<AiParseResult> =
         const detail = err?.detail || err?.error;
         throw new Error(detail ? `AI parsing failed: ${detail}` : `AI parsing failed (${response.status})`);
     }
+    // The call ran, so credits were settled (also when the stream ends in an
+    // error event) — tell BillingContext once the body has been consumed.
+    try {
+        return await readAiParseBody(response, streaming, onTextDelta);
+    } finally {
+        notifyAiUsage('ai_chat');
+    }
+};
 
+const readAiParseBody = async (response: Response, streaming: boolean, onTextDelta: AiParseRequest['onTextDelta']): Promise<AiParseResult> => {
     // Non-streaming path: old JSON body, parse and return.
     if (!streaming) {
         return (await response.json()) as AiParseResult;

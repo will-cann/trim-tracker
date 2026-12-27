@@ -18,7 +18,7 @@ import {
     type BillingAccountRow,
     type BillingInvoiceRow,
 } from './billingStore';
-import { configuredProviderId, defaultPaymentProvider, providerConfigured } from './payments';
+import { defaultPaymentProvider, providerConfigured } from './payments';
 import {
     CREDIT_PACKS,
     ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS,
@@ -357,13 +357,39 @@ export function autoReloadConfigFor(account: BillingAccountRow | null): AutoRelo
     };
 }
 
+export interface BillingStatusDeps {
+    getCreditBalance: (companyId: string) => Promise<CreditBalance>;
+    grantCredits?: GrantCreditsFn;
+    /**
+     * Creates the row when the company has none. Since migration 072 every
+     * company has one, so a missing row means sign-up provisioning is still
+     * in flight (or failed) — never a legacy tenant — and the read provisions
+     * it rather than describing the company as billed outside the app.
+     */
+    provisionAccount?: () => Promise<BillingAccountRow | null>;
+}
+
+/**
+ * The `BillingStatus` snapshot, or `null` when the company has no billing
+ * row and none could be provisioned: the handler answers "still setting up"
+ * and the client retries, so a fresh sign-up never sees the enterprise
+ * defaults in the moment before its trial row lands.
+ */
 export async function getBillingStatus(
     companyId: string,
     ctx: { role: Role },
-    deps: { getCreditBalance: (companyId: string) => Promise<CreditBalance>; grantCredits?: GrantCreditsFn },
-): Promise<BillingStatus> {
+    deps: BillingStatusDeps,
+): Promise<BillingStatus | null> {
     let account = await findBillingAccount(companyId);
-    if (account && deps.grantCredits) {
+    if (!account && deps.provisionAccount) {
+        try {
+            account = await deps.provisionAccount();
+        } catch (err) {
+            console.warn(`[billing] could not provision a billing row on status read for company=${companyId}:`, (err as Error).message);
+        }
+    }
+    if (!account) return null;
+    if (deps.grantCredits) {
         // Self-heal: a trial that never got its starter credits or an enterprise
         // row whose month has rolled over is topped up on read (idempotent, and
         // a no-op once the provider_metadata markers are set).
@@ -373,38 +399,39 @@ export async function getBillingStatus(
             console.warn('[billing] could not top up included credits on status read:', (err as Error).message);
         }
     }
+    const row = account;
     const [credits, assignedMetrcSeats] = await Promise.all([
         deps.getCreditBalance(companyId).catch(err => {
             console.warn('[billing] getCreditBalance failed; using cached balance:', (err as Error).message);
-            return fallbackCreditBalance(account);
+            return fallbackCreditBalance(row);
         }),
         countAssignedMetrcSeats(companyId),
     ]);
-    const providerId = account?.payment_provider ?? configuredProviderId();
-    const status: SubscriptionStatus = account?.subscription_status ?? 'active';
+    const providerId = row.payment_provider;
+    const status: SubscriptionStatus = row.subscription_status;
     return {
         companyId,
-        billingMode: account?.billing_mode ?? 'grandfathered',
+        billingMode: row.billing_mode,
         paymentProvider: providerId,
-        planCode: account?.plan_code ?? 'enterprise',
+        planCode: row.plan_code,
         subscriptionStatus: status,
-        trialEndsAt: account?.trial_ends_at ?? null,
-        trialDaysLeft: status === 'trialing' ? trialDaysLeft(account?.trial_ends_at ?? null) : null,
-        currentPeriodStart: account?.current_period_start ?? null,
-        currentPeriodEnd: account?.current_period_end ?? null,
-        cancelAtPeriodEnd: Boolean(account?.cancel_at_period_end),
-        basePriceCents: account?.base_price_cents ?? PLANS.workspace_monthly.priceCents,
-        metrcSeatPriceCents: account?.metrc_seat_price_cents ?? 2000,
-        paidMetrcSeats: account?.paid_metrc_seats ?? 0,
+        trialEndsAt: row.trial_ends_at,
+        trialDaysLeft: status === 'trialing' ? trialDaysLeft(row.trial_ends_at) : null,
+        currentPeriodStart: row.current_period_start,
+        currentPeriodEnd: row.current_period_end,
+        cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
+        basePriceCents: row.base_price_cents,
+        metrcSeatPriceCents: row.metrc_seat_price_cents,
+        paidMetrcSeats: row.paid_metrc_seats,
         assignedMetrcSeats,
-        paymentMethod: account?.payment_method_summary ?? null,
-        billingEmail: account?.billing_email ?? null,
+        paymentMethod: row.payment_method_summary,
+        billingEmail: row.billing_email,
         credits,
-        autoReload: autoReloadConfigFor(account),
-        enforcement: enforcementFor(account),
+        autoReload: autoReloadConfigFor(row),
+        enforcement: enforcementFor(row),
         canManage: canManageBilling(ctx.role),
-        portalAvailable: Boolean(account?.provider_customer_id) && (providerId === 'stripe' || providerId === 'mock'),
-        checkoutAvailable: providerConfigured() && (account === null || account.billing_mode === 'self_serve'),
+        portalAvailable: Boolean(row.provider_customer_id) && (providerId === 'stripe' || providerId === 'mock'),
+        checkoutAvailable: providerConfigured() && row.billing_mode === 'self_serve',
     };
 }
 

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AUTH_RETURN_EVENT, useAuth } from './authContext';
-import { BILLING_ERROR_EVENT } from '../services/apiService';
-import { getBillingStatus } from '../services/billingApi';
+import { AI_USAGE_EVENT, BILLING_ERROR_EVENT } from '../services/apiService';
+import { BillingProvisioningError, getBillingStatus } from '../services/billingApi';
 import type { BillingErrorBody, BillingStatus } from '../../shared/billing/types';
 
 /**
@@ -9,9 +9,15 @@ import type { BillingErrorBody, BillingStatus } from '../../shared/billing/types
  * (plan, trial, credits, enforcement) plus the most recent 402 any API call
  * returned (`fetchWithAuth` broadcasts it as `neurocann:billing-error`).
  *
- * Billing is optional: a deploy without the billing functions, or a company
- * with no `billing_accounts` row, yields `status === null` and every consumer
- * renders nothing billing-related.
+ * The snapshot is re-read when it is likely to have moved: after every
+ * metered AI call (`neurocann:ai-usage`, fired once the server has settled
+ * the credits), on a 402, when the tab regains focus (throttled), and while
+ * returning from checkout. There is no polling.
+ *
+ * Billing is optional: a deploy without the billing functions yields
+ * `status === null` and every consumer renders nothing billing-related. A
+ * company whose row is still being provisioned (fresh sign-up) keeps
+ * `loading` true through a few short retries instead of showing an error.
  */
 
 export type CheckoutOutcome = 'success' | 'cancel';
@@ -59,6 +65,10 @@ function isBillingErrorBody(value: unknown): value is BillingErrorBody {
 
 /** Webhooks lag a returning checkout by a few seconds; poll until the status moves or we give up. */
 const SUCCESS_POLL_MS = [1500, 3000, 5000, 8000];
+/** Sign-up provisioning usually lands within a second or two; give it this many more tries before calling it an error. */
+export const PROVISIONING_RETRY_MS = [2000, 5000];
+/** A tab coming back to the front re-reads the snapshot at most this often. */
+export const FOCUS_REFRESH_MIN_MS = 30_000;
 
 export const BillingProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { user } = useAuth();
@@ -69,9 +79,18 @@ export const BillingProvider: React.FC<{ children: ReactNode }> = ({ children })
     const [billingError, setBillingError] = useState<BillingErrorBody | null>(null);
     const [checkoutOutcome, setCheckoutOutcome] = useState<CheckoutOutcome | null>(() => consumeCheckoutParam());
     const loadSeq = useRef(0);
+    const lastLoadAt = useRef(0);
+    const provisioningTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const refresh = useCallback(async () => {
+    const clearProvisioningTimer = useCallback(() => {
+        if (provisioningTimer.current !== null) clearTimeout(provisioningTimer.current);
+        provisioningTimer.current = null;
+    }, []);
+
+    const load = useCallback(async (attempt: number) => {
         const seq = ++loadSeq.current;
+        lastLoadAt.current = Date.now();
+        clearProvisioningTimer();
         setLoading(true);
         try {
             const next = await getBillingStatus();
@@ -80,22 +99,57 @@ export const BillingProvider: React.FC<{ children: ReactNode }> = ({ children })
             setError(null);
         } catch (err) {
             if (seq !== loadSeq.current) return;
+            if (err instanceof BillingProvisioningError && attempt < PROVISIONING_RETRY_MS.length) {
+                // Still provisioning: stay in the loading state and ask again shortly.
+                provisioningTimer.current = setTimeout(() => { void load(attempt + 1); }, Math.max(PROVISIONING_RETRY_MS[attempt], err.retryAfterMs));
+                return;
+            }
             setError(err instanceof Error ? err.message : 'Could not load billing status.');
         } finally {
-            if (seq === loadSeq.current) setLoading(false);
+            if (seq === loadSeq.current && provisioningTimer.current === null) setLoading(false);
         }
-    }, []);
+    }, [clearProvisioningTimer]);
+
+    const refresh = useCallback(() => load(0), [load]);
 
     // Load once signed in; forget everything on sign-out.
     useEffect(() => {
         if (!signedIn) {
             loadSeq.current++;
+            clearProvisioningTimer();
             setStatus(null);
             setBillingError(null);
             setLoading(false);
             return;
         }
         void refresh();
+    }, [signedIn, refresh, clearProvisioningTimer]);
+
+    useEffect(() => clearProvisioningTimer, [clearProvisioningTimer]);
+
+    // A metered AI call just settled; the balance it shows is stale.
+    useEffect(() => {
+        if (!signedIn) return;
+        const onAiUsage = () => { void refresh(); };
+        window.addEventListener(AI_USAGE_EVENT, onAiUsage);
+        return () => window.removeEventListener(AI_USAGE_EVENT, onAiUsage);
+    }, [signedIn, refresh]);
+
+    // Coming back to the tab: AI calls from other tabs/devices, webhooks and
+    // the daily cron may have moved the balance. Throttled, never polled.
+    useEffect(() => {
+        if (!signedIn) return;
+        const onVisible = () => {
+            if (document.visibilityState !== 'visible') return;
+            if (Date.now() - lastLoadAt.current < FOCUS_REFRESH_MIN_MS) return;
+            void refresh();
+        };
+        window.addEventListener('focus', onVisible);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.removeEventListener('focus', onVisible);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, [signedIn, refresh]);
 
     // The Auth0 callback restored a deep link that may carry the checkout outcome.
