@@ -91,6 +91,13 @@ const priceLine = (s: BillingStatus): string | null => {
     return null;
 };
 
+/** Price · renews/ends date · seats for an active plan; parts without data (no period on an enterprise row) are left out. */
+const activeLine = (s: BillingStatus): string => [
+    priceLine(s),
+    s.currentPeriodEnd ? `${s.cancelAtPeriodEnd ? 'ends' : 'renews'} ${fmtDate(s.currentPeriodEnd)}` : null,
+    s.paidMetrcSeats > 0 ? `${s.paidMetrcSeats} Metrc writer seat${s.paidMetrcSeats === 1 ? '' : 's'} (${fmtUsd(s.metrcSeatPriceCents)}/mo each)` : null,
+].filter(Boolean).join(' · ');
+
 export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection }) => {
     const { status, loading, error, refresh, checkoutOutcome, dismissCheckoutOutcome } = useBilling();
     const { user } = useAuth();
@@ -190,6 +197,7 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
     const c = status.credits;
     const totalPool = Math.max(c.availableMicrocredits + c.reservedMicrocredits, c.includedMonthlyMicrocredits, 1);
     const pct = (n: number) => `${Math.max(0, Math.min(100, (n / totalPool) * 100))}%`;
+    const activeText = sub === 'active' ? activeLine(status) : '';
 
     return (
         <div className="billing">
@@ -209,7 +217,6 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
                     <span className="sync-status" style={{ color: STATUS_COLOR[status.subscriptionStatus] }}>
                         {status.subscriptionStatus === 'active' ? <CheckCircle2 size={14} /> : status.subscriptionStatus === 'trialing' ? null : <AlertTriangle size={14} />}
                         {STATUS_LABEL[status.subscriptionStatus]}
-                        {status.enforcement.shadowMode && selfServe && <span className="sync-tag" title="Billing is in shadow mode: metered and shown, never enforced.">shadow</span>}
                     </span>
                     {status.cancelAtPeriodEnd && <span className="sync-tag sync-tag--error">cancels {fmtDay(status.currentPeriodEnd)}</span>}
                 </div>
@@ -223,17 +230,11 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
                                 </>
                             )}
                             {sub === 'trial_expired' && <>Your trial ended {fmtDate(status.trialEndsAt)}. Everything is preserved in read-only mode; activating restores edits immediately.</>}
-                            {sub === 'active' && (
-                                <>
-                                    {priceLine(status) && <>{priceLine(status)} · </>}
-                                    {status.cancelAtPeriodEnd ? 'ends' : 'renews'} {fmtDate(status.currentPeriodEnd)}
-                                    {status.paidMetrcSeats > 0 && <> · {status.paidMetrcSeats} Metrc writer seat{status.paidMetrcSeats === 1 ? '' : 's'} ({fmtUsd(status.metrcSeatPriceCents)}/mo each)</>}
-                                </>
-                            )}
+                            {activeText}
                             {sub === 'past_due' && <>The last payment failed. Update your card to keep write access — we retry automatically for {GRACE_PERIOD_DAYS} days.</>}
                             {sub === 'unpaid' && <>Payment is overdue and the workspace is read-only. Update your card to restore write access.</>}
                             {sub === 'canceled' && <>Subscription canceled. Your data is kept; reactivate any time.</>}
-                            {!selfServe && <>Billed outside the app. Reach out for changes to your agreement.</>}
+                            {!selfServe && <>{activeText ? ' · ' : ''}Billed outside the app. Reach out for changes to your agreement.</>}
                         </p>
                         {status.paymentMethod && (
                             <p className="billing-plan-pm">
@@ -298,6 +299,11 @@ export const BillingSection: React.FC<Props> = ({ onViewChange, onOpenSection })
                         <p className="billing-plan-note">A director or admin can activate the workspace from this page.</p>
                     )}
                 </div>
+                {status.enforcement.shadowMode && selfServe && canManage && (
+                    <p className="billing-plan-note sync-muted" data-testid="billing-shadow-note">
+                        Billing preview: AI usage is metered and shown here, but nothing is paused or refused yet.
+                    </p>
+                )}
             </section>
 
             {/* ─── Credits ─── */}

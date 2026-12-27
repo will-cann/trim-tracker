@@ -4,7 +4,9 @@ import { runBillingDaily } from './utils/billingCron';
 /**
  * Scheduled (netlify.toml, daily 06:15 UTC): the self-serve billing pass —
  * expire lapsed trials, send the day-7 / 12 / 14 trial reminders, run
- * auto-reload top-ups, and grant annual plans their monthly included credits.
+ * auto-reload top-ups, grant annual plans their monthly included credits, and
+ * top up included credits nobody else grants (missing trial starter credits,
+ * the enterprise / grandfathered monthly allowance).
  * No auth: Netlify invokes it on the schedule and answers direct HTTP calls
  * to a scheduled function with an empty 403. Everything it does is
  * idempotent (see utils/billingCron.ts), so a re-run is safe.

@@ -13,7 +13,8 @@ export const handler: Handler = async (event) => {
     try {
         const ctx = await resolveContext(event.headers.authorization);
         if (!ctx) return json(401, { error: 'Sign in first.' });
-        const status = await getBillingStatus(ctx.companyId, ctx, { getCreditBalance: c => creditEngine().getCreditBalance(c) });
+        const engine = creditEngine();
+        const status = await getBillingStatus(ctx.companyId, ctx, { getCreditBalance: c => engine.getCreditBalance(c), grantCredits: engine.grantCredits });
         return json(200, status);
     } catch (error) {
         console.error('billing-status error:', error);

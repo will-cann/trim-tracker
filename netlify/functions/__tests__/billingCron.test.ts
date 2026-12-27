@@ -231,3 +231,47 @@ describe('annual plan monthly grants', () => {
         expect(fake.accounts.get(COMPANY)!.provider_metadata.annualMonthsGranted).toEqual({ '2026-01-10T00:00:00.000Z': 1 });
     });
 });
+
+describe('included credits top-up', () => {
+    it('backfills starter credits for trials that never got them and skips rows that did or were withheld', async () => {
+        fake.accounts.set('missing', trial(2, { company_id: 'missing' }));
+        fake.accounts.set('granted', trial(2, { company_id: 'granted', provider_metadata: { trialGrantedAt: '2026-07-13T00:00:00.000Z' } }));
+        fake.accounts.set('withheld', trial(2, { company_id: 'withheld', provider_metadata: { trialCreditsWithheld: 'disposable_email' } }));
+        fake.accounts.set('expired', trial(20, { company_id: 'expired', subscription_status: 'trial_expired' }));
+        const result = await run();
+        expect(result).toMatchObject({ starterGrants: 1, enterpriseGrants: 0, errors: [] });
+        expect(grants.grants).toEqual([expect.objectContaining({ companyId: 'missing', sourceType: 'trial', microcredits: 500_000, idempotencyKey: 'trial:missing' })]);
+        expect(fake.accounts.get('missing')!.provider_metadata.trialGrantedAt).toBeTruthy();
+        expect((await run()).starterGrants).toBe(0);
+        expect(grants.grants).toHaveLength(1);
+    });
+
+    it('refreshes the enterprise allowance for grandfathered rows once per calendar month', async () => {
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'grandfathered', plan_code: 'enterprise', subscription_status: 'active', trial_ends_at: null, current_period_end: null }));
+        let result = await run();
+        expect(result).toMatchObject({ starterGrants: 0, enterpriseGrants: 1, errors: [] });
+        expect(grants.grants).toEqual([expect.objectContaining({ sourceType: 'plan_monthly', microcredits: 5_000_000, idempotencyKey: `ent:${COMPANY}:2026-07`, expiresAt: '2026-08-01T00:00:00.000Z' })]);
+        expect(fake.accounts.get(COMPANY)).toMatchObject({ included_monthly_microcredits: 5_000_000, current_period_end: null });
+
+        result = await run(new Date('2026-07-31T06:15:00.000Z'));
+        expect(result.enterpriseGrants).toBe(0);
+        result = await run(new Date('2026-08-01T06:15:00.000Z'));
+        expect(result.enterpriseGrants).toBe(1);
+        expect(grants.grants.at(-1)).toMatchObject({ idempotencyKey: `ent:${COMPANY}:2026-08`, expiresAt: '2026-09-01T00:00:00.000Z' });
+    });
+
+    it('reports a failing top-up per company and carries on with the rest', async () => {
+        fake.accounts.set(COMPANY, accountRow({ billing_mode: 'grandfathered', plan_code: 'enterprise', subscription_status: 'active' }));
+        fake.accounts.set(OTHER_COMPANY, trial(1, { company_id: OTHER_COMPANY }));
+        const result = await runBillingDaily({
+            now: NOW,
+            grantCredits: async (input) => { if (input.companyId === COMPANY) throw new Error('ledger down'); return grants.grantCredits(input); },
+            getCreditBalance: async () => balance(500_000),
+            provider: () => mock,
+            sendEmail: async () => ({ success: true }),
+        });
+        expect(result.errors).toEqual([expect.stringContaining(`included credits company=${COMPANY}`)]);
+        expect(result.starterGrants).toBe(1);
+        expect(grants.grants.map(g => g.companyId)).toEqual([OTHER_COMPANY]);
+    });
+});

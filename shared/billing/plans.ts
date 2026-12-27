@@ -9,6 +9,8 @@ export const MIN_CALL_MICROCREDITS = 100 as const; // 0.1 credit floor per meter
 export const TRIAL_DAYS = 14 as const;
 export const TRIAL_MICROCREDITS = 500_000 as const;          // 500 credits
 export const INCLUDED_MONTHLY_MICROCREDITS = 1_000_000 as const; // 1,000 credits
+/** Monthly allowance for enterprise / grandfathered / internal workspaces billed outside the app. */
+export const ENTERPRISE_INCLUDED_MONTHLY_MICROCREDITS = 5_000_000 as const; // 5,000 credits
 export const TOPUP_EXPIRY_MONTHS = 12 as const;
 export const STALE_RESERVATION_MINUTES = 10 as const;
 export const LOW_CREDIT_FRACTION = 0.2 as const;

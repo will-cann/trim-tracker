@@ -58,7 +58,7 @@ export const handler: Handler = async (event) => {
         const successUrl = `${base}${successPath}`;
         const cancelUrl = `${base}${cancelPath}`;
 
-        const account = await ensureBillingAccount(ctx.companyId, { startTrial: false }, { grantCredits: creditEngine().grantCredits });
+        const account = await ensureBillingAccount(ctx.companyId, {}, { grantCredits: creditEngine().grantCredits });
         if (account.billing_mode !== 'self_serve') {
             return json(409, { error: `This workspace is billed ${account.billing_mode === 'grandfathered' ? 'under an existing agreement' : 'manually'}; there is nothing to check out. Contact NeuroCann to change that.`, code: 'NOT_SELF_SERVE' });
         }

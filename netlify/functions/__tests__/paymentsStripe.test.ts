@@ -99,12 +99,23 @@ describe('credit pack checkout', () => {
         expect(params.invoice_creation).toEqual({ enabled: true, invoice_data: { metadata: { companyId: COMPANY, packCode: 'pack_100' } } });
     });
 
+    it('offers the card the subscription saved (allow_redisplay "limited") so a pack purchase does not re-enter it', async () => {
+        await provider().createCreditTopUpCheckout({ companyId: COMPANY, packCode: 'pack_100', customerId: 'cus_old', customerEmail: null, successUrl: 'https://a/s', cancelUrl: 'https://a/c' });
+        const params = api.checkout.sessions.create.mock.calls[0][0];
+        expect(params.customer).toBe('cus_old');
+        expect(params.customer_update).toEqual({ address: 'auto', name: 'auto' });
+        expect(params.saved_payment_method_options).toEqual({ allow_redisplay_filters: ['always', 'limited'] });
+        expect(params.payment_intent_data.setup_future_usage).toBe('off_session');
+        expect(params.customer_creation).toBeUndefined();
+    });
+
     it('lets Checkout create the customer when there is none yet', async () => {
         await provider().createCreditTopUpCheckout({ companyId: COMPANY, packCode: 'pack_25', customerId: null, customerEmail: 'o@x.com', successUrl: 'https://a/s', cancelUrl: 'https://a/c' });
         const params = api.checkout.sessions.create.mock.calls[0][0];
         expect(params.customer).toBeUndefined();
         expect(params.customer_creation).toBe('always');
         expect(params.customer_email).toBe('o@x.com');
+        expect(params.saved_payment_method_options).toBeUndefined();
     });
 });
 

@@ -2,6 +2,7 @@ import sgMail from '@sendgrid/mail';
 import {
     appBaseUrl,
     creditEngine,
+    ensureIncludedCredits,
     expireTrials,
     markTrialReminderSent,
     trialDaysLeft,
@@ -24,7 +25,12 @@ import type { CreditBalance, GrantCreditsFn, PaymentProviderId } from '../../../
  *      threshold (one charge per company per day, monthly cap respected,
  *      grant keyed `pi:<chargeId>` so a replay cannot double-grant),
  *   4. grant the monthly included credits to annual plans, whose Stripe
- *      invoice only pays once a year.
+ *      invoice only pays once a year,
+ *   5. top up included credits nobody else grants: the starter credits of a
+ *      trial that never got them (the backfill for rows provisioned before
+ *      that was unconditional) and the current month's allowance for
+ *      enterprise / grandfathered / internal workspaces (keyed per month, so
+ *      this is also what refreshes them each period).
  *
  * Everything is injectable so the tests run without Stripe, SendGrid or Postgres.
  */
@@ -46,6 +52,8 @@ export interface BillingDailyResult {
     autoReloads: number;
     autoReloadFailures: number;
     annualGrants: number;
+    starterGrants: number;
+    enterpriseGrants: number;
     errors: string[];
 }
 
@@ -252,6 +260,21 @@ async function grantAnnualMonthlies(deps: Required<Pick<BillingDailyDeps, 'now' 
     }
 }
 
+/** Starter credits for trials without them, this month's allowance for enterprise rows (see utils/billing.ensureIncludedCredits). */
+async function grantIncludedCredits(deps: Required<Pick<BillingDailyDeps, 'now' | 'grantCredits'>>, result: BillingDailyResult): Promise<void> {
+    const accounts = await listBillingAccounts();
+    for (const account of accounts) {
+        try {
+            const out = await ensureIncludedCredits(account, { grantCredits: deps.grantCredits }, deps.now);
+            if (out.starterGranted) result.starterGrants += 1;
+            if (out.enterpriseGranted) result.enterpriseGrants += 1;
+        } catch (err) {
+            result.errors.push(`included credits company=${account.company_id}: ${(err as Error).message}`);
+            captureError(err, { step: 'included_credits', companyId: account.company_id });
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
@@ -265,7 +288,7 @@ export async function runBillingDaily(deps: BillingDailyDeps = {}): Promise<Bill
         provider: deps.provider ?? ((id: PaymentProviderId) => getBillingProvider(id)),
         sendEmail: deps.sendEmail ?? sendWithSendGrid,
     };
-    const result: BillingDailyResult = { expiredTrials: 0, remindersSent: 0, remindersSkipped: 0, autoReloads: 0, autoReloadFailures: 0, annualGrants: 0, errors: [] };
+    const result: BillingDailyResult = { expiredTrials: 0, remindersSent: 0, remindersSkipped: 0, autoReloads: 0, autoReloadFailures: 0, annualGrants: 0, starterGrants: 0, enterpriseGrants: 0, errors: [] };
 
     try {
         result.expiredTrials = await expireTrials(full.now);
@@ -276,7 +299,8 @@ export async function runBillingDaily(deps: BillingDailyDeps = {}): Promise<Bill
     await sendTrialReminders(full, result);
     await runAutoReloads(full, result);
     await grantAnnualMonthlies(full, result);
+    await grantIncludedCredits(full, result);
 
-    console.log(`[billing] daily run: expired=${result.expiredTrials} reminders=${result.remindersSent} autoReloads=${result.autoReloads} annualGrants=${result.annualGrants} errors=${result.errors.length}`);
+    console.log(`[billing] daily run: expired=${result.expiredTrials} reminders=${result.remindersSent} autoReloads=${result.autoReloads} annualGrants=${result.annualGrants} starterGrants=${result.starterGrants} enterpriseGrants=${result.enterpriseGrants} errors=${result.errors.length}`);
     return result;
 }

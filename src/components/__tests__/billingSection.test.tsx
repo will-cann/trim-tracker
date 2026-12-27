@@ -12,6 +12,7 @@ import type { BillingInvoiceDto, BillingStatus, CreditBalance, CreditUsageBreakd
 
 const auth = vi.hoisted(() => ({ user: { id: 'u1', email: 'd@x.com', role: 'director', name: 'Dana' } }));
 vi.mock('../../contexts/authContext', () => ({
+  AUTH_RETURN_EVENT: 'neurocann:auth-return',
   useAuth: () => ({ user: auth.user, loading: false, login: vi.fn(), signup: vi.fn(), logout: vi.fn(), getToken: async () => 'tok' }),
 }));
 
@@ -194,14 +195,64 @@ describe('past_due', () => {
 });
 
 describe('grandfathered', () => {
+  const grandfathered: BillingStatus = {
+    ...active, billingMode: 'grandfathered', planCode: 'enterprise', paymentMethod: null, portalAvailable: false,
+    currentPeriodStart: null, currentPeriodEnd: null, paidMetrcSeats: 0,
+    credits: { ...credits, trialRemainingMicrocredits: 0, includedRemainingMicrocredits: 4_200_000, availableMicrocredits: 4_200_000, includedMonthlyMicrocredits: 5_000_000, nextResetAt: '2027-01-01T00:00:00Z' },
+  };
+
   it('shows the plan and credits but no checkout, packs or invoices', async () => {
-    renderSection({ ...active, billingMode: 'grandfathered', planCode: 'enterprise', paymentMethod: null, portalAvailable: false });
+    renderSection(grandfathered);
     expect(await screen.findByText('Founding partner plan')).toBeTruthy();
     expect(screen.getByText(/Billed outside the app/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Activate/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Top up' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Invoices' })).toBeNull();
-    expect(screen.getByTestId('credits-available')).toBeTruthy();
+    expect(screen.getByTestId('credits-available').textContent).toBe('4,200');
+  });
+
+  it('has no "renews" line without a billing period, shows the enterprise allowance and the month reset, and is not LOW', async () => {
+    renderSection(grandfathered);
+    await screen.findByText('Founding partner plan');
+    expect(screen.queryByText(/renews/)).toBeNull();
+    expect(screen.queryByText(/ends /)).toBeNull();
+    expect(screen.getByText(/Included 4,200 \/ 5,000/)).toBeTruthy();
+    expect(screen.getByText(/Included credits reset/)).toBeTruthy();
+    expect(screen.queryByText('low')).toBeNull();
+  });
+
+  it('still lists paid seats after the outside-billing note without a stray separator', async () => {
+    renderSection({ ...grandfathered, paidMetrcSeats: 2 });
+    await screen.findByText('Founding partner plan');
+    const line = screen.getByText(/Billed outside the app/).textContent ?? '';
+    expect(line).toMatch(/2 Metrc writer seats \(\$20\/mo each\) · Billed outside the app/);
+  });
+});
+
+describe('shadow mode', () => {
+  it('never shows a SHADOW badge; directors get a footnote, other roles nothing', async () => {
+    const shadow: BillingStatus = { ...base, enforcement: { ...base.enforcement, shadowMode: true } };
+    renderSection(shadow);
+    await screen.findByText('14-day free trial');
+    expect(screen.queryByText(/^shadow$/i)).toBeNull();
+    expect(screen.getByTestId('billing-shadow-note').textContent).toMatch(/Billing preview/);
+    cleanup();
+
+    renderSection({ ...shadow, canManage: false });
+    await screen.findByText('14-day free trial');
+    expect(screen.queryByText(/shadow/i)).toBeNull();
+    expect(screen.queryByTestId('billing-shadow-note')).toBeNull();
+    cleanup();
+
+    renderSection({ ...shadow, billingMode: 'grandfathered', planCode: 'enterprise', subscriptionStatus: 'active', trialEndsAt: null, trialDaysLeft: null });
+    await screen.findByText('Founding partner plan');
+    expect(screen.queryByTestId('billing-shadow-note')).toBeNull();
+  });
+
+  it('shows no footnote when enforcing', async () => {
+    renderSection(base);
+    await screen.findByText('14-day free trial');
+    expect(screen.queryByTestId('billing-shadow-note')).toBeNull();
   });
 });
 

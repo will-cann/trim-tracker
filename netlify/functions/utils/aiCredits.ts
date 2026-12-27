@@ -54,10 +54,13 @@ import {
  * AI credit engine: reserve → run → settle around every Anthropic / Deepgram
  * call. Brief: docs/briefs/self-serve-billing-brief.md §3.
  *
- * Shadow mode (the default until BILLING_SHADOW_MODE=false) logs every call
- * to the ledger with `shadow = true` — balances and grants are never touched
- * and nothing is ever refused. Grandfathered / enterprise / internal
- * accounts and companies with no billing row are metered the same way.
+ * Shadow mode (the default until BILLING_SHADOW_MODE=false) writes every call
+ * to the ledger with `shadow = true` and never refuses: reservations do not
+ * hold balance and a zero balance only records a shortfall. What a call
+ * actually cost is still burned from the grants on settle, so the balance a
+ * workspace sees moves with its usage and is already honest when enforcement
+ * is switched on. Grandfathered / enterprise / internal accounts and companies
+ * with no billing row are metered the same way.
  *
  * The engine must never take a workflow down: a database that lacks the
  * billing tables, a dead pool or any other failure degrades to an
@@ -258,9 +261,10 @@ function actualMicrocredits(actual: SettleActual): number {
 
 /**
  * Closes a reservation: `settle` charges what the call really cost,
- * `release` charges nothing. Both lock the account, burn grants FIFO when
- * enforcing, write the closing row (delta = reserved − actual, so the pair
- * nets to −actual), flag the reserve row settled and refresh the cache.
+ * `release` charges nothing. Both lock the account, burn grants FIFO (shadow
+ * or not — shadow only means the call was never refused and held no balance
+ * while it ran), write the closing row (delta = reserved − actual, so the
+ * pair nets to −actual), flag the reserve row settled and refresh the cache.
  */
 async function closeReservation(reservation: CreditReservation, entryType: 'settle' | 'release', actual: SettleActual): Promise<SettleResult> {
     const charged = entryType === 'release' ? 0 : actualMicrocredits(actual);
@@ -284,7 +288,8 @@ async function closeReservation(reservation: CreditReservation, entryType: 'sett
             const reserved = -open.delta_microcredits;
             const metadata: Record<string, unknown> = { ...(actual.metadata ?? {}), chargedMicrocredits: charged };
 
-            if (!shadow && charged > 0) {
+            // A company without a billing row has no grants to burn; skip the lock.
+            if (account && charged > 0) {
                 const burn = await consumeGrants(client, reservation.companyId, charged);
                 metadata.grants = burn.consumed.map(c => ({ grantId: c.grantId, sourceType: c.sourceType, microcredits: c.consumed }));
                 if (burn.shortfall > 0) metadata.shortfallMicrocredits = burn.shortfall;
@@ -292,8 +297,8 @@ async function closeReservation(reservation: CreditReservation, entryType: 'sett
 
             await markReservationSettled(client, reservation.requestId);
             const live = await sumLiveRemaining(client, reservation.companyId);
-            const held = shadow ? 0 : await openReservedTotal(client, reservation.companyId, { excludeRequestId: reservation.requestId });
-            const balanceAfter = shadow ? (account?.cached_microcredit_balance ?? live) : live - held;
+            const held = await openReservedTotal(client, reservation.companyId, { excludeRequestId: reservation.requestId });
+            const balanceAfter = live - held;
 
             await insertLedger(client, {
                 companyId: reservation.companyId,
@@ -309,7 +314,7 @@ async function closeReservation(reservation: CreditReservation, entryType: 'sett
                 shadow,
                 settled: true,
             });
-            if (!shadow && account) await updateCachedBalance(client, reservation.companyId, live);
+            if (account) await updateCachedBalance(client, reservation.companyId, live);
             return { chargedMicrocredits: charged, balanceAfterMicrocredits: balanceAfter };
         });
         logLine(reservation, entryType, { charged: result.chargedMicrocredits, balance: result.balanceAfterMicrocredits, model: actual.model, tokens: tokenText });
@@ -372,10 +377,14 @@ export async function getCreditBalance(companyId: string): Promise<CreditBalance
         openReservedTotalNoLock(companyId),
     ]);
     let trial = 0, included = 0, purchased = 0;
+    let includedExpiresAt: string | null = null;
     for (const g of grants) {
         if (g.source_type === 'trial') trial += g.remaining_microcredits;
-        else if (g.source_type === 'plan_monthly') included += g.remaining_microcredits;
-        else purchased += g.remaining_microcredits;
+        else if (g.source_type === 'plan_monthly') {
+            included += g.remaining_microcredits;
+            // Grants come back soonest-expiry first, so the first one is the next reset.
+            if (includedExpiresAt === null && g.expires_at) includedExpiresAt = g.expires_at;
+        } else purchased += g.remaining_microcredits;
     }
     const total = trial + included + purchased;
     const includedMonthly = account?.included_monthly_microcredits ?? 0;
@@ -387,7 +396,9 @@ export async function getCreditBalance(companyId: string): Promise<CreditBalance
         purchasedRemainingMicrocredits: purchased,
         includedMonthlyMicrocredits: includedMonthly,
         lowCredit: isLowCredit(total - reserved, includedMonthly),
-        nextResetAt: account?.current_period_end ?? null,
+        // Paid plans reset with the subscription period; enterprise allowances
+        // (no period on the row) reset when their monthly grant expires.
+        nextResetAt: account?.current_period_end ?? includedExpiresAt,
     };
 }
 

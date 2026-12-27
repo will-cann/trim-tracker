@@ -10,7 +10,7 @@ vi.mock('../utils/billing', () => ({ ensureBillingAccount: (...a: unknown[]) => 
 const grantCredits = vi.fn();
 vi.mock('../utils/aiCredits', () => ({ grantCredits: (...a: unknown[]) => grantCredits(...a) }));
 
-import { authorize, contextForAuth0User, emailVerifiedFromClaims, isDisposableEmail } from '../utils/auth';
+import { authorize, contextForAuth0User, isDisposableEmail } from '../utils/auth';
 import type { AuthenticatedContext } from '../utils/auth';
 
 function makeContext(role: string, departments: string[] = []): AuthenticatedContext {
@@ -168,13 +168,6 @@ beforeEach(() => {
 });
 
 describe('trial anti-abuse helpers', () => {
-    it('reads email_verified from the standard or namespaced claim', () => {
-        expect(emailVerifiedFromClaims({ sub: 'x', email_verified: true })).toBe(true);
-        expect(emailVerifiedFromClaims({ sub: 'x', 'https://neurocann.app/email_verified': 'true' })).toBe(true);
-        expect(emailVerifiedFromClaims({ sub: 'x', email_verified: false })).toBe(false);
-        expect(emailVerifiedFromClaims({ sub: 'x' })).toBe(false);
-    });
-
     it('knows disposable domains, including extras from BILLING_DISPOSABLE_DOMAINS', () => {
         expect(isDisposableEmail('a@mailinator.com')).toBe(true);
         expect(isDisposableEmail('a@GreenValley.com')).toBe(false);
@@ -194,20 +187,26 @@ describe('contextForAuth0User provisioning', () => {
         expect(ensureBillingAccount).toHaveBeenCalledTimes(1);
         const [companyId, opts, deps] = ensureBillingAccount.mock.calls[0];
         expect(companyId).toBe(NEW_COMPANY);
-        expect(opts).toEqual({ billingEmail: 'owner@greenvalley.com', startTrial: true });
+        expect(opts).toEqual({ billingEmail: 'owner@greenvalley.com', withholdStarterCredits: null });
         // The ledger's grantCredits is what ensureBillingAccount receives.
         await deps.grantCredits({ companyId: NEW_COMPANY });
         expect(grantCredits).toHaveBeenCalledWith({ companyId: NEW_COMPANY });
     });
 
-    it('withholds the starter credits for an unverified or disposable email but still opens the trial row', async () => {
+    it('still grants the starter credits when the token carries no email_verified claim (sign-up does not verify email)', async () => {
         fakeDb();
-        await contextForAuth0User(claims({ email_verified: false }));
-        expect(ensureBillingAccount.mock.calls[0][1]).toEqual({ billingEmail: 'owner@greenvalley.com', startTrial: false });
+        await contextForAuth0User(claims({ email_verified: undefined }));
+        expect(ensureBillingAccount.mock.calls[0][1]).toEqual({ billingEmail: 'owner@greenvalley.com', withholdStarterCredits: null });
 
         fakeDb();
+        await contextForAuth0User(claims({ email_verified: false }));
+        expect(ensureBillingAccount.mock.calls[1][1]).toEqual({ billingEmail: 'owner@greenvalley.com', withholdStarterCredits: null });
+    });
+
+    it('withholds the starter credits for a disposable email but still opens the trial row', async () => {
+        fakeDb();
         await contextForAuth0User(claims({ email: 'x@mailinator.com' }));
-        expect(ensureBillingAccount.mock.calls[1][1]).toEqual({ billingEmail: 'x@mailinator.com', startTrial: false });
+        expect(ensureBillingAccount.mock.calls[0][1]).toEqual({ billingEmail: 'x@mailinator.com', withholdStarterCredits: 'disposable_email' });
     });
 
     it('never fails sign-in when billing provisioning throws (tables not migrated yet)', async () => {
