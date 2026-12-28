@@ -10,16 +10,16 @@ const fixture = vi.hoisted(() => {
     vi.stubEnv('VITE_DEV_BYPASS_AUTH', 'false');
     return {
         identity: { sub: 'auth0|member', email: 'member@example.com' },
+        token: vi.fn<() => Promise<string>>(),
         profile: {} as UserProfile,
         update: vi.fn<(patch: UpdateProfilePayload) => Promise<UserProfile>>(),
         tasks: vi.fn<() => Promise<{ assignedToUserId: string; status: string }[]>>(),
     };
 });
 vi.mock('@auth0/auth0-react', () => {
-    const getAccessTokenSilently = async () => 'test';
     return {
         Auth0Provider: ({ children }: PropsWithChildren) => children,
-        useAuth0: () => ({ user: fixture.identity, isAuthenticated: true, isLoading: false, getAccessTokenSilently }),
+        useAuth0: () => ({ user: fixture.identity, isAuthenticated: true, isLoading: false, getAccessTokenSilently: fixture.token }),
     };
 });
 vi.mock('../../services/apiService', () => ({
@@ -54,6 +54,7 @@ const change = () => fireEvent.click(screen.getByRole('button', { name: 'Change 
 
 beforeEach(() => {
     fixture.identity = { sub: 'auth0|member', email: 'member@example.com' };
+    fixture.token.mockReset().mockResolvedValue('test');
     fixture.profile = {
         userId: 'member', email: fixture.identity.email, name: 'Sam', displayName: null,
         title: null, avatarUrl: null, role: 'admin', departments: [], workPreferences: null,
@@ -152,6 +153,23 @@ describe('workspace routing', () => {
         render(app);
         await screen.findByText('Plants destination');
         expect(fixture.update).not.toHaveBeenCalled();
+    });
+
+    it('waits for the new account’s token before requesting its facility data', async () => {
+        const view = render(app);
+        await launch('Reports');
+        fixture.tasks.mockClear();
+        let finish!: (token: string) => void;
+        fixture.token.mockReturnValue(new Promise(done => { finish = done; }));
+        fixture.identity = { sub: 'auth0|other', email: 'other@example.com' };
+        fixture.profile = { ...fixture.profile, userId: 'other', role: 'technician', departments: ['cultivation'] };
+        view.rerender(<StrictMode><App /></StrictMode>);
+        expect(fixture.tasks).not.toHaveBeenCalled();
+        expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();
+        await act(async () => finish('other'));
+        await launch('Plants');
+        expect(rail()).not.toContain('Reports');
+        expect(fixture.tasks).toHaveBeenCalled();
     });
 
     it.each(['background', 'editor'])('does not let a late %s response change a different account', async source => {

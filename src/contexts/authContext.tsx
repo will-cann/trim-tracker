@@ -175,7 +175,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         auth0Logout({ logoutParams: { returnTo: window.location.origin } });
     };
 
-    const getToken = useCallback(async (isCurrent = () => true): Promise<string | null> => {
+    const getToken = useCallback(async (isCurrent: () => boolean = () => true): Promise<string | null> => {
         try {
             const token = await getAccessTokenSilently();
             if (isCurrent()) apiService.setAuthToken(token);
