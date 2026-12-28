@@ -683,6 +683,21 @@ body {
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
 }
 
+/* "Log issue" — an action, not a view, so it reads as a button rather than a tab */
+.sidebar-rail-btn-accent {
+  background: rgba(217, 119, 6, 0.1);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+}
+
+.sidebar-rail-btn-accent .sidebar-label {
+  color: #B45309;
+  font-weight: 600;
+}
+
+.sidebar-rail-btn-accent:hover {
+  background: rgba(217, 119, 6, 0.18);
+}
+
 .sidebar-rail-bottom {
   margin-top: auto;
   display: flex;

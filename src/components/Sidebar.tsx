@@ -1,60 +1,26 @@
 import React from 'react';
-import { BarChart3, Sprout, LogOut, Scissors, Settings, ClipboardList, Map, Package, FlaskConical, BookOpen, ShoppingCart, Warehouse, ScanBarcode } from 'lucide-react';
+import { BarChart3, Sprout, LogOut, Scissors, Settings, ClipboardList, Map, Package, FlaskConical, BookOpen, ShoppingCart, Warehouse, ScanBarcode, Scale, Stethoscope } from 'lucide-react';
 import { ff } from '../utils/featureFlags';
 import { useAuth } from '../contexts/authContext';
 import { UserAvatar } from './ui/UserAvatar';
 import { requestSettingsSection } from './settings/SettingsNav';
+import { navItemsForRole, normalizeRole, ROLE_LEVELS, type Department, type NavKey, type NavRule } from '../lib/navForRole';
 import logo from '../assets/logo.png';
 
 type ViewType = 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map' | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list';
 
-type Role = 'admin' | 'director' | 'department_manager' | 'technician';
-type Department = 'cultivation' | 'extraction' | 'post_harvest' | 'trim' | 'procurement' | 'lab' | 'compliance';
-
-const ROLE_LEVELS: Record<Role, number> = {
-    admin: 50,
-    director: 40,
-    department_manager: 30,
-    technician: 10,
-};
-
-interface NavItem {
-    view: ViewType;
+interface NavItem extends NavRule {
     icon: (color: string) => React.ReactNode;
     label: string;
-    flag?: boolean;
-    /** Departments that grant access to this module. Omit for universal access. */
-    dept?: Department[];
-    /** Minimum role level required. Omit for no role restriction. */
-    minRole?: number;
 }
 
 interface SidebarProps {
     currentView: ViewType;
     onViewChange: (view: ViewType) => void;
     onNewConversation: () => void;
+    /** Opens the quick "Log plant issue" flow (room → plant/table → issue → save). */
+    onLogPlantIssue?: () => void;
     taskCount?: number;
-}
-
-function canSeeNavItem(
-    item: NavItem,
-    role: Role,
-    departments: Department[],
-): boolean {
-    const level = ROLE_LEVELS[role] ?? 0;
-
-    // Admins and directors see everything
-    if (level >= ROLE_LEVELS.director) return true;
-
-    // Check minimum role requirement
-    if (item.minRole && level < item.minRole) return false;
-
-    // Check department requirement
-    if (item.dept && item.dept.length > 0) {
-        return item.dept.some((d) => departments.includes(d));
-    }
-
-    return true;
 }
 
 /**
@@ -64,28 +30,38 @@ function canSeeNavItem(
  */
 const SHOW_MANIFEST_PICKER = Boolean(import.meta.env.VITE_MANIFEST_DEPLOY_NAME);
 
+const LOG_ISSUE_COLOR = '#D97706';
+
+/** Catalogue in display order; `src/lib/navForRole.ts` decides who sees what. */
 const navItems: NavItem[] = [
-    { view: 'plant-map', icon: (color) => <Map size={18} color={color} />, label: 'Plants', dept: ['cultivation'] },
-    { view: 'harvests', icon: (color) => <Sprout size={18} color={color} />, label: 'Harvest', dept: ['cultivation'] },
-    { view: 'dashboard', icon: (color) => <Scissors size={18} color={color} />, label: 'Trim', dept: ['trim'] },
-    { view: 'packages', icon: (color) => <Package size={18} color={color} />, label: 'Packages', dept: ['post_harvest', 'extraction', 'lab'] },
-    { view: 'extractions', icon: (color) => <FlaskConical size={18} color={color} />, label: 'Extraction', flag: ff.extractionWorkspace, dept: ['extraction'] },
-    { view: 'sops', icon: (color) => <BookOpen size={18} color={color} />, label: 'SOPs' },
-    { view: 'ordering', icon: (color) => <ShoppingCart size={18} color={color} />, label: 'Ordering', dept: ['procurement'], minRole: ROLE_LEVELS.department_manager },
-    { view: 'supplies', icon: (color) => <Warehouse size={18} color={color} />, label: 'Supplies' },
-    { view: 'tasks', icon: (color) => <ClipboardList size={18} color={color} />, label: 'Tasks' },
-    { view: 'reports', icon: (color) => <BarChart3 size={18} color={color} />, label: 'Reports', minRole: ROLE_LEVELS.department_manager },
+    { key: 'log-plant-issue', icon: (color) => <Stethoscope size={18} color={color} />, label: 'Log issue', dept: ['cultivation'] },
+    { key: 'plant-map', icon: (color) => <Map size={18} color={color} />, label: 'Plants', dept: ['cultivation'] },
+    { key: 'harvests', icon: (color) => <Sprout size={18} color={color} />, label: 'Harvest', dept: ['cultivation'] },
+    { key: 'harvest-day', icon: (color) => <Scale size={18} color={color} />, label: 'Harvest day', dept: ['cultivation'], cultivationOnly: true },
+    { key: 'dashboard', icon: (color) => <Scissors size={18} color={color} />, label: 'Trim', dept: ['trim'] },
+    { key: 'packages', icon: (color) => <Package size={18} color={color} />, label: 'Packages', dept: ['post_harvest', 'extraction', 'lab'] },
+    { key: 'extractions', icon: (color) => <FlaskConical size={18} color={color} />, label: 'Extraction', flag: ff.extractionWorkspace, dept: ['extraction'] },
+    { key: 'sops', icon: (color) => <BookOpen size={18} color={color} />, label: 'SOPs' },
+    { key: 'ordering', icon: (color) => <ShoppingCart size={18} color={color} />, label: 'Ordering', dept: ['procurement'], minRole: ROLE_LEVELS.department_manager },
+    { key: 'supplies', icon: (color) => <Warehouse size={18} color={color} />, label: 'Supplies' },
+    { key: 'tasks', icon: (color) => <ClipboardList size={18} color={color} />, label: 'Tasks' },
+    { key: 'reports', icon: (color) => <BarChart3 size={18} color={color} />, label: 'Reports', minRole: ROLE_LEVELS.department_manager },
 ];
+
+const isView = (key: NavKey): key is ViewType => key !== 'log-plant-issue';
 
 export const Sidebar: React.FC<SidebarProps> = ({
     currentView,
     onViewChange,
     onNewConversation,
+    onLogPlantIssue,
     taskCount = 0,
 }) => {
     const { user, logout } = useAuth();
-    const role = (user?.role ?? 'technician') as Role;
+    const role = normalizeRole(user?.role);
     const departments = (user?.departments ?? []) as Department[];
+    const visible = navItemsForRole(navItems, role, departments)
+        .filter(item => item.key !== 'log-plant-issue' || onLogPlantIssue);
 
     return (
         <div className="sidebar-rail">
@@ -103,18 +79,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Module icons */}
             <div className="sidebar-rail-nav">
-                {navItems.filter(n => n.flag !== false && canSeeNavItem(n, role, departments)).map(({ view, icon, label }) => {
-                    const isActive = currentView === view;
+                {visible.map(({ key, icon, label }) => {
+                    if (!isView(key)) {
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                className="sidebar-rail-btn sidebar-rail-btn-accent"
+                                onClick={onLogPlantIssue}
+                                title="Log plant issue"
+                                aria-label="Log plant issue"
+                            >
+                                {icon(LOG_ISSUE_COLOR)}
+                                <span className="sidebar-label">{label}</span>
+                            </button>
+                        );
+                    }
+                    const isActive = currentView === key;
                     return (
                         <button
-                            key={view}
+                            key={key}
                             className={`sidebar-rail-btn ${isActive ? 'active' : ''}`}
-                            onClick={() => onViewChange(view)}
+                            onClick={() => onViewChange(key)}
                             title={label}
                         >
                             <span className="relative">
                                 {icon(isActive ? '#3BB570' : '#959595')}
-                                {view === 'tasks' && taskCount > 0 && (
+                                {key === 'tasks' && taskCount > 0 && (
                                     <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[9px] font-bold min-w-[16px] h-4 flex items-center justify-center rounded-full px-1">
                                         {taskCount > 99 ? '99+' : taskCount}
                                     </span>

@@ -21,6 +21,8 @@ interface QuickLogSheetProps {
     /** If already tapped on the grid/list, skips straight to Step 2 (Photo). */
     initialTarget?: QuickLogTarget | null;
     defaultContaminant?: string;
+    /** When the sheet was opened from a room picker (LogPlantIssueFlow), Step 1 offers a way back to it. */
+    onBack?: () => void;
     onClose: () => void;
     onLogged: () => void;
 }
@@ -63,6 +65,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     tables,
     initialTarget = null,
     defaultContaminant = 'botrytis',
+    onBack,
     onClose,
     onLogged,
 }) => {
@@ -278,6 +281,12 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                     : locked
                         ? `Retry upload (${pendingUploads.length})`
                         : target?.kind === 'table' ? 'Save table score' : 'Save issue'}
+            </button>
+        </div>
+    ) : onBack ? (
+        <div className="pm-quicklog-footer">
+            <button type="button" className="btn-cancel pm-tap-btn" onClick={onBack}>
+                <ArrowLeft size={16} /> Room
             </button>
         </div>
     ) : undefined;

@@ -3,7 +3,7 @@ import {
     ArrowRight, FileText, Scissors, Sprout, ClipboardList,
     Leaf, Radio, ChevronDown, type LucideIcon, Thermometer,
     MoveRight, Package, User, Scale, ArrowRightLeft, Trash2,
-    Check, Shield, Dna, DoorOpen, Camera, X, Loader2,
+    Check, Shield, Dna, DoorOpen, Camera, X, Loader2, Stethoscope,
 } from 'lucide-react';
 import { VoicePill } from './VoicePill';
 import { SourcesDropdown } from './SourcesDropdown';
@@ -266,6 +266,8 @@ interface AIEmptyStateProps {
     // Setup status
     facilitySetup?: FacilitySetupStatus;
     onNavigateToSettings?: () => void;
+    /** Quick "Log plant issue" flow — a direct action chip, not an AI prompt. */
+    onLogPlantIssue?: () => void;
     // License selector (inline in input)
     licenses?: License[];
     activeLicenseId?: string | null;
@@ -301,6 +303,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     onKeyDown,
     facilitySetup,
     onNavigateToSettings,
+    onLogPlantIssue,
     licenses = [],
     activeLicenseId,
     onLicenseChange,
@@ -428,6 +431,21 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
 
             {/* Static suggestions */}
             <div className="ai-suggestions">
+                {onLogPlantIssue && (
+                    <button
+                        onClick={onLogPlantIssue}
+                        className="ai-suggestion-chip"
+                        type="button"
+                        style={{
+                            '--chip-color': '#B45309',
+                            '--chip-bg': 'rgba(217, 119, 6, 0.1)',
+                            '--chip-bg-hover': 'rgba(217, 119, 6, 0.18)',
+                        } as React.CSSProperties}
+                    >
+                        <Stethoscope size={14} />
+                        Log a plant issue
+                    </button>
+                )}
                 {SUGGESTIONS.map((s) => {
                     const Icon = s.icon;
                     return (
