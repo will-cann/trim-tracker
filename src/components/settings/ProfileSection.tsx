@@ -6,6 +6,8 @@ import { prepareAvatar, AVATAR_MAX_EDGE, AVATAR_MAX_BYTES, type PreparedAvatar }
 import { UserAvatar } from '../ui/UserAvatar';
 import { CenteredSpinner } from '../Spinner';
 import type { UpdateProfilePayload, UserProfile } from '../../types/definitions';
+import { FOCUSES } from '../../../shared/workspace';
+import { MODULES, savedWorkspace } from '../../lib/workspace';
 
 /**
  * Settings → Profile: picture, display name, job title and (director/admin)
@@ -27,7 +29,7 @@ const Message: React.FC<{ tone: Tone; children: React.ReactNode }> = ({ tone, ch
     </div>
 );
 
-export const ProfileSection: React.FC = () => {
+export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) => void }> = ({ onPersonalize }) => {
     const { user, profile: ctxProfile, applyProfile } = useAuth();
     const [profile, setProfile] = useState<UserProfile | null>(ctxProfile);
     const [loading, setLoading] = useState(!ctxProfile);
@@ -78,6 +80,7 @@ export const ProfileSection: React.FC = () => {
     }
 
     const editable = profile.editable;
+    const workspace = savedWorkspace(profile);
     const fallbackName = profile.name ?? user?.name ?? '';
     const shownName = displayName.trim() || fallbackName || profile.email;
     const currentPicture = pendingAvatar === 'remove'
@@ -156,6 +159,22 @@ export const ProfileSection: React.FC = () => {
                 </Message>
             )}
 
+            {onPersonalize && profile.workPreferences !== undefined && (
+                <div className="profile-card flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                        <h4 className="font-bold">Your workspace</h4>
+                        <p className="text-sm text-gray-600">
+                            {dirty ? 'Save or cancel your profile edits before changing your workspace.'
+                                : workspace ? `${FOCUSES[workspace.focus].label} · Shortcut on Home: ${MODULES[workspace.pins[0]].label}`
+                                : 'Choose your work focus and the shortcut shown on Home.'}
+                        </p>
+                    </div>
+                    <button type="button" className="btn-cancel text-sm px-3 py-2" disabled={dirty || saving || preparing}
+                        onClick={() => onPersonalize(profile)}>
+                        {workspace ? 'Change workspace' : 'Personalize workspace'}
+                    </button>
+                </div>
+            )}
             <form className="profile-card" onSubmit={save} aria-label="Profile">
                 <div className="profile-avatar-row">
                     <UserAvatar name={shownName} email={profile.email} picture={currentPicture} size={72} />

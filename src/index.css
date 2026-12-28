@@ -17352,89 +17352,16 @@ select.settings-inline-input {
 .billing-link { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--primary-dark); text-decoration: none; }
 .billing-link:hover { text-decoration: underline; }
 
-/* ─── Onboarding wizard ─── */
-.onboarding-backdrop {
-  position: fixed; inset: 0; z-index: 60;
-  display: flex; align-items: center; justify-content: center;
-  padding: 16px;
-  background: rgba(17, 24, 39, 0.45);
-  backdrop-filter: blur(2px);
+.sidebar-rail-btn.after-pins { margin-top: 12px; position: relative; }
+.sidebar-rail-btn.after-pins::after {
+  content: ''; position: absolute; top: -9px; width: 28px; height: 1px; background: var(--border-color);
 }
-.onboarding-card {
-  position: relative;
-  width: 100%; max-width: 620px; max-height: calc(100vh - 32px);
-  overflow-y: auto;
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.25);
-  padding: 28px 28px 16px;
-}
-.onboarding-close { position: absolute; top: 12px; right: 12px; border: none; background: none; color: #959595; padding: 6px; border-radius: 6px; cursor: pointer; }
-.onboarding-close:hover { background: #F1F1F1; color: #1A1A1A; }
-.onboarding-eyebrow { display: inline-flex; align-items: center; gap: 5px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary-dark); }
-.onboarding-title { margin-top: 6px; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; color: #1A1A1A; line-height: 1.2; }
-.onboarding-sub { margin-top: 4px; font-size: 0.8125rem; color: #737373; }
-.onboarding-steps { list-style: none; margin: 18px 0 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
-.onboarding-step {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 10px 5px 5px;
-  border-radius: 999px; border: 1px solid var(--border-color);
-  background: #fff; color: #5C5C5C;
-  font: inherit; font-size: 0.75rem; font-weight: 600;
-  cursor: pointer;
-}
-.onboarding-step.active { border-color: #1A1A1A; color: #1A1A1A; }
-.onboarding-step.done { color: var(--primary-dark); border-color: rgba(59, 181, 112, 0.5); }
-.onboarding-step-num {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%;
-  background: #F1F1F1; font-size: 0.6875rem; font-weight: 800;
-}
-.onboarding-step.active .onboarding-step-num { background: #1A1A1A; color: #fff; }
-.onboarding-step.done .onboarding-step-num { background: var(--primary-color); color: #fff; }
-.onboarding-body { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; min-height: 200px; }
-.onboarding-field { max-width: 360px; }
-.onboarding-label { font-size: 0.8125rem; color: #404040; }
-.onboarding-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.onboarding-chip {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 6px 11px; border-radius: 999px;
-  border: 1px solid var(--border-color); background: #fff; color: #404040;
-  font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
-}
-.onboarding-chip.on { border-color: var(--primary-color); background: var(--primary-light); color: var(--primary-dark); }
-.onboarding-note { font-size: 0.75rem; color: #737373; }
-.onboarding-options { display: flex; flex-direction: column; gap: 8px; }
-.onboarding-option {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-color); border-radius: 10px; background: #fff;
-  font: inherit; text-align: left; color: #1A1A1A; cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-.onboarding-option:hover { border-color: var(--primary-color); background: rgba(59, 181, 112, 0.04); }
-.onboarding-option > svg { flex-shrink: 0; color: var(--primary-dark); margin-top: 1px; }
-.onboarding-option b { display: block; font-size: 0.875rem; font-weight: 700; }
-.onboarding-option small { display: block; margin-top: 2px; font-size: 0.75rem; color: #737373; line-height: 1.45; }
-.onboarding-callout {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 12px 14px; border-radius: 10px;
-  background: rgba(59, 181, 112, 0.08); border: 1px solid rgba(59, 181, 112, 0.3);
-  font-size: 0.8125rem; color: #1F5C3A; line-height: 1.5;
-}
-.onboarding-callout > svg { flex-shrink: 0; margin-top: 2px; color: var(--primary-dark); }
-.onboarding-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
-.onboarding-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid #F1F1F1; }
-.onboarding-skip { border: none; background: none; font: inherit; font-size: 0.75rem; font-weight: 600; color: #959595; cursor: pointer; }
-.onboarding-skip:hover { color: #1A1A1A; }
-.onboarding-progress { font-size: 0.6875rem; color: #959595; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .billing-activate-row, .billing-autoreload-fields { grid-template-columns: 1fr; }
   .billing-usage-row { grid-template-columns: 1fr; gap: 3px; }
   .billing-usage-value { text-align: left; }
   .credit-topup-packs { grid-template-columns: 1fr; }
-  .onboarding-card { padding: 22px 18px 12px; }
 }
 
 /* ── Vision suggestion banner (LogHealthEventModal & QuickLogSheet) ────────── */

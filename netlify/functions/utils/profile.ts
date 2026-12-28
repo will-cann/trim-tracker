@@ -1,5 +1,6 @@
 import type { Role } from './auth';
 import { AVATAR_MEDIA_TYPES, MAX_AVATAR_BYTES, MAX_AVATAR_EDGE } from './avatarStore';
+import { isWorkspace, type WorkPreferences } from '../../../shared/workspace';
 
 /**
  * Pure rules for Settings → Profile (manage-profile.ts): who may rename the
@@ -26,6 +27,7 @@ export interface ProfilePatch {
     displayName?: string | null;
     title?: string | null;
     companyName?: string;
+    workPreferences?: WorkPreferences;
     /** New picture, `null` to remove, absent to leave alone. */
     avatar?: AvatarPatch | null;
 }
@@ -63,6 +65,12 @@ export function parseProfilePatch(body: unknown, opts: { canEditCompany: boolean
     const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
     const patch: ProfilePatch = {};
 
+    if ('workPreferences' in b) {
+        const prefs = b.workPreferences;
+        if (prefs === 'skipped') patch.workPreferences = prefs;
+        else if (isWorkspace(prefs)) patch.workPreferences = { focus: prefs.focus, home: prefs.home };
+        else return { ok: false, status: 400, error: 'Choose a valid work focus and shortcut.' };
+    }
     if ('displayName' in b) {
         const v = cleanText(b.displayName, DISPLAY_NAME_MAX);
         if (v === undefined) return { ok: false, status: 400, error: 'displayName must be a string.' };
@@ -103,7 +111,7 @@ export function parseProfilePatch(body: unknown, opts: { canEditCompany: boolean
     }
 
     if (Object.keys(patch).length === 0) {
-        return { ok: false, status: 400, error: 'Nothing to update. Send displayName, title, companyName or avatar.' };
+        return { ok: false, status: 400, error: 'Nothing to update. Send displayName, title, companyName, workPreferences or avatar.' };
     }
     return { ok: true, patch };
 }

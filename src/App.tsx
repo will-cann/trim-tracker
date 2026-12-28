@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import type { TrimSession, CreateTrimSessionDTO, TrimmerProfile, Harvest, License } from './types/definitions';
 import { apiService } from './services/apiService';
 import { AIHome } from './components/AIHome';
@@ -18,6 +18,9 @@ import { Auth0Wrapper, useAuth, AUTH_RETURN_EVENT } from './contexts/authContext
 import { BillingProvider } from './contexts/BillingContext';
 import { TrialBanner } from './components/TrialBanner';
 import { OnboardingWizard } from './components/OnboardingWizard';
+import { savedWorkspace, MODULES, visibleModule, workspaceFor } from './lib/workspace';
+import { inferWorkspace } from './lib/inferWorkspace';
+import type { HomeView, ModuleView, Access, Workspace } from '../shared/workspace';
 import { isSettingsSection, requestSettingsSection, type SettingsSection } from './components/settings/SettingsNav';
 import { LandingPage } from './components/LandingPage';
 import { PublicSite } from './components/public/PublicSite';
@@ -37,7 +40,7 @@ import { LogPlantIssueFlow } from './components/PlantMap/LogPlantIssueFlow';
 import { canQuickLogPlantIssue, normalizeRole, type Department } from './lib/navForRole';
 import logo from './assets/logo.png';
 
-type ViewType = 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map' | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list';
+type ViewType = HomeView | 'settings' | 'team' | 'tag-list';
 
 const VIEW_SCREEN_CONTEXT: Record<ViewType, string> = {
   'ai': 'neurocann home — general conversation, no specific module focused',
@@ -57,32 +60,76 @@ const VIEW_SCREEN_CONTEXT: Record<ViewType, string> = {
   'tag-list': 'Tag Browser — browsing and searching all plant and batch tags',
 };
 
+function resumeView(key: string, access: Access): ViewType | null {
+  try {
+    // A new sign-in can reuse the tab (and its storage) after an Auth0 round trip.
+    const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type !== 'reload') return null;
+    const view = sessionStorage.getItem(key);
+    if (view === 'settings' || view === 'ai' || view === 'tag-list') return view;
+    if (view === 'harvest-day' && visibleModule('harvests', access)) return view;
+    if (view && Object.hasOwn(MODULES, view) && visibleModule(view as ModuleView, access)) return view as ModuleView;
+  } catch { /* Storage disabled: use the account default. */ }
+  return null;
+}
+
 function AppContent() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading } = useAuth();
   const publicRoute = matchPublicRoute(usePathname());
+  if (publicRoute) return <PublicSite route={publicRoute} />;
+  if (loading) return <LoadingScreen />;
+  if (!user) return <LandingPage />;
+  // Mount facility hooks only with a token, and reset in-memory navigation
+  // and facility data if a different member signs in on this device.
+  return <WorkspaceApp key={user.id} />;
+}
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-5">
+      <img src={logo} alt="" className="w-8 h-8 object-contain opacity-40 animate-pulse" />
+      <p className="text-xs text-gray-300 tracking-wide">Loading</p>
+    </div>
+  );
+}
+
+function WorkspaceApp() {
+  const { user, profile, profileLoading, applyProfile } = useAuth();
   const [session, setSession] = useState<TrimSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [currentView, setCurrentView] = useState<ViewType>(() => {
-    // `/settings?section=billing` deep link (402 upgradePath, billing emails, Stripe return).
-    if (window.location.pathname === '/settings') return 'settings';
-    const saved = sessionStorage.getItem('currentView');
-    return saved && saved in VIEW_SCREEN_CONTEXT ? saved as ViewType : 'ai';
-  });
-  // Persist view across reloads
-  const handleViewChange = (view: string) => {
-    const v = view as ViewType;
-    sessionStorage.setItem('currentView', v);
-    setCurrentView(v);
-  };
+  const [personalizing, setPersonalizing] = useState(false);
+  const editorActive = useRef(false);
+  useEffect(() => {
+    editorActive.current = personalizing;
+    return () => { editorActive.current = false; };
+  }, [personalizing]);
+  const [suggestion, setSuggestion] = useState<Workspace>();
+  const savedSuggestion = useRef(false);
+  const [selectedView, setSelectedView] = useState<ViewType | null>(() =>
+    window.location.pathname === '/settings' ? 'settings' : null);
+  const needsSuggestion = profile && (profile.workPreferences === null || profile.workPreferences === 'skipped');
+  const inferred = needsSuggestion && suggestion ? workspaceFor(profile, suggestion.focus, suggestion.home) : null;
+  // Migration 077 marks existing members as skipped. Give them a useful Home
+  // shortcut without changing their sidebar or writing a preference.
+  const workspace = savedWorkspace(profile) ?? (profile?.workPreferences === null ? inferred : null);
+  const launchpad = workspace ?? inferred ?? workspaceFor(profile ?? user ?? {}, 'crew', 'tasks');
+  const viewKey = `currentView:${profile?.company.id}:${profile?.userId ?? user?.id}`;
+  // A saved home is a shortcut, not a redirect. Explicit links and tab reloads still win.
+  const resumed = selectedView ?? (profile && resumeView(viewKey, profile));
+  const currentView = resumed ?? 'ai';
+  useEffect(() => {
+    if (!profile) return;
+    try { sessionStorage.setItem(viewKey, currentView); } catch { /* Memory-only navigation. */ }
+  }, [profile, viewKey, currentView]);
+  const handleViewChange = useCallback((view: string) => setSelectedView(view as ViewType), []);
   // Remounts SettingsPanel so a requested section applies even when Settings is already open.
   const [settingsNonce, setSettingsNonce] = useState(0);
   const openSettingsSection = useCallback((section: SettingsSection) => {
     requestSettingsSection(section);
     setSettingsNonce(n => n + 1);
-    sessionStorage.setItem('currentView', 'settings');
-    setCurrentView('settings');
-  }, []);
+    handleViewChange('settings');
+  }, [handleViewChange]);
   const openBilling = useCallback(() => openSettingsSection('billing'), [openSettingsSection]);
   // Auth0 callback restored a `/settings?section=…` deep link (authContext) after this view state was initialised.
   useEffect(() => {
@@ -125,6 +172,7 @@ function AppContent() {
     updateTask: updateHumanTask,
     deleteTask: deleteHumanTask,
     pendingCount: taskPendingCount,
+    isLoaded: tasksLoaded,
     loadError: taskLoadError,
     retry: retryLoadTasks,
   } = useHumanTasks();
@@ -186,11 +234,39 @@ function AppContent() {
   }, [loadSession, loadTrimmerProfiles, loadHarvests, loadCompletedSessions, loadLicenses, refetchPlantMap]);
 
   useEffect(() => {
-    if (user) {
-      Promise.all([loadSession(), loadTrimmerProfiles(), loadHarvests(), loadCompletedSessions(), loadLicenses()])
-        .finally(() => setLoading(false));
-    }
-  }, [user, loadSession, loadTrimmerProfiles, loadHarvests, loadCompletedSessions, loadLicenses]);
+    Promise.allSettled([loadSession(), loadTrimmerProfiles(), loadHarvests(), loadCompletedSessions(), loadLicenses()])
+      .finally(() => setLoading(false));
+  }, [loadSession, loadTrimmerProfiles, loadHarvests, loadCompletedSessions, loadLicenses]);
+
+  const rememberSuggestion = useCallback((workPreferences: Workspace) => {
+    if (profile?.workPreferences !== null || savedSuggestion.current) return;
+    savedSuggestion.current = true;
+    // Keep the recommendation usable offline. A late response must never replace
+    // an explicit edit or apply an old member's profile after an account switch.
+    applyProfile({ ...profile, workPreferences });
+    void apiService.updateProfile({ workPreferences }).catch(() => { /* Session-only preference. */ });
+  }, [applyProfile, profile]);
+
+  useEffect(() => {
+    // Take one snapshot of the existing reads, before task filters or new activity
+    // can change the recommendation underneath the person using the app.
+    if (!needsSuggestion || suggestion || profileLoading || loading || !tasksLoaded) return;
+    const { focus, home, confident } = inferWorkspace(profile, {
+      assignedTaskCount: humanTasks.filter(t => t.assignedToUserId === profile.userId
+        && (t.status === 'pending' || t.status === 'in_progress')).length,
+      activeTrim: !!session && !session.completedAt && !session.endTime && session.entries.some(e => e.status === 'active'),
+      hasPlants: plantMapSummary.length > 0,
+      hasHarvests: harvests.some(h => h.status !== 'completed'),
+    });
+    setSuggestion(!confident && profile.workPreferences === 'skipped' ? { focus: 'crew', home: 'tasks' } : { focus, home });
+    if (confident && !resumed && !personalizing) rememberSuggestion({ focus, home });
+  }, [needsSuggestion, suggestion, profileLoading, loading, tasksLoaded, profile, humanTasks, session, plantMapSummary,
+    harvests, resumed, personalizing, rememberSuggestion]);
+
+  const openWorkspace = () => {
+    if (suggestion) rememberSuggestion(suggestion);
+    handleViewChange(launchpad.home === 'ai' ? launchpad.pins[0] : launchpad.home);
+  };
 
   // Snapshot builder used by the AmbientProvider on every utterance flush.
   // This is what the AI sees when it parses an ambient chunk. We rebuild it
@@ -214,24 +290,6 @@ function AppContent() {
     plantMapSummary: plantMapSummary || undefined,
     screenContext: VIEW_SCREEN_CONTEXT[currentView],
   }), [session, trimmerProfiles, harvests, myLicenses, activeLicenseId, humanTasks, plantMapSummary, currentView]);
-
-  // Public marketing pages (blog) render for everyone and don't wait on auth.
-  if (publicRoute) {
-    return <PublicSite route={publicRoute} />;
-  }
-
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-5">
-        <img src={logo} alt="" className="w-8 h-8 object-contain opacity-40 animate-pulse" />
-        <p className="text-xs text-gray-300 tracking-wide">Loading</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <LandingPage />;
-  }
 
   const handleStartSession = async (data: CreateTrimSessionDTO) => {
     const newSession = await apiService.createSession(data);
@@ -331,14 +389,22 @@ function AppContent() {
     setActiveConversationId(id);
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-5">
-        <img src={logo} alt="" className="w-8 h-8 object-contain opacity-40 animate-pulse" />
-        <p className="text-xs text-gray-300 tracking-wide">Loading</p>
-      </div>
-    );
+  if (profile && personalizing) {
+    return <OnboardingWizard
+      profile={profile}
+      editing
+      onExit={() => setPersonalizing(false)}
+      onSaved={next => {
+        // The editor can finish saving after this member signs out.
+        if (!editorActive.current || next.userId !== profile.userId || next.company.id !== profile.company.id) return;
+        applyProfile(next);
+        setPersonalizing(false);
+        handleNewConversation();
+      }}
+    />;
   }
+
+  if (loading || profileLoading || (currentView === 'ai' && needsSuggestion && !suggestion)) return <LoadingScreen />;
 
   return (
     <AmbientProvider
@@ -363,6 +429,7 @@ function AppContent() {
     >
     <div className="app-container">
       <Sidebar
+        workspace={workspace}
         currentView={currentView}
         onViewChange={handleViewChange}
         onNewConversation={handleNewConversation}
@@ -377,13 +444,12 @@ function AppContent() {
         <header className="app-header">
         </header>
         <TrialBanner onOpenBilling={openBilling} />
-        <OnboardingWizard
-          userName={user?.name}
-          onNavigate={(view, section) => (section ? openSettingsSection(section) : handleViewChange(view))}
-        />
-
         {currentView === 'ai' ? (
           <AIHome
+            workspace={launchpad}
+            onOpenWorkspace={openWorkspace}
+            onPersonalize={profile?.workPreferences !== undefined ? () => setPersonalizing(true) : undefined}
+            canSetUpFacility={profile?.canEditCompany}
             conversationId={activeConversationId}
             session={session}
             trimmerProfiles={trimmerProfiles}
@@ -427,7 +493,9 @@ function AppContent() {
         ) : currentView === 'tag-list' ? (
           <TagListView onBack={() => handleViewChange('settings')} />
         ) : currentView === 'settings' ? (
-          <SettingsPanel key={settingsNonce} onViewChange={handleViewChange} />
+          <SettingsPanel key={settingsNonce} onViewChange={handleViewChange}
+            onLicensesChanged={loadLicenses}
+            onPersonalize={p => { applyProfile(p); setPersonalizing(true); }} />
         ) : currentView === 'harvest-day' ? (
           <HarvestDayCockpit onExit={() => handleViewChange('harvests')} />
         ) : currentView === 'harvests' ? (
@@ -443,9 +511,9 @@ function AppContent() {
         ) : currentView === 'ordering' ? (
           <OrderingDashboard />
         ) : currentView === 'supplies' ? (
-          <SupplyDashboard />
+          <SupplyDashboard initialPool={!workspace || workspace.focus === 'lab' ? 'extraction' : workspace.focus === 'cultivation' ? 'cultivation' : 'facility'} />
         ) : currentView === 'reports' ? (
-          <ReportsDashboard />
+          <ReportsDashboard initialSection={workspace?.focus === 'trim' ? 'trim' : workspace?.focus === 'operations' ? 'overview' : undefined} />
         ) : !session && !selectedSessionId ? (
           <AIAssistant
             onStart={handleStartSession}

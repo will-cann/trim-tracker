@@ -29,8 +29,8 @@ const PAR_COLORS: Record<string, { bg: string; text: string; label: string }> = 
     out: { bg: '#FFEBEE', text: '#DF5B59', label: 'Out' },
 };
 
-export const SupplyDashboard = () => {
-    const [tab, setTab] = useState<Tab>('extraction');
+export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: Tab }) => {
+    const [tab, setTab] = useState<Tab>(initialPool);
     const { items, loading, saveItem, deleteItem, receiveStock, consumeStock, adjustStock, getLedger } = useSupplyInventory(tab);
 
     const [searchQuery, setSearchQuery] = useState('');

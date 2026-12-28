@@ -31,8 +31,8 @@ function readSection(): ReportsSection {
  * own section so its controls (compare window, week picker, prompt) sit with
  * the data they scope instead of competing in one header.
  */
-export const ReportsDashboard: React.FC = () => {
-    const [section, setSection] = useState<ReportsSection>(readSection);
+export const ReportsDashboard: React.FC<{ initialSection?: ReportsSection }> = ({ initialSection }) => {
+    const [section, setSection] = useState<ReportsSection>(() => initialSection ?? readSection());
     const active = SECTIONS.find(s => s.id === section) ?? SECTIONS[0];
 
     const select = (id: ReportsSection) => {

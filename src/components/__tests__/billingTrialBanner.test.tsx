@@ -1,6 +1,5 @@
 /**
- * TrialBanner variants from `BillingStatus` fixtures, plus the onboarding
- * wizard's show/skip rules.
+ * TrialBanner variants from `BillingStatus` fixtures.
  *
  * Run with:
  *     npx vitest run src/components/__tests__/billingTrialBanner.test.tsx
@@ -22,7 +21,6 @@ vi.mock('../../contexts/BillingContext', async (importOriginal) => {
 });
 
 import { TrialBanner, trialBannerModel } from '../TrialBanner';
-import { OnboardingWizard, ONBOARDED_KEY } from '../OnboardingWizard';
 
 const trialing: BillingStatus = {
   companyId: 'c1', billingMode: 'self_serve', paymentProvider: 'stripe', planCode: 'trial', subscriptionStatus: 'trialing',
@@ -137,36 +135,5 @@ describe('TrialBanner', () => {
     billing.status = { ...trialing, billingMode: 'internal' };
     render(<TrialBanner onOpenBilling={vi.fn()} />);
     expect(screen.queryByTestId('trial-banner')).toBeNull();
-  });
-});
-
-describe('OnboardingWizard', () => {
-  it('shows once for a trialing workspace and remembers being skipped', () => {
-    const nav = vi.fn();
-    render(<OnboardingWizard onNavigate={nav} userName="Dana Fields" />);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByText(/Welcome, Dana\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(localStorage.getItem(ONBOARDED_KEY)).toMatch(/^skipped:/);
-    cleanup();
-    render(<OnboardingWizard onNavigate={nav} />);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('hands off to Settings → Team from the invite step and marks itself done', () => {
-    const nav = vi.fn();
-    render(<OnboardingWizard onNavigate={nav} />);
-    fireEvent.click(screen.getByRole('button', { name: /Invite the crew/ }));
-    expect(screen.getByText(/Always free — \$0\/seat/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Invite team/ }));
-    expect(nav).toHaveBeenCalledWith('settings', 'team');
-    expect(localStorage.getItem(ONBOARDED_KEY)).toMatch(/^done:/);
-  });
-
-  it('stays hidden when the workspace is not trialing', () => {
-    billing.status = { ...trialing, subscriptionStatus: 'active' };
-    render(<OnboardingWizard onNavigate={vi.fn()} />);
-    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

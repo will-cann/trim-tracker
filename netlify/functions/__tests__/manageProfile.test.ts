@@ -172,6 +172,40 @@ describe('manage-profile GET', () => {
 });
 
 describe('manage-profile PATCH', () => {
+    it('stores only personal workflow choices on the authenticated member, never their access role', async () => {
+        auth.context = { userId: USER_ID, companyId: 'c1', role: 'technician', departments: ['trim'] };
+        const prefs = { focus: 'trim', home: 'dashboard' };
+        responders = [profileRow({ has_preferences_column: true, work_preferences: prefs }), avatarVersion(null)];
+        const res = await call(profileHandler, {
+            httpMethod: 'PATCH', body: JSON.stringify({ workPreferences: { ...prefs, role: 'admin' }, role: 'admin' }),
+        });
+        expect(JSON.parse(res.body).profile).toMatchObject({ workPreferences: prefs, role: 'technician', departments: ['trim'] });
+        const writes = calls.filter(c => c.text.startsWith('UPDATE'));
+        expect(writes).toHaveLength(1);
+        expect(writes[0].text).toContain('WHERE id = ?::uuid AND company_id = ?');
+        expect(writes[0].values).toEqual([JSON.stringify(prefs), USER_ID, 'c1']);
+    });
+
+    it('rejects invalid and unavailable destinations before writing', async () => {
+        for (const [workPreferences, expected] of [
+            [null, 400], [{ focus: 'constructor', home: 'ai' }, 400],
+            [{ focus: 'trim', home: 'settings' }, 400], [{ focus: 'crew', home: 'ordering' }, 400],
+            [{ focus: 'operations', home: 'reports' }, 403],
+        ]) {
+            const res = await call(profileHandler, { httpMethod: 'PATCH', body: JSON.stringify({ workPreferences }) });
+            expect(res.statusCode).toBe(expected);
+        }
+        expect(calls).toHaveLength(0);
+    });
+
+    it('distinguishes a new member from a skipped setup and from a pre-077 database', async () => {
+        for (const prefs of [undefined, null, 'skipped']) {
+            responders = [profileRow({ has_preferences_column: prefs !== undefined, work_preferences: prefs })];
+            const res = await call(profileHandler, { httpMethod: 'GET' });
+            expect(JSON.parse(res.body).profile.workPreferences).toBe(prefs);
+        }
+    });
+
     it('refuses a company rename from a technician without touching the database', async () => {
         const res = await call(profileHandler, { httpMethod: 'PATCH', body: JSON.stringify({ companyName: 'Mine Now' }) });
         expect(res.statusCode).toBe(403);

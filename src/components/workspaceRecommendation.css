@@ -1,0 +1,116 @@
+/* Let the brand scroll away with the launchpad on short screens and when
+   the keyboard opens. The conversation and ambient layouts stay independent. */
+.ai-home:has(.ai-launchpad) .ai-home-brand-block {
+  padding-block: clamp(1rem, 5dvh, 3rem) 0;
+}
+.ai-home:has(.ai-launchpad) .ai-home-body { flex: 1 0 auto; }
+.ai-home-empty.ai-launchpad {
+  --accent: #176941;
+  --muted: #56645d;
+  container-type: inline-size;
+  overflow: visible;
+  padding-inline: clamp(1rem, 4vw, 1.5rem);
+  padding-bottom: max(2rem, env(safe-area-inset-bottom));
+}
+.ai-recommendation {
+  width: min(100%, 600px);
+  margin-bottom: clamp(1.5rem, 4dvh, 2rem);
+}
+.ai-recommendation h1 {
+  font-size: clamp(1.625rem, 7cqi, 2.125rem);
+  line-height: 1.14;
+  letter-spacing: -.03em;
+  font-weight: 900;
+  text-wrap: balance;
+}
+.ai-recommendation p {
+  margin-top: .5rem;
+  color: var(--muted);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ai-recommendation-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin-top: 1rem;
+}
+.ai-recommendation-open {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .625rem;
+  padding: .75rem 1rem;
+  min-height: 48px;
+  max-width: 100%;
+  font-weight: 700;
+  color: var(--card-bg);
+  background: var(--accent);
+  border-radius: var(--border-radius);
+}
+.ai-recommendation-open:is(:hover, :active) { background: #105332; }
+.ai-recommendation-change {
+  min-height: 44px;
+  padding-inline: .5rem;
+  color: var(--muted);
+  font-size: .9375rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.ai-recommendation-change:hover { color: var(--text-color); }
+.ai-launchpad button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@container (min-width: 26rem) {
+  .ai-recommendation-open { flex: none; padding-inline: 1.5rem; }
+}
+
+/* Size for the space beside the rail, not the full device width. */
+.ai-launchpad .ai-hero-form { margin-bottom: 1rem; }
+.ai-launchpad .ai-hero-input:not(:focus-within) { box-shadow: none; }
+.ai-launchpad .ai-hero-toolbar {
+  position: relative;
+  flex-wrap: wrap;
+  padding: .375rem;
+  gap: .25rem;
+}
+.ai-launchpad .ai-hero-toolbar-right { margin-left: auto; }
+.ai-launchpad .ai-hero-toolbar button { min-width: 44px; min-height: 44px; }
+.ai-launchpad .voice-pill { justify-content: center; }
+.ai-launchpad .ai-suggestions { margin: -.5rem 0 1rem; justify-content: flex-start; }
+.ai-launchpad .ai-suggestion-chip {
+  min-height: 44px;
+  padding-inline: .5rem;
+  font-size: .875rem;
+  color: var(--muted);
+  background: transparent;
+}
+.ai-launchpad .ai-suggestion-chip:hover { background: var(--detail-bg); }
+@container (max-width: 22rem) {
+  .ai-launchpad .ai-sources-wrap { position: static; }
+  .ai-launchpad .ai-sources-menu { left: .25rem; right: .25rem; min-width: 0; overflow-wrap: anywhere; }
+  .ai-launchpad .ai-hero-toolbar-left, .ai-launchpad .ai-hero-toolbar-right { gap: 0; }
+}
+
+.ai-home-empty .ai-recent-open {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.ai-home-empty .ai-recent-delete:focus-visible { opacity: 1; }
+.ai-launchpad .ai-recent-item { padding-block: 0; padding-right: 0; }
+.ai-launchpad :is(.ai-recent-open, .ai-recent-delete, .ai-wf-toggle, .ai-wf-item) { min-height: 44px; }
+.ai-launchpad .ai-recent-delete { width: 44px; display: grid; place-items: center; }
+.ai-launchpad :is(.ai-recent-label, .ai-recent-title, .ai-recent-time, .ai-wf-toggle) {
+  color: var(--muted);
+  opacity: 1;
+}
+@media (hover: none) {
+  .ai-launchpad .ai-recent-delete { opacity: 1; }
+}

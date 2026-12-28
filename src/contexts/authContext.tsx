@@ -53,6 +53,7 @@ interface AuthContextType {
     getToken: () => Promise<string | null>;
     /** Settings → Profile data (null until loaded or when the server has no profile endpoint). */
     profile: UserProfile | null;
+    profileLoading: boolean;
     /** Push a freshly saved profile into the header/menu without a reload. */
     applyProfile: (profile: UserProfile) => void;
     refreshProfile: () => Promise<void>;
@@ -61,20 +62,32 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /** Loads Settings → Profile once a token is available; failures leave Auth0's name/picture in place. */
-function useProfile(ready: boolean) {
-    const [loaded, setLoaded] = useState<UserProfile | null>(null);
+function useProfile(subject: string | undefined) {
+    const [loaded, setLoaded] = useState<{ subject: string; profile: UserProfile | null }>();
+    const request = React.useRef(0);
+    const applyProfile = useCallback((profile: UserProfile) => {
+        request.current++;
+        if (subject) setLoaded({ subject, profile });
+    }, [subject]);
     const refreshProfile = useCallback(async () => {
+        const seq = ++request.current;
+        if (!subject) return;
         try {
-            setLoaded(await apiService.getProfile());
+            const profile = await apiService.getProfile();
+            if (seq === request.current) applyProfile(profile);
         } catch {
             // Older server or network hiccup: Auth0's identity is still shown.
+            if (seq === request.current) setLoaded(prev => prev?.subject === subject ? prev : { subject, profile: null });
         }
-    }, []);
+    }, [subject, applyProfile]);
     useEffect(() => {
-        if (ready) void refreshProfile();
-    }, [ready, refreshProfile]);
-    // Signed out → nothing to layer, whatever was loaded for the previous session.
-    return { profile: ready ? loaded : null, applyProfile: setLoaded, refreshProfile };
+        void refreshProfile();
+    }, [refreshProfile]);
+    return {
+        profile: loaded && loaded.subject === subject ? loaded.profile : null,
+        profileLoading: Boolean(subject && loaded?.subject !== subject),
+        applyProfile, refreshProfile,
+    };
 }
 
 /** Layer the app's profile (display name, picture, title, company) over the identity provider's. */
@@ -82,6 +95,8 @@ function withProfile(base: User, profile: UserProfile | null): User {
     if (!profile) return base;
     return {
         ...base,
+        role: profile.role,
+        departments: profile.departments ?? base.departments,
         name: profile.displayName || base.name || profile.name || undefined,
         picture: profile.avatarUrl || base.picture,
         title: profile.title || undefined,
@@ -96,17 +111,22 @@ const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
         apiService.setAuthToken('dev-bypass-token');
     }, []);
     // Declared after the token effect, so its fetch runs once the token is set.
-    const { profile, applyProfile, refreshProfile } = useProfile(true);
+    const { profile: stored, profileLoading, applyProfile, refreshProfile } = useProfile('dev');
 
     // VITE_DEV_BYPASS_ROLE / VITE_DEV_BYPASS_DEPARTMENTS (comma list) try the
     // role-based sidebar as someone other than the seed admin, e.g.
     // `VITE_DEV_BYPASS_ROLE=technician VITE_DEV_BYPASS_DEPARTMENTS=cultivation`.
+    const role = import.meta.env.VITE_DEV_BYPASS_ROLE;
+    const departments = String(import.meta.env.VITE_DEV_BYPASS_DEPARTMENTS ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    const profile = stored && (role || departments.length)
+        ? { ...stored, role: role || stored.role, departments }
+        : stored;
     const user: User = withProfile({
         id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         email: 'admin@greenvalley.com',
         name: 'Sarah Martinez',
-        role: import.meta.env.VITE_DEV_BYPASS_ROLE || 'admin',
-        departments: String(import.meta.env.VITE_DEV_BYPASS_DEPARTMENTS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+        role: role || 'admin',
+        departments,
     }, profile);
 
     return (
@@ -118,6 +138,7 @@ const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
             logout: () => console.log('Dev bypass: logout skipped'),
             getToken: async () => 'dev-bypass-token',
             profile,
+            profileLoading,
             applyProfile,
             refreshProfile,
         }}>
@@ -136,10 +157,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         getAccessTokenSilently
     } = useAuth0();
 
-    const [tokenReady, setTokenReady] = React.useState(false);
+    const [readySubject, setReadySubject] = React.useState<string>();
+    const tokenReady = !!readySubject && readySubject === auth0User?.sub;
     const [dbRole, setDbRole] = React.useState<string | undefined>();
     const [dbDepartments, setDbDepartments] = React.useState<string[]>([]);
-    const { profile, applyProfile, refreshProfile } = useProfile(isAuthenticated && tokenReady);
+    const { profile, profileLoading, applyProfile, refreshProfile } = useProfile(isAuthenticated && tokenReady ? auth0User?.sub : undefined);
 
     const login = () => {
         loginWithRedirect({ appState: { returnTo: deepLinkToRestore() } });
@@ -153,42 +175,50 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         auth0Logout({ logoutParams: { returnTo: window.location.origin } });
     };
 
-    const getToken = async (): Promise<string | null> => {
+    const getToken = useCallback(async (isCurrent: () => boolean = () => true): Promise<string | null> => {
         try {
             const token = await getAccessTokenSilently();
-            apiService.setAuthToken(token);
+            if (isCurrent()) apiService.setAuthToken(token);
             return token;
         } catch (error) {
             console.error('Error getting Auth0 token:', error);
-            apiService.setAuthToken(null);
+            if (isCurrent()) apiService.setAuthToken(null);
             return null;
         }
-    };
+    }, [getAccessTokenSilently]);
 
     useEffect(() => {
+        let cancelled = false;
         if (isAuthenticated && !isLoading) {
-            getToken().then(() => {
-                setTokenReady(true);
+            getToken(() => !cancelled).then(async token => {
+                if (cancelled) return;
+                setDbRole(undefined);
+                setDbDepartments([]);
+                // Let sync-user provision the member before other authenticated
+                // reads race to create the same account on first sign-in.
                 // Sync Auth0 profile info to backend and get DB role/departments.
                 // The pricing page's plan choice rides along so the new
                 // workspace's billing row remembers it (plan §9.2).
-                if (auth0User?.name || auth0User?.email) {
+                if (token && (auth0User?.name || auth0User?.email)) {
                     const trialIntent = readTrialIntent();
-                    apiService.syncUser({
+                    await apiService.syncUser({
                         name: auth0User.name,
                         email: auth0User.email,
                         ...(trialIntent ? { trialIntent: { planCode: trialIntent.planCode, metrcSeats: trialIntent.metrcSeats } } : {}),
                     }).then((res) => {
+                        if (cancelled) return;
                         if (res.role) setDbRole(res.role);
                         if (res.departments) setDbDepartments(res.departments);
                     }).catch(() => {});
                 }
+                if (!cancelled) setReadySubject(auth0User?.sub);
             });
         } else if (!isLoading) {
             apiService.setAuthToken(null);
-            setTokenReady(false);
+            setReadySubject(undefined);
         }
-    }, [isAuthenticated, isLoading, auth0User]);
+        return () => { cancelled = true; };
+    }, [isAuthenticated, isLoading, auth0User, getToken]);
 
     // Only expose user once the token has been fetched and set
     const user: User | null = isAuthenticated && auth0User && tokenReady ? withProfile({
@@ -196,7 +226,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         email: auth0User.email || '',
         name: auth0User.name,
         picture: auth0User.picture,
-        role: dbRole || (auth0User['https://trimtracker.com/roles'] as string[])?.[0] || 'admin',
+        role: dbRole || (auth0User['https://trimtracker.com/roles'] as string[])?.[0] || 'technician',
         departments: dbDepartments,
     }, profile) : null;
 
@@ -204,7 +234,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const loading = isLoading || (isAuthenticated && !tokenReady);
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, signup, logout, getToken, profile, applyProfile, refreshProfile }}>
+        <AuthContext.Provider value={{ user, loading, login, signup, logout, getToken, profile, profileLoading, applyProfile, refreshProfile }}>
             {children}
         </AuthContext.Provider>
     );

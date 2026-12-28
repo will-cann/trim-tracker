@@ -4,12 +4,13 @@ import { resolveContext, type AuthenticatedContext } from './utils/auth';
 import { deleteAvatar, getAvatarVersion, putAvatar } from './utils/avatarStore';
 import { avatarUrl } from './utils/photoUrls';
 import { canEditCompanyName, parseProfilePatch } from './utils/profile';
+import { canOpen, type WorkPreferences } from '../../shared/workspace';
 
 /**
  * Settings → Profile: what the signed-in person shows as inside NeuroCann.
  *
  *   GET    → { profile }
- *   PATCH  { displayName?, title?, companyName?, avatar? } → { profile }
+ *   PATCH  { displayName?, title?, companyName?, avatar?, workPreferences? } → { profile }
  *          displayName / title: string, or null to clear.
  *          companyName: director/admin only; renames companies.name.
  *          avatar: { mediaType, data (base64), width?, height? } to replace
@@ -36,6 +37,9 @@ export interface ProfilePayload {
     /** Signed, expiring URL of the stored picture; null when none (client falls back to Auth0's). */
     avatarUrl: string | null;
     role: string;
+    departments: string[];
+    /** Missing before 077; null for a new member who hasn't made a choice yet. */
+    workPreferences?: WorkPreferences | null;
     company: { id: string; name: string };
     canEditCompany: boolean;
     /** False until migration 076 has run on this database. */
@@ -50,7 +54,9 @@ const isMissingSchema = (err: unknown) => {
 async function loadProfile(ctx: AuthenticatedContext): Promise<ProfilePayload | null> {
     try {
         const { rows } = await sql`
-            SELECT u.id, u.email, u.name, u.display_name, u.title, u.role, c.id AS company_id, c.name AS company_name
+            SELECT u.id, u.email, u.name, u.display_name, u.title, u.role, c.id AS company_id, c.name AS company_name,
+                   to_jsonb(u) ? 'work_preferences' AS has_preferences_column,
+                   to_jsonb(u) -> 'work_preferences' AS work_preferences
             FROM users u JOIN companies c ON c.id = u.company_id
             WHERE u.id = ${ctx.userId}::uuid AND u.company_id = ${ctx.companyId}
         `;
@@ -65,6 +71,8 @@ async function loadProfile(ctx: AuthenticatedContext): Promise<ProfilePayload | 
             title: row.title ? String(row.title) : null,
             avatarUrl: version === null ? null : avatarUrl(String(row.id), version),
             role: String(row.role),
+            departments: ctx.departments,
+            ...(row.has_preferences_column ? { workPreferences: row.work_preferences } : {}),
             company: { id: String(row.company_id), name: String(row.company_name) },
             canEditCompany: canEditCompanyName(ctx.role),
             editable: true,
@@ -87,6 +95,7 @@ async function loadProfile(ctx: AuthenticatedContext): Promise<ProfilePayload | 
         title: null,
         avatarUrl: null,
         role: String(row.role),
+        departments: ctx.departments,
         company: { id: String(row.company_id), name: String(row.company_name) },
         canEditCompany: canEditCompanyName(ctx.role),
         editable: false,
@@ -114,6 +123,17 @@ export const handler: Handler = async (event) => {
             const parsed = parseProfilePatch(body, { canEditCompany: canEditCompanyName(context.role) });
             if (!parsed.ok) return json(parsed.status, { error: parsed.error });
             const { patch } = parsed;
+
+            if (patch.workPreferences !== undefined) {
+                const prefs = patch.workPreferences;
+                if (prefs !== 'skipped' && !canOpen(prefs.home, context)) {
+                    return json(403, { error: 'That workspace is no longer available. Choose another shortcut.' });
+                }
+                await sql`
+                    UPDATE users SET work_preferences = ${JSON.stringify(prefs)}::jsonb, updated_at = NOW()
+                    WHERE id = ${context.userId}::uuid AND company_id = ${context.companyId}
+                `;
+            }
 
             if (patch.displayName !== undefined || patch.title !== undefined) {
                 await sql`
