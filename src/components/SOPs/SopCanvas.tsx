@@ -174,13 +174,15 @@ interface SortableBlockProps {
 }
 
 const SortableBlock: React.FC<SortableBlockProps> = ({ block, sectionId, sectionKind, number, selected, autoFocus, readOnly, onSelect, onChange, onRemove }) => {
-    const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isOver, active } = useSortable({
         id: block.id, data: { type: 'block', sectionId } satisfies DragData, disabled: readOnly,
     });
     const handle: DragHandle = { ref: setActivatorNodeRef, attributes: attributes as React.HTMLAttributes<HTMLElement>, listeners };
     const common = { selected, readOnly, handle, onSelect, onRemove, autoFocus };
+    // Sortable siblings shift out of the way on their own; a palette drop has nothing to shift, so draw the insertion line.
+    const showInsertLine = isOver && dataOf(active)?.type === 'palette';
     return (
-        <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={isDragging ? 'sopb-block--dragging' : undefined}>
+        <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={[isDragging ? 'sopb-block--dragging' : '', showInsertLine ? 'sopb-block--insert-before' : ''].join(' ').trim() || undefined}>
             {block.type === 'step' && <StepCard block={block} number={number} onChange={onChange} {...common} />}
             {block.type === 'text' && <TextCard block={block} onChange={onChange} placeholder={SECTION_KIND_HINTS[sectionKind]} {...common} />}
             {block.type === 'checklist' && <ChecklistCard block={block} onChange={onChange} {...common} />}

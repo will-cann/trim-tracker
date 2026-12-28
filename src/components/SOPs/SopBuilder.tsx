@@ -221,7 +221,6 @@ export const SopBuilder: React.FC<Props> = ({ initial, seed, importReview, depar
             department={department}
             onChange={patch => doc.updateBlock(selectedStep.id, patch)}
             onRemove={() => { doc.removeBlock(selectedStep.id); setSelectedId(null); }}
-            onClose={narrow ? () => setSelectedId(null) : undefined}
         />
     ) : null;
 
