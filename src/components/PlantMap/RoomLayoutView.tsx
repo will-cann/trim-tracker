@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Camera, ClipboardList, FileSpreadsheet, Flame, Grid3x3, Layers, List, MousePointerClick, ShieldAlert, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, Camera, ClipboardList, FileSpreadsheet, Flame, Grid3x3, Layers, List, MousePointerClick, ScanBarcode, ShieldAlert, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { MapPlant, RoomLayout, HotspotSummary, CohortSortKey, Placement, CellScore, RoomTable, PlantHealthEvent } from '../../types/plantMap';
-import { scoreHotspots, proposeLayout, cellKey, CONTAMINANT_MAP, SPREADING_CONTAMINANTS, floweringWeek, contaminantLabel, riskLevel, severityToRotScore, rotScoreLabel } from '../../types/plantMap';
+import { scoreHotspots, proposeLayout, cellKey, CONTAMINANT_MAP, SPREADING_CONTAMINANTS, floweringWeek, contaminantLabel, riskLevel, severityToRotScore, rotScoreLabel, formatFoundLocation, formatPlantCell } from '../../types/plantMap';
 import { ImportRoomSheetModal } from './ImportRoomSheetModal';
 import { apiService } from '../../services/apiService';
 import { RoomGrid } from './RoomGrid';
@@ -15,6 +15,7 @@ import { TableRoomMap } from './TableRoomMap';
 import { BottomSheet } from './BottomSheet';
 import { MobileBenchList } from './MobileBenchList';
 import { QuickLogSheet, type QuickLogTarget } from './QuickLogSheet';
+import { MetrcTagFinder, type ScannedPlantMatch } from './MetrcTagFinder';
 import { useIsMobilePlantMap } from './usePlantMapLayout';
 import { categoryColor, RISK_LABEL, RISK_TEXT_COLOR } from './plantMapColors';
 import { CenteredSpinner } from '../Spinner';
@@ -85,6 +86,8 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
     const [preview, setPreview] = useState<{ placements: Placement[]; unplaced: string[]; label: string } | null>(null);
     const [showLog, setShowLog] = useState(false);
     const [showImport, setShowImport] = useState(false);
+    const [showTagScan, setShowTagScan] = useState(false);
+    const [pendingScanFocus, setPendingScanFocus] = useState<{ plantId: string; roomId: string } | null>(null);
     const [selectedTable, setSelectedTable] = useState<RoomTable | null>(null);
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
@@ -130,6 +133,76 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
         load();
         onChanged();
     }, [load, onChanged]);
+
+    const scrollPlantIntoView = useCallback((plantId: string) => {
+        const scroll = () => {
+            const el = document.querySelector(`[data-plant-id="${plantId}"]`) as HTMLElement | null;
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scroll);
+        else setTimeout(scroll, 0);
+    }, []);
+
+    // After switching rooms for a cross-room Metrc scan, focus & highlight the plant once its layout loads.
+    useEffect(() => {
+        if (!pendingScanFocus || !layout || layout.room.id !== pendingScanFocus.roomId) return;
+        const found = layout.plants.find(p => p.id === pendingScanFocus.plantId);
+        setPendingScanFocus(null);
+        if (!found) return;
+        setSelectedTable(null);
+        setMovingId(null);
+        setPreview(null);
+        setSelected(new Set([found.id]));
+        setPanelTab('plant');
+        if (isMobile) setMobileSheet('plant');
+        scrollPlantIntoView(found.id);
+    }, [layout, pendingScanFocus, isMobile, scrollPlantIntoView]);
+
+    const handleTagScanFound = useCallback((match: ScannedPlantMatch) => {
+        setShowTagScan(false);
+        const locationMsg = match.isOtherRoom
+            ? formatFoundLocation(match.plant, match.roomName, true)
+            : `Found ${match.plant.label} · ${formatPlantCell(match.plant)}`;
+
+        if (!match.isOtherRoom && (!match.roomId || match.roomId === roomId)) {
+            setSelectedTable(null);
+            setMovingId(null);
+            setPreview(null);
+            setSelected(new Set([match.plant.id]));
+            setPanelTab('plant');
+            if (isMobile) setMobileSheet('plant');
+            setNotice(locationMsg);
+            scrollPlantIntoView(match.plant.id);
+            return;
+        }
+
+        if (match.roomId && mappable.some(r => r.id === match.roomId)) {
+            setSelected(new Set());
+            setSelectedTable(null);
+            setMovingId(null);
+            setPreview(null);
+            setMobileSheet(null);
+            setNotice(locationMsg);
+            setPendingScanFocus({ plantId: match.plant.id, roomId: match.roomId });
+            setRoomId(match.roomId);
+            return;
+        }
+
+        // Plant belongs to a room not listed on the map (or unassigned): jump straight into logging.
+        setNotice(locationMsg);
+        setQuickLogTarget({
+            open: true,
+            target: {
+                kind: 'plant',
+                plant: match.plant,
+                roomName: match.roomName,
+                isOtherRoom: true,
+                foundByScan: true,
+            },
+        });
+    }, [roomId, mappable, isMobile, scrollPlantIntoView]);
 
     // Heat surface for the overlay (client-side, so filters are instant).
     const heatCells: CellScore[] = useMemo(() => {
@@ -358,6 +431,16 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     })}
                 </select>
 
+                {isMobile && !isTableRoom && (
+                    <button
+                        type="button"
+                        className="pm-scan-toolbar-btn"
+                        onClick={() => setShowTagScan(true)}
+                    >
+                        <ScanBarcode size={16} /> Scan Metrc tag
+                    </button>
+                )}
+
                 {isMobile && !isTableRoom && hasLayout && (
                     <div className="room-map-seg pm-view-seg" role="tablist" aria-label="Mobile room view">
                         <button type="button" role="tab" aria-selected={mobileView === 'benches'} className={`room-map-seg-btn ${mobileView === 'benches' ? 'active' : ''}`} onClick={() => setMobileView('benches')}>
@@ -396,6 +479,16 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
 
                 {!isMobile && <div className="flex-1" />}
 
+                {!isTableRoom && !isMobile && (
+                    <button
+                        type="button"
+                        className="btn-secondary text-xs px-2.5 py-1.5"
+                        onClick={() => setShowTagScan(true)}
+                        title="Scan a Metrc tag to quickly find and highlight a plant cell"
+                    >
+                        <ScanBarcode size={13} /> Scan tag
+                    </button>
+                )}
                 {!isTableRoom && (
                     <button className="btn-secondary text-xs px-2.5 py-1.5" onClick={() => setShowImport(true)} title="Import a room map + health report workbook">
                         <FileSpreadsheet size={13} /> Import sheet
@@ -442,6 +535,15 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                     )}
                     {movingId && (
                         <button className="btn-cancel text-xs px-2 py-1" onClick={() => { setMovingId(null); setNotice(null); }}>Cancel move</button>
+                    )}
+                    {!preview && !movingId && focusPlant && (
+                        <button
+                            type="button"
+                            className="btn-primary text-xs px-2 py-1"
+                            onClick={() => (isMobile ? openQuickLog({ kind: 'plant', plant: focusPlant }) : setShowLog(true))}
+                        >
+                            Log issue
+                        </button>
                     )}
                     {!preview && !movingId && (
                         <button className="room-map-icon-btn" onClick={() => setNotice(null)}><X size={12} /></button>
@@ -785,6 +887,24 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                         )}
                     </BottomSheet>
                 </>
+            )}
+
+            {showTagScan && (
+                <BottomSheet
+                    isOpen={showTagScan}
+                    title="Scan Metrc tag"
+                    subtitle={layout?.room.name ?? 'Find a plant cell in any room'}
+                    onClose={() => setShowTagScan(false)}
+                >
+                    <MetrcTagFinder
+                        currentRoomId={layout?.room.id ?? roomId}
+                        currentRoomName={layout?.room.name ?? null}
+                        currentRoomPlants={plants}
+                        onFound={handleTagScanFound}
+                        onBrowse={() => setShowTagScan(false)}
+                        browseLabel="Browse cells"
+                    />
+                </BottomSheet>
             )}
 
             {quickLogTarget.open && layout && (

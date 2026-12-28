@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, List, ScanBarcode, Search } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { PhotoPicker, type PendingPhoto } from './PhotoPicker';
 import { PhotoSuggestionBanner } from './PhotoSuggestionBanner';
+import { MetrcTagFinder, type ScannedPlantMatch } from './MetrcTagFinder';
 import { apiService } from '../../services/apiService';
 import type { MapPlant, RoomTable, PlantHealthSuggestion } from '../../types/plantMap';
-import { CONTAMINANT_MAP, SEVERITY_LABELS, ROT_SCORE_SCALE, rotScoreToSeverity, contaminantAbbrev } from '../../types/plantMap';
+import { CONTAMINANT_MAP, SEVERITY_LABELS, ROT_SCORE_SCALE, rotScoreToSeverity, contaminantAbbrev, shortTag, formatFoundLocation, formatPlantCell } from '../../types/plantMap';
 import { SEVERITY_COLOR } from './plantMapColors';
 
 export type QuickLogTarget =
-    | { kind: 'plant'; plant: MapPlant }
+    | { kind: 'plant'; plant: MapPlant; roomName?: string | null; isOtherRoom?: boolean; foundByScan?: boolean }
     | { kind: 'table'; table: RoomTable };
 
 interface QuickLogSheetProps {
@@ -18,16 +19,17 @@ interface QuickLogSheetProps {
     roomName: string;
     plants: MapPlant[];
     tables: RoomTable[];
-    /** If already tapped on the grid/list, skips straight to Step 2 (Photo). */
+    /** If already tapped on the grid/list (or scanned before picking a room), skips straight to Step 2 (Photo). */
     initialTarget?: QuickLogTarget | null;
     defaultContaminant?: string;
-    /** When the sheet was opened from a room picker (LogPlantIssueFlow), Step 1 offers a way back to it. */
+    /** When the sheet was opened from a room/scan chooser (LogPlantIssueFlow), offers a way back to it. */
     onBack?: () => void;
     onClose: () => void;
-    onLogged: () => void;
+    onLogged: (info?: { roomName?: string | null }) => void;
 }
 
 type Step = 1 | 2 | 3;
+type PickMode = 'scan' | 'browse';
 
 const COMMON_CONTAMINANTS: ReadonlyArray<{ key: string; shortLabel: string }> = [
     { key: 'botrytis', shortLabel: 'Bud rot' },
@@ -41,8 +43,9 @@ const COMMON_CONTAMINANTS: ReadonlyArray<{ key: string; shortLabel: string }> = 
 
 const targetLabel = (t: QuickLogTarget): string => {
     if (t.kind === 'plant') {
-        const coord = t.plant.row != null && t.plant.col != null ? ` · R${t.plant.row + 1}·${t.plant.col + 1}` : '';
-        return `${t.plant.label} (${t.plant.strainName}${coord})`;
+        const cell = formatPlantCell(t.plant);
+        const where = t.isOtherRoom && t.roomName ? `${t.roomName} · ${cell}` : cell;
+        return `${t.plant.label} (${t.plant.strainName} · ${where})`;
     }
     const strains = t.table.strains.map(s => s.strain).join('/');
     return `${strains} table · R${t.table.row + 1}·${t.table.col + 1}`;
@@ -53,9 +56,11 @@ const targetStrain = (t: QuickLogTarget): string | null =>
 
 /**
  * 3-screen mobile quick-log flow:
- *   1. Pick cell (plant or table) — skipped if user tapped a cell first
+ *   1. Find cell — defaults to "Scan Metrc tag" (with 1-tap "Browse cells" toggle)
+ *      for plant rooms, or falls back directly to the table picker for table rooms.
+ *      Skipped when a cell or scanned plant is already selected.
  *   2. Camera / photo capture + optional "Suggest from photo" prefill
- *   3. Issue + severity / rot score + Save (with Step 1's upload retry safety)
+ *   3. Issue + severity / rot score + Save (with upload retry safety)
  */
 export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     isOpen,
@@ -72,6 +77,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     const isTableRoom = tables.length > 0 && plants.length === 0;
     const [target, setTarget] = useState<QuickLogTarget | null>(initialTarget);
     const [step, setStep] = useState<Step>(initialTarget ? 2 : 1);
+    const [pickMode, setPickMode] = useState<PickMode>('scan');
     const [query, setQuery] = useState('');
 
     const [photos, setPhotos] = useState<PendingPhoto[]>([]);
@@ -99,13 +105,20 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
     const preparing = photos.some(p => p.status === 'preparing');
     const readyPhoto = photos.find(p => p.status === 'ready' && p.prepared != null)?.prepared ?? null;
     const pendingUploads = photos.filter(p => (p.status === 'ready' || p.status === 'error') && p.prepared);
+    const resolvedRoomName = target?.kind === 'plant' ? (target.roomName ?? roomName) : roomName;
+    // When opened directly from a facility-wide scan (no room list loaded into this sheet),
+    // Step 2's Back button returns to the parent scan/room chooser.
+    const backFromStep2ToParent = Boolean(initialTarget && plants.length === 0 && tables.length === 0 && onBack);
 
     const filteredPlants = useMemo(() => {
         const q = query.trim().toLowerCase();
         return plants.filter(p => {
             if (!q) return true;
-            const coord = p.row != null && p.col != null ? `r${p.row + 1}·${p.col + 1} r${p.row + 1} ${p.col + 1}` : '';
-            return p.label.toLowerCase().includes(q) || p.strainName.toLowerCase().includes(q) || coord.includes(q);
+            const coord = p.row != null && p.col != null ? `r${p.row + 1}·${p.col + 1} r${p.row + 1} ${p.col + 1}` : 'not placed off';
+            return p.label.toLowerCase().includes(q)
+                || p.strainName.toLowerCase().includes(q)
+                || (p.tag?.toLowerCase().includes(q) ?? false)
+                || coord.includes(q);
         });
     }, [plants, query]);
 
@@ -123,6 +136,17 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
         (acc[info.category] ??= []).push([key, info.label]);
         return acc;
     }, {}), []);
+
+    const handleScannedPlant = (match: ScannedPlantMatch) => {
+        setTarget({
+            kind: 'plant',
+            plant: match.plant,
+            roomName: match.roomName ?? roomName,
+            isOtherRoom: match.isOtherRoom,
+            foundByScan: true,
+        });
+        setStep(2);
+    };
 
     const handleSuggest = async (advanceToIssue = false) => {
         if (!readyPhoto || suggesting || locked) return;
@@ -232,22 +256,38 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
             setSubmitting(false);
             return;
         }
-        onLogged();
+        onLogged({ roomName: resolvedRoomName });
     };
 
-    const close = () => (createdEventIds ? onLogged() : onClose());
+    const close = () => (createdEventIds ? onLogged({ roomName: resolvedRoomName }) : onClose());
 
     const stepTitles: Record<Step, string> = {
-        1: isTableRoom ? '1 · Pick table' : '1 · Pick cell',
+        1: isTableRoom ? '1 · Pick table' : pickMode === 'scan' ? '1 · Scan Metrc tag' : '1 · Pick cell',
         2: '2 · Take photo',
         3: isTableRoom ? '3 · Score & save' : '3 · Issue & save',
     };
 
+    const matchBannerText = useMemo(() => {
+        if (target?.kind !== 'plant') return null;
+        if (target.foundByScan || target.isOtherRoom) {
+            return formatFoundLocation(target.plant, target.roomName ?? roomName, Boolean(target.isOtherRoom || target.foundByScan));
+        }
+        if (target.plant.row == null || target.plant.col == null) {
+            return 'Not placed on grid';
+        }
+        return null;
+    }, [target, roomName]);
+
     const footer = step === 2 ? (
         <div className="pm-quicklog-footer">
             {!locked && (
-                <button type="button" className="btn-cancel pm-tap-btn" onClick={() => setStep(1)} disabled={suggesting}>
-                    <ArrowLeft size={16} /> Cell
+                <button
+                    type="button"
+                    className="btn-cancel pm-tap-btn"
+                    onClick={() => (backFromStep2ToParent ? onBack?.() : setStep(1))}
+                    disabled={suggesting}
+                >
+                    <ArrowLeft size={16} /> {backFromStep2ToParent ? 'Scan' : 'Cell'}
                 </button>
             )}
             <button
@@ -314,71 +354,117 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                 ))}
             </ol>
 
-            {/* ── Step 1: Pick cell ── */}
+            {/* ── Step 1: Find cell (Scan Metrc tag default for plant rooms; table picker for table rooms) ── */}
             {step === 1 && (
                 <div className="pm-quicklog-step" data-testid="quicklog-step-1">
-                    <div className="pm-search-wrap">
-                        <Search size={16} className="pm-search-icon" />
-                        <input
-                            type="search"
-                            value={query}
-                            onChange={e => setQuery(e.target.value)}
-                            placeholder={isTableRoom ? 'Filter by strain or bench (e.g. R2)…' : 'Filter by plant, strain, or cell…'}
-                            className="field-input pm-search-input"
+                    {!isTableRoom && (
+                        <div className="pm-mode-toggle" role="tablist" aria-label="Find plant cell">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={pickMode === 'scan'}
+                                className={`pm-mode-toggle-btn${pickMode === 'scan' ? ' active' : ''}`}
+                                onClick={() => setPickMode('scan')}
+                            >
+                                <ScanBarcode size={15} /> Scan Metrc tag
+                            </button>
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={pickMode === 'browse'}
+                                className={`pm-mode-toggle-btn${pickMode === 'browse' ? ' active' : ''}`}
+                                onClick={() => setPickMode('browse')}
+                            >
+                                <List size={15} /> Browse cells
+                            </button>
+                        </div>
+                    )}
+
+                    {!isTableRoom && pickMode === 'scan' ? (
+                        <MetrcTagFinder
+                            currentRoomId={roomId}
+                            currentRoomName={roomName}
+                            currentRoomPlants={plants}
+                            onFound={handleScannedPlant}
+                            onBrowse={() => setPickMode('browse')}
+                            browseLabel="Browse cells"
                         />
-                    </div>
-                    <div className="pm-quicklog-list">
-                        {isTableRoom ? (
-                            filteredTables.length === 0 ? (
-                                <p className="text-xs text-gray-500 text-center py-6">No matching tables.</p>
-                            ) : filteredTables.map(t => (
-                                <button
-                                    key={t.id}
-                                    type="button"
-                                    className="pm-bench-row"
-                                    onClick={() => { setTarget({ kind: 'table', table: t }); setStep(2); }}
-                                >
-                                    <span className="pm-bench-coord">R{t.row + 1}·{t.col + 1}</span>
-                                    <span className="pm-bench-main">
-                                        <span className="pm-bench-title">{t.strains.map(s => s.strain).join('/')}</span>
-                                        <span className="pm-bench-sub">{t.plantCount} plants{t.section ? ` · ${t.section}` : ''}</span>
-                                    </span>
-                                    <ArrowRight size={16} className="pm-bench-chev" />
-                                </button>
-                            ))
-                        ) : (
-                            filteredPlants.length === 0 ? (
-                                <p className="text-xs text-gray-500 text-center py-6">No matching plants in this room.</p>
-                            ) : filteredPlants.map(p => (
-                                <button
-                                    key={p.id}
-                                    type="button"
-                                    className="pm-bench-row"
-                                    onClick={() => { setTarget({ kind: 'plant', plant: p }); setStep(2); }}
-                                >
-                                    <span className="pm-bench-coord">
-                                        {p.row != null && p.col != null ? `R${p.row + 1}·${p.col + 1}` : 'Off'}
-                                    </span>
-                                    <span className="pm-bench-main">
-                                        <span className="pm-bench-title">{p.label}</span>
-                                        <span className="pm-bench-sub">{p.strainName}</span>
-                                    </span>
-                                    {p.activeIssues.length > 0 && (
-                                        <span className="pm-bench-badge" style={{ background: '#E0604A' }}>
-                                            {contaminantAbbrev(p.activeIssues[0].contaminant)}
-                                        </span>
-                                    )}
-                                    <ArrowRight size={16} className="pm-bench-chev" />
-                                </button>
-                            ))
-                        )}
-                    </div>
+                    ) : (
+                        <>
+                            <div className="pm-search-wrap">
+                                <Search size={16} className="pm-search-icon" />
+                                <input
+                                    type="search"
+                                    value={query}
+                                    onChange={e => setQuery(e.target.value)}
+                                    placeholder={isTableRoom ? 'Filter by strain or bench (e.g. R2)…' : 'Filter by plant, tag, strain, or cell…'}
+                                    className="field-input pm-search-input"
+                                />
+                            </div>
+                            <div className="pm-quicklog-list">
+                                {isTableRoom ? (
+                                    filteredTables.length === 0 ? (
+                                        <p className="text-xs text-gray-500 text-center py-6">No matching tables.</p>
+                                    ) : filteredTables.map(t => (
+                                        <button
+                                            key={t.id}
+                                            type="button"
+                                            className="pm-bench-row"
+                                            onClick={() => { setTarget({ kind: 'table', table: t }); setStep(2); }}
+                                        >
+                                            <span className="pm-bench-coord">R{t.row + 1}·{t.col + 1}</span>
+                                            <span className="pm-bench-main">
+                                                <span className="pm-bench-title">{t.strains.map(s => s.strain).join('/')}</span>
+                                                <span className="pm-bench-sub">{t.plantCount} plants{t.section ? ` · ${t.section}` : ''}</span>
+                                            </span>
+                                            <ArrowRight size={16} className="pm-bench-chev" />
+                                        </button>
+                                    ))
+                                ) : (
+                                    filteredPlants.length === 0 ? (
+                                        <p className="text-xs text-gray-500 text-center py-6">No matching plants in this room.</p>
+                                    ) : filteredPlants.map(p => (
+                                        <button
+                                            key={p.id}
+                                            type="button"
+                                            className="pm-bench-row"
+                                            onClick={() => { setTarget({ kind: 'plant', plant: p, roomName }); setStep(2); }}
+                                        >
+                                            <span className="pm-bench-coord">
+                                                {p.row != null && p.col != null ? `R${p.row + 1}·${p.col + 1}` : 'Off'}
+                                            </span>
+                                            <span className="pm-bench-main">
+                                                <span className="pm-bench-title">{p.label}</span>
+                                                <span className="pm-bench-sub">
+                                                    <span>{p.strainName}</span>
+                                                    {p.row == null && <span>· Not placed on grid</span>}
+                                                    {p.tag && <span className="font-mono">· {shortTag(p.tag)}</span>}
+                                                </span>
+                                            </span>
+                                            {p.activeIssues.length > 0 && (
+                                                <span className="pm-bench-badge" style={{ background: '#E0604A' }}>
+                                                    {contaminantAbbrev(p.activeIssues[0].contaminant)}
+                                                </span>
+                                            )}
+                                            <ArrowRight size={16} className="pm-bench-chev" />
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
 
             {/* ── Step 2: Camera / photo capture ── */}
             {step === 2 && (
                 <div className="pm-quicklog-step space-y-4" data-testid="quicklog-step-2">
+                    {matchBannerText && (
+                        <div className="pm-tag-notice pm-tag-notice--success" role="status" data-testid="quicklog-match-banner">
+                            <CheckCircle2 size={16} className="shrink-0" />
+                            <span>{matchBannerText}</span>
+                        </div>
+                    )}
                     <p className="text-xs text-gray-500">
                         Snap a close-up of the affected leaf or cola, or skip straight to picking the issue.
                     </p>

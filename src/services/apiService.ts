@@ -1,4 +1,4 @@
-import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, PlantHealthSuggestion, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
+import type { RoomLayout, PlantTagLookupResult, PlantHealthEvent, PlantHealthPhoto, PlantHealthSuggestion, HotspotSummary, ParsedRoomSheet, RoomLayoutMeta } from '../types/plantMap';
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
 import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
@@ -1107,6 +1107,15 @@ export const getRoomLayout = async (roomId: string): Promise<RoomLayout> => {
         const detail = typeof err.detail === 'string' && err.detail ? err.detail : null;
         const hint = detail && /does not exist/i.test(detail) ? ' This usually means a migration in migrations/ has not been run on this database yet.' : '';
         throw new Error(`${err.error || 'Failed to load room layout'}${detail ? `: ${detail}` : ''}${hint}`);
+    }
+    return await response.json();
+};
+
+export const findPlantByTag = async (tag: string): Promise<PlantTagLookupResult> => {
+    const response = await fetchWithAuth(`${API_BASE}/get-room-layout?tag=${encodeURIComponent(tag)}`);
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to look up Metrc tag' }));
+        throw new Error(err.error || 'Failed to look up Metrc tag');
     }
     return await response.json();
 };
@@ -2502,6 +2511,7 @@ export const apiService = {
     executePlantAction,
     createPlanting,
     getRoomLayout,
+    findPlantByTag,
     setPlantPositions,
     logPlantHealthEvent,
     resolvePlantHealthEvents,

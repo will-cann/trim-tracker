@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, DoorOpen, Search } from 'lucide-react';
+import { ArrowRight, CheckCircle2, DoorOpen, ScanBarcode, Search } from 'lucide-react';
 import { BottomSheet } from './BottomSheet';
 import { QuickLogSheet } from './QuickLogSheet';
+import { MetrcTagFinder, type ScannedPlantMatch } from './MetrcTagFinder';
 import { apiService } from '../../services/apiService';
 import type { RoomLayout } from '../../types/plantMap';
 import { CenteredSpinner } from '../Spinner';
@@ -23,17 +24,19 @@ const ROOM_TYPE_LABEL: Record<string, string> = { flower: 'Flower', veg: 'Veg', 
 
 const LAST_ROOM_KEY = 'plantMap.room';
 
+type EntryMode = 'scan' | 'rooms';
+
 /**
  * One-tap entry to plant health logging from anywhere in the app (sidebar,
- * AI home): pick a room, then hand off to the plant map's QuickLogSheet for
- * plant/table → photo → issue & save. Nothing here talks to the API beyond
- * listing rooms and loading the chosen room's layout.
+ * AI home): defaults to scanning a Metrc tag to jump straight to that plant
+ * in any room, with a 1-tap toggle to browse rooms (needed for table rooms or
+ * browsing cells manually).
  */
 export const LogPlantIssueFlow: React.FC<LogPlantIssueFlowProps> = ({ isOpen, onClose, onLogged }) =>
-    // Mounted only while open, so every open starts from the room list with fresh state.
+    // Mounted only while open, so every open starts with fresh state.
     isOpen ? <LogPlantIssueSheet onClose={onClose} onLogged={onLogged} /> : null;
 
-/** Loads the room list on mount; `roomId` is always set together with its layout request. */
+/** Loads the room list on mount so switching to Browse rooms is instant. */
 function useRoomList() {
     const [rooms, setRooms] = useState<RoomOption[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -51,10 +54,12 @@ function useRoomList() {
 
 const LogPlantIssueSheet: React.FC<Omit<LogPlantIssueFlowProps, 'isOpen'>> = ({ onClose, onLogged }) => {
     const { rooms, error: roomsError, reload: loadRooms } = useRoomList();
+    const [entryMode, setEntryMode] = useState<EntryMode>('scan');
     const [query, setQuery] = useState('');
     const [roomId, setRoomId] = useState<string | null>(null);
     const [layout, setLayout] = useState<RoomLayout | null>(null);
     const [layoutError, setLayoutError] = useState<string | null>(null);
+    const [scannedMatch, setScannedMatch] = useState<ScannedPlantMatch | null>(null);
     /** Room name of the event just saved; shows the done screen. */
     const [done, setDone] = useState<string | null>(null);
     const [lastRoomId] = useState(() => sessionStorage.getItem(LAST_ROOM_KEY));
@@ -88,7 +93,48 @@ const LogPlantIssueSheet: React.FC<Omit<LogPlantIssueFlowProps, 'isOpen'>> = ({ 
         sessionStorage.setItem(LAST_ROOM_KEY, id);
         void loadLayout(id);
     };
-    const backToRooms = () => { layoutSeq.current++; setRoomId(null); setLayout(null); setLayoutError(null); setDone(null); };
+
+    const handleDirectScanFound = (match: ScannedPlantMatch) => {
+        if (match.roomId) sessionStorage.setItem(LAST_ROOM_KEY, match.roomId);
+        setScannedMatch(match);
+    };
+
+    const backToStart = () => {
+        layoutSeq.current++;
+        setRoomId(null);
+        setLayout(null);
+        setLayoutError(null);
+        setScannedMatch(null);
+        setDone(null);
+    };
+
+    if (scannedMatch) {
+        const matchRoomName = scannedMatch.roomName ?? 'Plant Map';
+        return (
+            <QuickLogSheet
+                key={`scan:${scannedMatch.plant.id}`}
+                isOpen
+                roomId={scannedMatch.roomId ?? ''}
+                roomName={matchRoomName}
+                plants={[]}
+                tables={[]}
+                initialTarget={{
+                    kind: 'plant',
+                    plant: scannedMatch.plant,
+                    roomName: scannedMatch.roomName,
+                    isOtherRoom: false,
+                    foundByScan: true,
+                }}
+                onBack={() => setScannedMatch(null)}
+                onClose={onClose}
+                onLogged={(info) => {
+                    onLogged();
+                    setDone(info?.roomName || matchRoomName);
+                    setScannedMatch(null);
+                }}
+            />
+        );
+    }
 
     if (roomId && layout) {
         return (
@@ -99,11 +145,14 @@ const LogPlantIssueSheet: React.FC<Omit<LogPlantIssueFlowProps, 'isOpen'>> = ({ 
                 roomName={layout.room.name}
                 plants={layout.plants}
                 tables={layout.tables}
-                onBack={backToRooms}
+                onBack={() => {
+                    setEntryMode('rooms');
+                    backToStart();
+                }}
                 onClose={onClose}
-                onLogged={() => {
+                onLogged={(info) => {
                     onLogged();
-                    setDone(layout.room.name);
+                    setDone(info?.roomName || layout.room.name);
                     setRoomId(null);
                     setLayout(null);
                 }}
@@ -111,16 +160,24 @@ const LogPlantIssueSheet: React.FC<Omit<LogPlantIssueFlowProps, 'isOpen'>> = ({ 
         );
     }
 
+    const subtitle = done
+        ? done
+        : roomId
+            ? 'Loading room…'
+            : entryMode === 'scan'
+                ? 'Scan a plant tag to jump straight to its cell'
+                : 'Which room are you in?';
+
     return (
         <BottomSheet
             isOpen
             title="Log plant issue"
-            subtitle={done ? done : roomId ? 'Loading room…' : 'Which room are you in?'}
+            subtitle={subtitle}
             onClose={onClose}
             footer={done ? (
                 <div className="pm-quicklog-footer">
                     <button type="button" className="btn-cancel pm-tap-btn" onClick={onClose}>Done</button>
-                    <button type="button" className="btn-primary pm-tap-btn flex-1 justify-center" onClick={backToRooms}>
+                    <button type="button" className="btn-primary pm-tap-btn flex-1 justify-center" onClick={backToStart}>
                         Log another <ArrowRight size={16} />
                     </button>
                 </div>
@@ -136,48 +193,79 @@ const LogPlantIssueSheet: React.FC<Omit<LogPlantIssueFlowProps, 'isOpen'>> = ({ 
                 layoutError ? (
                     <div className="space-y-3">
                         <ErrorRetry message={layoutError} onRetry={() => loadLayout(roomId)} />
-                        <button type="button" className="btn-cancel pm-tap-btn w-full justify-center" onClick={backToRooms}>Pick another room</button>
+                        <button type="button" className="btn-cancel pm-tap-btn w-full justify-center" onClick={() => { setEntryMode('rooms'); backToStart(); }}>Pick another room</button>
                     </div>
                 ) : <CenteredSpinner height="h-40" />
-            ) : roomsError ? (
-                <ErrorRetry message={roomsError} onRetry={loadRooms} />
-            ) : rooms === null ? (
-                <CenteredSpinner height="h-40" />
-            ) : rooms.length === 0 ? (
-                <p className="text-sm text-gray-500 text-center py-8">No grow rooms yet. Add one in Settings → Rooms.</p>
             ) : (
-                <div className="pm-quicklog-step" data-testid="log-issue-rooms">
-                    {rooms.length > 6 && (
-                        <div className="pm-search-wrap">
-                            <Search size={16} className="pm-search-icon" />
-                            <input
-                                type="search"
-                                value={query}
-                                onChange={e => setQuery(e.target.value)}
-                                placeholder="Filter rooms…"
-                                className="field-input pm-search-input"
-                                aria-label="Filter rooms"
-                            />
+                <div className="pm-quicklog-step">
+                    <div className="pm-mode-toggle" role="tablist" aria-label="Choose how to find plant">
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={entryMode === 'scan'}
+                            className={`pm-mode-toggle-btn${entryMode === 'scan' ? ' active' : ''}`}
+                            onClick={() => setEntryMode('scan')}
+                        >
+                            <ScanBarcode size={15} /> Scan Metrc tag
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={entryMode === 'rooms'}
+                            className={`pm-mode-toggle-btn${entryMode === 'rooms' ? ' active' : ''}`}
+                            onClick={() => setEntryMode('rooms')}
+                        >
+                            <DoorOpen size={15} /> Browse rooms
+                        </button>
+                    </div>
+
+                    {entryMode === 'scan' ? (
+                        <MetrcTagFinder
+                            onFound={handleDirectScanFound}
+                            onBrowse={() => setEntryMode('rooms')}
+                            browseLabel="Browse rooms"
+                        />
+                    ) : roomsError ? (
+                        <ErrorRetry message={roomsError} onRetry={loadRooms} />
+                    ) : rooms === null ? (
+                        <CenteredSpinner height="h-40" />
+                    ) : rooms.length === 0 ? (
+                        <p className="text-sm text-gray-500 text-center py-8">No grow rooms yet. Add one in Settings → Rooms.</p>
+                    ) : (
+                        <div className="pm-quicklog-step" data-testid="log-issue-rooms">
+                            {rooms.length > 6 && (
+                                <div className="pm-search-wrap">
+                                    <Search size={16} className="pm-search-icon" />
+                                    <input
+                                        type="search"
+                                        value={query}
+                                        onChange={e => setQuery(e.target.value)}
+                                        placeholder="Filter rooms…"
+                                        className="field-input pm-search-input"
+                                        aria-label="Filter rooms"
+                                    />
+                                </div>
+                            )}
+                            <div className="pm-quicklog-list">
+                                {sorted.length === 0 ? (
+                                    <p className="text-xs text-gray-500 text-center py-6">No matching rooms.</p>
+                                ) : sorted.map(r => (
+                                    <button key={r.id} type="button" className="pm-bench-row" onClick={() => pickRoom(r.id)}>
+                                        <span className="pm-bench-coord"><DoorOpen size={16} /></span>
+                                        <span className="pm-bench-main">
+                                            <span className="pm-bench-title">{r.name}</span>
+                                            <span className="pm-bench-sub">
+                                                {ROOM_TYPE_LABEL[r.room_type] ?? 'Room'}
+                                                {r.layout_rows && r.layout_cols ? ` · ${r.layout_rows} × ${r.layout_cols}` : ''}
+                                                {r.id === lastRoomId ? ' · last used' : ''}
+                                            </span>
+                                        </span>
+                                        <ArrowRight size={16} className="pm-bench-chev" />
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     )}
-                    <div className="pm-quicklog-list">
-                        {sorted.length === 0 ? (
-                            <p className="text-xs text-gray-500 text-center py-6">No matching rooms.</p>
-                        ) : sorted.map(r => (
-                            <button key={r.id} type="button" className="pm-bench-row" onClick={() => pickRoom(r.id)}>
-                                <span className="pm-bench-coord"><DoorOpen size={16} /></span>
-                                <span className="pm-bench-main">
-                                    <span className="pm-bench-title">{r.name}</span>
-                                    <span className="pm-bench-sub">
-                                        {ROOM_TYPE_LABEL[r.room_type] ?? 'Room'}
-                                        {r.layout_rows && r.layout_cols ? ` · ${r.layout_rows} × ${r.layout_cols}` : ''}
-                                        {r.id === lastRoomId ? ' · last used' : ''}
-                                    </span>
-                                </span>
-                                <ArrowRight size={16} className="pm-bench-chev" />
-                            </button>
-                        ))}
-                    </div>
                 </div>
             )}
         </BottomSheet>

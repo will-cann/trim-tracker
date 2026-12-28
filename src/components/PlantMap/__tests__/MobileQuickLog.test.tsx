@@ -3,12 +3,13 @@
  * table-granularity rooms, and mobile schedule day list).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import type { RoomLayout, HotspotSummary } from '../../../types/plantMap';
 import { scoreHotspots, planMoves } from '../../../types/plantMap';
 
 const mocks = vi.hoisted(() => ({
     getRoomLayout: vi.fn(),
+    findPlantByTag: vi.fn(),
     getHotspots: vi.fn(),
     importRoomSheet: vi.fn(),
     setPlantPositions: vi.fn(),
@@ -170,13 +171,15 @@ describe('Mobile RoomLayoutView + 3-screen Quick Log', () => {
         render(<RoomLayoutView rooms={rooms} onChanged={onChanged} />);
         await screen.findByTestId('mobile-bench-list');
 
-        // Tap "Quick log" on the sticky bottom bar → Screen 1 (Pick cell)
+        // Tap "Quick log" on the sticky bottom bar → Screen 1 defaults to Scan Metrc tag
         fireEvent.click(screen.getByRole('button', { name: /Quick log/i }));
         const step1 = await screen.findByTestId('quicklog-step-1');
         expect(step1).toBeTruthy();
+        expect(screen.getByRole('tab', { name: /Scan Metrc tag/i }).getAttribute('aria-selected')).toBe('true');
 
-        // Pick GEL-F-002 → Screen 2 (Photo)
-        fireEvent.click(step1.querySelectorAll('button')[1]);
+        // Toggle to "Browse cells" and pick GEL-F-002 → Screen 2 (Photo)
+        fireEvent.click(screen.getByRole('tab', { name: /Browse cells/i }));
+        fireEvent.click(within(step1).getByRole('button', { name: /GEL-F-002/ }));
         const step2 = await screen.findByTestId('quicklog-step-2');
         expect(step2).toBeTruthy();
 
