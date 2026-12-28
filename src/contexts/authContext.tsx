@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useEffect, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useAuth0, Auth0Provider, type AppState } from '@auth0/auth0-react';
 import { apiService } from '../services/apiService';
 import { readTrialIntent } from '../services/billingApi';
+import type { UserProfile } from '../types/definitions';
 
 const DEV_BYPASS = import.meta.env.VITE_DEV_BYPASS_AUTH === 'true';
 
@@ -32,10 +33,14 @@ function restoreDeepLink(appState?: AppState): void {
 interface User {
     id: string;
     email: string;
+    /** What to show for this person: the profile's display name when set, else Auth0's name. */
     name?: string;
     role?: string;
     departments?: string[];
+    /** What to show: the profile picture stored in NeuroCann when set, else Auth0's. */
     picture?: string;
+    title?: string;
+    companyName?: string;
 }
 
 interface AuthContextType {
@@ -46,24 +51,60 @@ interface AuthContextType {
     signup: () => void;
     logout: () => void;
     getToken: () => Promise<string | null>;
+    /** Settings → Profile data (null until loaded or when the server has no profile endpoint). */
+    profile: UserProfile | null;
+    /** Push a freshly saved profile into the header/menu without a reload. */
+    applyProfile: (profile: UserProfile) => void;
+    refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Loads Settings → Profile once a token is available; failures leave Auth0's name/picture in place. */
+function useProfile(ready: boolean) {
+    const [loaded, setLoaded] = useState<UserProfile | null>(null);
+    const refreshProfile = useCallback(async () => {
+        try {
+            setLoaded(await apiService.getProfile());
+        } catch {
+            // Older server or network hiccup: Auth0's identity is still shown.
+        }
+    }, []);
+    useEffect(() => {
+        if (ready) void refreshProfile();
+    }, [ready, refreshProfile]);
+    // Signed out → nothing to layer, whatever was loaded for the previous session.
+    return { profile: ready ? loaded : null, applyProfile: setLoaded, refreshProfile };
+}
+
+/** Layer the app's profile (display name, picture, title, company) over the identity provider's. */
+function withProfile(base: User, profile: UserProfile | null): User {
+    if (!profile) return base;
+    return {
+        ...base,
+        name: profile.displayName || base.name || profile.name || undefined,
+        picture: profile.avatarUrl || base.picture,
+        title: profile.title || undefined,
+        companyName: profile.company.name,
+    };
+}
+
 // Dev bypass provider — skips Auth0 entirely and uses a mock user
 const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const user: User = {
+    useEffect(() => {
+        // Set a dummy token — backend will also bypass auth when DEV_BYPASS_AUTH=true
+        apiService.setAuthToken('dev-bypass-token');
+    }, []);
+    // Declared after the token effect, so its fetch runs once the token is set.
+    const { profile, applyProfile, refreshProfile } = useProfile(true);
+
+    const user: User = withProfile({
         id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         email: 'admin@greenvalley.com',
         name: 'Sarah Martinez',
         role: 'admin',
         departments: [],
-    };
-
-    useEffect(() => {
-        // Set a dummy token — backend will also bypass auth when DEV_BYPASS_AUTH=true
-        apiService.setAuthToken('dev-bypass-token');
-    }, []);
+    }, profile);
 
     return (
         <AuthContext.Provider value={{
@@ -73,6 +114,9 @@ const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
             signup: () => console.log('Dev bypass: signup skipped'),
             logout: () => console.log('Dev bypass: logout skipped'),
             getToken: async () => 'dev-bypass-token',
+            profile,
+            applyProfile,
+            refreshProfile,
         }}>
             {children}
         </AuthContext.Provider>
@@ -92,6 +136,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const [tokenReady, setTokenReady] = React.useState(false);
     const [dbRole, setDbRole] = React.useState<string | undefined>();
     const [dbDepartments, setDbDepartments] = React.useState<string[]>([]);
+    const { profile, applyProfile, refreshProfile } = useProfile(isAuthenticated && tokenReady);
 
     const login = () => {
         loginWithRedirect({ appState: { returnTo: deepLinkToRestore() } });
@@ -143,20 +188,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }, [isAuthenticated, isLoading, auth0User]);
 
     // Only expose user once the token has been fetched and set
-    const user: User | null = isAuthenticated && auth0User && tokenReady ? {
+    const user: User | null = isAuthenticated && auth0User && tokenReady ? withProfile({
         id: auth0User.sub || '',
         email: auth0User.email || '',
         name: auth0User.name,
         picture: auth0User.picture,
         role: dbRole || (auth0User['https://trimtracker.com/roles'] as string[])?.[0] || 'admin',
         departments: dbDepartments,
-    } : null;
+    }, profile) : null;
 
     // Show loading while Auth0 loads OR while we're fetching the token
     const loading = isLoading || (isAuthenticated && !tokenReady);
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, signup, logout, getToken }}>
+        <AuthContext.Provider value={{ user, loading, login, signup, logout, getToken, profile, applyProfile, refreshProfile }}>
             {children}
         </AuthContext.Provider>
     );

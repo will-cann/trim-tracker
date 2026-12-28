@@ -2,7 +2,7 @@ import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, PlantHealthSuggest
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
 import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
-import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey } from '../types/definitions';
+import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey, UserProfile, UpdateProfilePayload } from '../types/definitions';
 
 const API_BASE = '/.netlify/functions';
 
@@ -1816,6 +1816,32 @@ export const syncUser = async (data: {
     return response.json();
 };
 
+// ── User profile (Settings → Profile) ───────────────────────────────────────
+
+export const getProfile = async (): Promise<UserProfile> => {
+    const response = await fetchWithAuth(`${API_BASE}/manage-profile`);
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to load profile' }));
+        throw new Error(err.error || 'Failed to load profile');
+    }
+    const data = await response.json();
+    return data.profile as UserProfile;
+};
+
+export const updateProfile = async (payload: UpdateProfilePayload): Promise<UserProfile> => {
+    const response = await fetchWithAuth(`${API_BASE}/manage-profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to update profile' }));
+        throw new Error(err.error || 'Failed to update profile');
+    }
+    const data = await response.json();
+    return data.profile as UserProfile;
+};
+
 export const deletePackage = async (id: string): Promise<void> => {
     const response = await fetchWithAuth(`${API_BASE}/delete-package?id=${id}`, {
         method: 'DELETE',
@@ -2536,6 +2562,9 @@ export const apiService = {
     amendExtractionRunInputs,
     // User sync
     syncUser,
+    // User profile
+    getProfile,
+    updateProfile,
     // Reports
     generateReport,
     getSavedReports,

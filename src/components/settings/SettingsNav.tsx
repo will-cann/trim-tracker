@@ -1,10 +1,10 @@
 import React from 'react';
-import { KeyRound, Leaf, LayoutGrid, Tag, Users, Wrench, Package, Plug, Cloud, CreditCard } from 'lucide-react';
+import { UserRound, KeyRound, Leaf, LayoutGrid, Tag, Users, Wrench, Package, Plug, Cloud, CreditCard } from 'lucide-react';
 import { ff } from '../../utils/featureFlags';
 
-export type SettingsSection = 'licenses' | 'strains' | 'rooms' | 'tags' | 'equipment' | 'products' | 'team' | 'llm-plugin' | 'metrc-sync' | 'billing';
+export type SettingsSection = 'profile' | 'licenses' | 'strains' | 'rooms' | 'tags' | 'equipment' | 'products' | 'team' | 'llm-plugin' | 'metrc-sync' | 'billing';
 
-const ALL_SECTIONS: readonly SettingsSection[] = ['licenses', 'strains', 'rooms', 'tags', 'equipment', 'products', 'team', 'llm-plugin', 'metrc-sync', 'billing'];
+const ALL_SECTIONS: readonly SettingsSection[] = ['profile', 'licenses', 'strains', 'rooms', 'tags', 'equipment', 'products', 'team', 'llm-plugin', 'metrc-sync', 'billing'];
 
 export const isSettingsSection = (value: unknown): value is SettingsSection =>
     typeof value === 'string' && (ALL_SECTIONS as readonly string[]).includes(value);
@@ -59,6 +59,7 @@ interface SettingsNavProps {
 }
 
 const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ElementType; countKey?: keyof SettingsNavProps['counts']; flag?: boolean }[] = [
+    { id: 'profile', label: 'Profile', icon: UserRound },
     { id: 'licenses', label: 'Licenses', icon: KeyRound, countKey: 'licenses' },
     { id: 'strains', label: 'Strains', icon: Leaf, countKey: 'strains' },
     { id: 'rooms', label: 'Rooms', icon: LayoutGrid, countKey: 'rooms' },

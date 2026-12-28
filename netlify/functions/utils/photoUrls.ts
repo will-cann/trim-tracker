@@ -45,3 +45,29 @@ export function photoUrl(photoId: string, variant: PhotoVariant, now = Date.now(
     const q = new URLSearchParams({ id: photoId, v: variant, exp: String(exp), sig: signPhoto(photoId, variant, exp) });
     return `${PHOTO_FUNCTION_PATH}?${q.toString()}`;
 }
+
+// ── Profile pictures ────────────────────────────────────────────────────────
+// Same secret and shape, served by user-avatar.ts. `version` is the avatar
+// row's updated_at (ms), so a replaced picture gets a new URL and the old one
+// can stay cached.
+
+export const AVATAR_FUNCTION_PATH = '/.netlify/functions/user-avatar';
+
+export function signAvatar(userId: string, version: number, expiresAt: number): string {
+    return createHmac('sha256', signingSecret())
+        .update(`avatar:${userId}:${version}:${expiresAt}`)
+        .digest('base64url');
+}
+
+export function verifyAvatarSignature(userId: string, version: number, expiresAt: number, signature: string, now = Date.now()): boolean {
+    if (!Number.isFinite(expiresAt) || expiresAt < now || !Number.isFinite(version)) return false;
+    const expected = Buffer.from(signAvatar(userId, version, expiresAt));
+    const given = Buffer.from(signature);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+export function avatarUrl(userId: string, version: number, now = Date.now()): string {
+    const exp = now + PHOTO_URL_TTL_MS;
+    const q = new URLSearchParams({ id: userId, ver: String(version), exp: String(exp), sig: signAvatar(userId, version, exp) });
+    return `${AVATAR_FUNCTION_PATH}?${q.toString()}`;
+}

@@ -80,6 +80,50 @@ export interface PreparedPhoto {
   takenAt: string
 }
 
+export const AVATAR_MAX_EDGE = 512
+export const AVATAR_MAX_BYTES = 500_000
+const AVATAR_QUALITY_STEPS = [0.88, 0.8, 0.7, 0.6, 0.5]
+
+export interface PreparedAvatar {
+  mediaType: string
+  /** base64 of the downscaled image */
+  data: string
+  width: number | null
+  height: number | null
+  /** Object URL for a local preview; revoke it when done. */
+  previewUrl: string
+}
+
+/**
+ * Shrinks a picked profile picture to ≤ 512 px on its longest side and walks
+ * the JPEG quality down until it fits under ~500 KB. Throws when the browser
+ * can't decode the file or it still won't fit.
+ */
+export async function prepareAvatar(file: File): Promise<PreparedAvatar> {
+  let result: DownscaledImage | null = null
+  for (const quality of AVATAR_QUALITY_STEPS) {
+    const candidate = await downscaleImage(file, { maxEdge: AVATAR_MAX_EDGE, quality, keepBelowBytes: AVATAR_MAX_BYTES })
+    result = candidate
+    if (candidate.blob.size <= AVATAR_MAX_BYTES) break
+  }
+  if (!result || result.width === 0) {
+    // downscaleImage returned the original untouched: not decodable as an image here.
+    if (!result || !result.mediaType.startsWith('image/') || result.blob.size > AVATAR_MAX_BYTES) {
+      throw new Error('That file could not be read as an image. Try a JPEG or PNG.')
+    }
+  }
+  if (result.blob.size > AVATAR_MAX_BYTES) {
+    throw new Error(`Picture is still ${Math.round(result.blob.size / 1024)} KB after resizing; the limit is ${Math.round(AVATAR_MAX_BYTES / 1024)} KB.`)
+  }
+  return {
+    mediaType: result.mediaType || 'image/jpeg',
+    data: await blobToBase64(result.blob),
+    width: result.width || null,
+    height: result.height || null,
+    previewUrl: URL.createObjectURL(result.blob),
+  }
+}
+
 /** Shrinks a picked photo to the upload size and renders a thumbnail. */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   const full = await downscaleImage(file, { maxEdge: PHOTO_MAX_EDGE, quality: PHOTO_QUALITY, keepBelowBytes: 600_000 })

@@ -705,6 +705,32 @@ body {
   color: var(--primary-color);
   overflow: hidden;
   margin-bottom: 4px;
+  padding: 0;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.sidebar-rail-avatar:hover,
+.sidebar-rail-avatar:focus-visible {
+  border-color: var(--primary-color);
+  outline: none;
+}
+
+/* Round picture with initials fallback (components/ui/UserAvatar.tsx) */
+.user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: rgba(59, 181, 112, 0.12);
+  color: var(--primary-color);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
 }
 
 /* (Sidebar panel removed — conversation history now inline in AI empty state) */
@@ -7093,6 +7119,68 @@ select.field-input {
 .settings-content:has(.team-dashboard),
 .settings-content:has(.metrc-sync) {
   max-width: 64rem;
+}
+
+/* ── Settings → Profile ─────────────────────────────────────────────────── */
+
+.profile-card {
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.profile-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid #F1F1F1;
+}
+
+.profile-avatar-row .user-avatar {
+  box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.profile-avatar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.profile-field {
+  margin-bottom: 1rem;
+}
+
+.profile-field label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #1A1A1A;
+  margin-bottom: 0.25rem;
+}
+
+.profile-field .field-hint {
+  font-size: 0.75rem;
+  color: #959595;
+  margin-top: 0.25rem;
+}
+
+.profile-readonly {
+  font-size: 0.8125rem;
+  color: #1A1A1A;
+  padding: 8px 0;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
 }
 
 /* ── Settings → Metrc Sync ─────────────────────────────────────────────── */

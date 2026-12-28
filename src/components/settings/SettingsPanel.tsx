@@ -7,6 +7,7 @@ import { DeleteConfirmationModal } from '../DeleteConfirmationModal';
 import { SettingsNav, consumeRequestedSettingsSection, type SettingsSection } from './SettingsNav';
 import { BillingSection } from './BillingSection';
 import { useBilling } from '../../contexts/BillingContext';
+import { ProfileSection } from './ProfileSection';
 import { LicenseSection } from './LicenseSection';
 import { StrainSection } from './StrainSection';
 import { RoomSection } from './RoomSection';
@@ -26,7 +27,7 @@ interface SettingsPanelProps {
 
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) => {
     // `/settings?section=billing` deep links and in-app requests pick the opening section.
-    const [activeSection, setActiveSection] = useState<SettingsSection>(() => consumeRequestedSettingsSection() ?? 'licenses');
+    const [activeSection, setActiveSection] = useState<SettingsSection>(() => consumeRequestedSettingsSection() ?? 'profile');
     const [loading, setLoading] = useState(true);
     const billing = useBilling();
 
@@ -140,6 +141,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
 
     const renderSection = () => {
         switch (activeSection) {
+            case 'profile':
+                return <ProfileSection />;
             case 'licenses':
                 return (
                     <LicenseSection

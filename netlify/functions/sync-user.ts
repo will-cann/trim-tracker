@@ -56,13 +56,25 @@ export const handler: Handler = async (event) => {
                 WHERE id = ${context.userId}
             `;
 
-            // Also update linked trimmer_profile if it exists
-            await sql`
-                UPDATE trimmer_profiles SET
-                    name = COALESCE(${name || null}, name),
-                    email = COALESCE(${email || null}, email)
-                WHERE company_id = ${context.companyId} AND user_id = ${context.userId}
-            `;
+            // Also update linked trimmer_profile if it exists. A display name chosen in
+            // Settings → Profile (migration 076) wins over Auth0's name on the roster.
+            try {
+                await sql`
+                    UPDATE trimmer_profiles tp SET
+                        name = COALESCE(u.display_name, ${name || null}, tp.name),
+                        email = COALESCE(${email || null}, tp.email)
+                    FROM users u
+                    WHERE u.id = tp.user_id AND tp.company_id = ${context.companyId} AND tp.user_id = ${context.userId}
+                `;
+            } catch (err) {
+                if ((err as { code?: string } | null)?.code !== '42703') throw err;
+                await sql`
+                    UPDATE trimmer_profiles SET
+                        name = COALESCE(${name || null}, name),
+                        email = COALESCE(${email || null}, email)
+                    WHERE company_id = ${context.companyId} AND user_id = ${context.userId}
+                `;
+            }
         }
 
         // Billing summary (null when the company has no billing row, e.g. before migration 072).
