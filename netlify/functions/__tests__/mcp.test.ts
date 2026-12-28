@@ -562,12 +562,38 @@ describe('MCP Apps UI (inline planner card)', () => {
         expect(sqlMock).not.toHaveBeenCalled();
     });
 
-    it('declares the dedicated widget origin when MCP_WIDGET_DOMAIN is set', async () => {
-        process.env.MCP_WIDGET_DOMAIN = 'https://widgets.neurocann.app';
+    it('declares the app domain when MCP_WIDGET_DOMAIN is set', async () => {
+        process.env.MCP_WIDGET_DOMAIN = 'https://neurocann.app';
         const read = await call(rpc('resources/read', { uri: WIDGET_URI }));
         const [content] = read.json.result.contents;
-        expect(content._meta.ui.domain).toBe('https://widgets.neurocann.app');
-        expect(content._meta['openai/widgetDomain']).toBe('https://widgets.neurocann.app');
+        expect(content._meta.ui.domain).toBe('https://neurocann.app');
+        expect(content._meta['openai/widgetDomain']).toBe('https://neurocann.app');
+    });
+
+    // MCP 2026-07-28 CacheableResult (SEP-2549). ChatGPT's resource loader rejects a
+    // resources/read result without ttlMs + cacheScope even on an older negotiated version.
+    it('carries ttlMs and cacheScope on every cacheable result', async () => {
+        const read = await call(rpc('resources/read', { uri: WIDGET_URI }));
+        expect(read.json.result).toMatchObject({ ttlMs: 3_600_000, cacheScope: 'public' });
+        expect(read.json.result.contents).toHaveLength(1);
+
+        for (const method of ['resources/list', 'resources/templates/list', 'prompts/list']) {
+            const res = await call(rpc(method));
+            expect(res.json.result, method).toMatchObject({ ttlMs: 0, cacheScope: 'public' });
+        }
+
+        const anonymousTools = await call(rpc('tools/list'));
+        expect(anonymousTools.json.result).toMatchObject({ ttlMs: 0, cacheScope: 'public' });
+
+        const key = installApiKey(['read']);
+        const scopedTools = await call(rpc('tools/list'), { authorization: `Bearer ${key}` });
+        expect(scopedTools.json.result).toMatchObject({ ttlMs: 0, cacheScope: 'private' });
+        // The anonymous catalogue is the full one; a read-only key hides write tools, hence 'private'.
+        expect(scopedTools.json.result.tools.length).toBeLessThan(anonymousTools.json.result.tools.length);
+
+        // Negotiating down from 2026-07-28 does not change the answer.
+        const init = await call(rpc('initialize', { protocolVersion: '2026-07-28' }));
+        expect(init.json.result.protocolVersion).toBe('2025-06-18');
     });
 
     it('returns the MCP resource-not-found error for unknown URIs', async () => {

@@ -31,9 +31,17 @@ import { captureError } from './utils/sentry';
  * See docs/llm-plugin.md.
  */
 
-const SERVER_INFO = { name: 'neurocann', title: 'NeuroCann', version: '1.2.0' };
+const SERVER_INFO = { name: 'neurocann', title: 'NeuroCann', version: '1.2.1' };
+// 2026-07-28 is deliberately absent: it drops the initialize handshake and ping,
+// requires server/discover, per-request _meta protocol versions, Mcp-Method /
+// Mcp-Name headers and resultType on every result. Only its CacheableResult
+// fields are emitted (see cacheable()), because ChatGPT validates resources/read
+// against that schema even after negotiating an older version.
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+/** The widget URI is versioned (`-v1`), so a served document can be cached for a while. */
+const RESOURCE_READ_TTL_MS = 3_600_000;
 
 const SERVER_INSTRUCTIONS = `NeuroCann is a cannabis cultivation and extraction operations platform. Weights are grams unless a unit is given.
 
@@ -70,6 +78,20 @@ function rpcResult(id: JsonRpcId, result: unknown) {
 
 function rpcError(id: JsonRpcId, code: number, message: string, data?: unknown) {
     return { jsonrpc: '2.0' as const, id, error: { code, message, ...(data !== undefined ? { data } : {}) } };
+}
+
+type CacheScope = 'public' | 'private';
+
+/**
+ * MCP 2026-07-28 `CacheableResult` (SEP-2549): `tools/list`, `prompts/list`,
+ * `resources/list`, `resources/templates/list` and `resources/read` results
+ * must carry a freshness hint and a cache scope. ChatGPT's resource loader
+ * rejects a `resources/read` result without them ("could not render this
+ * result"), whatever protocol version was negotiated; older clients ignore
+ * the extra fields. `ttlMs: 0` means "immediately stale", i.e. re-fetch at will.
+ */
+function cacheable<T extends object>(result: T, cacheScope: CacheScope, ttlMs = 0): T & { ttlMs: number; cacheScope: CacheScope } {
+    return { ...result, ttlMs, cacheScope };
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -213,7 +235,8 @@ async function dispatch(scope: RequestScope, msg: JsonRpcRequest): Promise<Recor
             return rpcResult(id, {});
 
         case 'tools/list':
-            return rpcResult(id, { tools: listTools(scope.ctx ? scope.ctx.scopes : null) });
+            // The list depends on the caller's scopes, so an authenticated answer must not be shared.
+            return rpcResult(id, cacheable({ tools: listTools(scope.ctx ? scope.ctx.scopes : null) }, scope.ctx ? 'private' : 'public'));
 
         case 'tools/call':
             try {
@@ -225,20 +248,20 @@ async function dispatch(scope: RequestScope, msg: JsonRpcRequest): Promise<Recor
 
         // UI resources (MCP Apps) are static HTML, so they are readable anonymously.
         case 'resources/list':
-            return rpcResult(id, { resources: listWidgetResources() });
+            return rpcResult(id, cacheable({ resources: listWidgetResources() }, 'public'));
         case 'resources/read': {
             const uri = msg.params?.uri;
             if (typeof uri !== 'string') return rpcError(id, INVALID_PARAMS, 'resources/read requires a resource "uri"');
             const resource = readWidgetResource(uri);
             if (!resource) return rpcError(id, RESOURCE_NOT_FOUND, `Resource not found: ${uri}`, { uri });
-            return rpcResult(id, resource);
+            return rpcResult(id, cacheable(resource, 'public', RESOURCE_READ_TTL_MS));
         }
 
         // Advertised-but-empty capabilities and lifecycle notifications.
         case 'resources/templates/list':
-            return rpcResult(id, { resourceTemplates: [] });
+            return rpcResult(id, cacheable({ resourceTemplates: [] }, 'public'));
         case 'prompts/list':
-            return rpcResult(id, { prompts: [] });
+            return rpcResult(id, cacheable({ prompts: [] }, 'public'));
 
         default:
             if (isNotification) return null;
