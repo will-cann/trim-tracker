@@ -2,6 +2,7 @@ import type { RoomLayout, PlantHealthEvent, PlantHealthPhoto, PlantHealthSuggest
 import type { MetrcSyncStartResponse, MetrcSyncStatus } from '../../shared/manifest/metrcSync';
 import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStatus, MetrcConnectRequest } from '../../shared/manifest/metrcConnection';
 import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
+import type { CreateSopRequest, ImportSopRequest, ImportSopResponse, PublishSopRequest, SopDetail, SopResponse, SopSummary, SopsListResponse, UpdateSopRequest } from '../../shared/sop/types';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey, UserProfile, UpdateProfilePayload } from '../types/definitions';
 
 const API_BASE = '/.netlify/functions';
@@ -36,7 +37,7 @@ export const AI_USAGE_EVENT = 'neurocann:ai-usage';
  * here: its streaming reply settles when the stream ends, so `aiParse` fires
  * the event itself.
  */
-const METERED_FUNCTIONS = new Set(['generate-report', 'parse-room-schematic', 'parse-vendor-menu', 'match-products-ai', 'deepgram-token']);
+const METERED_FUNCTIONS = new Set(['generate-report', 'parse-room-schematic', 'parse-vendor-menu', 'match-products-ai', 'deepgram-token', 'import-sop']);
 
 const functionName = (url: string): string => url.split('?')[0].split('/').pop() ?? '';
 
@@ -1674,6 +1675,75 @@ export const deleteProcessTemplate = async (id: string): Promise<void> => {
     if (!response.ok) throw new Error('Failed to delete process template');
 };
 
+// ── SOPs v2 ────────────────────────────────────────────────────────────────
+
+/** Reads the server's error sentence so the builder can show it as-is. */
+const sopError = async (response: Response, fallback: string): Promise<Error> => {
+    const body = await response.json().catch(() => ({})) as { error?: string; problems?: string[] };
+    const err = new Error(body.error || fallback) as Error & { status?: number; problems?: string[] };
+    err.status = response.status;
+    if (body.problems) err.problems = body.problems;
+    return err;
+};
+
+export const getSops = async (includeArchived = false): Promise<SopSummary[]> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops${includeArchived ? '?includeArchived=1' : ''}`);
+    if (!response.ok) throw await sopError(response, 'Failed to load SOPs');
+    return ((await response.json()) as SopsListResponse).sops;
+};
+
+export const getSop = async (id: string): Promise<SopDetail> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops?id=${encodeURIComponent(id)}`);
+    if (!response.ok) throw await sopError(response, 'Failed to load SOP');
+    return ((await response.json()) as SopResponse).sop;
+};
+
+export const createSop = async (data: CreateSopRequest): Promise<SopDetail> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) throw await sopError(response, 'Failed to create SOP');
+    return ((await response.json()) as SopResponse).sop;
+};
+
+export const updateSop = async (data: UpdateSopRequest): Promise<SopDetail> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) throw await sopError(response, 'Failed to save SOP');
+    return ((await response.json()) as SopResponse).sop;
+};
+
+export const publishSop = async (data: PublishSopRequest): Promise<SopDetail> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops?action=publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) throw await sopError(response, 'Failed to publish SOP');
+    return ((await response.json()) as SopResponse).sop;
+};
+
+export const archiveSop = async (id: string): Promise<SopDetail> => {
+    const response = await fetchWithAuth(`${API_BASE}/sops?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!response.ok) throw await sopError(response, 'Failed to archive SOP');
+    return ((await response.json()) as SopResponse).sop;
+};
+
+export const importSop = async (data: ImportSopRequest): Promise<ImportSopResponse> => {
+    const response = await fetchWithAuth(`${API_BASE}/import-sop`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+    if (!response.ok) throw await sopError(response, 'Could not read that document');
+    return await response.json();
+};
+
 // ── Extraction Runs ─────────────────────────────────────────────────────────
 
 export const getExtractionRuns = async (status?: string): Promise<any[]> => {
@@ -2554,6 +2624,14 @@ export const apiService = {
     getProcessTemplates,
     saveProcessTemplate,
     deleteProcessTemplate,
+    // SOPs v2
+    getSops,
+    getSop,
+    createSop,
+    updateSop,
+    publishSop,
+    archiveSop,
+    importSop,
     // Extraction runs
     getExtractionRuns,
     createExtractionRun,

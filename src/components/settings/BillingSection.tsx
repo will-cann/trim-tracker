@@ -52,6 +52,7 @@ const WORKFLOW_LABEL: Record<AiWorkflow, string> = {
     vendor_menu_parse: 'Vendor menus',
     inbound_menu_parse: 'Inbound email menus',
     voice_stt: 'Voice transcription',
+    sop_import: 'SOP import',
 };
 
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
