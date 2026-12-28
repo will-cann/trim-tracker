@@ -145,11 +145,11 @@ export const PricingPage: React.FC = () => {
         <section className="relative overflow-hidden">
           <div className="absolute top-0 right-0 w-[800px] h-[800px] -translate-y-1/3 translate-x-1/3 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(59,181,112,0.08) 0%, rgba(59,181,112,0) 65%)' }} />
           <div className="relative max-w-7xl mx-auto px-6 lg:px-8 pt-32 pb-20 lg:pt-40 lg:pb-28 grid lg:grid-cols-[1fr_1.05fr] gap-14 lg:gap-20 items-start">
-            <div>
+            <div className="min-w-0">
               <div className="text-emerald-600">
                 <Eyebrow accent="bg-emerald-500" label="Pricing" />
               </div>
-              <h1 className="text-5xl sm:text-6xl font-black text-gray-900 leading-[1.02] tracking-tight mb-6">
+              <h1 className="text-5xl sm:text-6xl font-black text-gray-900 leading-[1.02] tracking-tight mb-6 hyphens-auto break-words">
                 One workspace.<br />Your whole crew.
               </h1>
               <p className="text-lg text-gray-500 leading-relaxed mb-8 max-w-md">
@@ -176,8 +176,8 @@ export const PricingPage: React.FC = () => {
             </div>
 
             {/* Calculator card */}
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-xl shadow-gray-900/5 p-6 sm:p-8" data-testid="pricing-calculator">
-              <div className="flex items-center justify-between gap-4 mb-6">
+            <div className="min-w-0 bg-white rounded-2xl border border-gray-100 shadow-xl shadow-gray-900/5 p-6 sm:p-8" data-testid="pricing-calculator">
+              <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <h2 className="text-lg font-black text-gray-900 tracking-tight">Build your plan</h2>
                 <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-xs font-bold" role="radiogroup" aria-label="Billing interval">
                   <button

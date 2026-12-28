@@ -568,7 +568,7 @@ const ShowcasePanel: React.FC<{ children: React.ReactNode; label: string; accent
       <div className={`w-1.5 h-1.5 rounded-full ${accent}`} />
       <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{label}</span>
     </div>
-    <div className="p-5">{children}</div>
+    <div className="p-5 overflow-x-auto">{children}</div>
   </div>
 );
 
@@ -695,7 +695,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto relative">
           <div className="grid lg:grid-cols-2 gap-12 lg:gap-8 items-center">
             {/* Hero copy renders at full opacity on first paint; only the demo panel animates in. */}
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-0.5 bg-emerald-500 rounded-full" />
                 <p className="text-xs font-bold tracking-[0.2em] uppercase text-emerald-600">
@@ -738,7 +738,7 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div
-              className="flex justify-center lg:justify-end"
+              className="min-w-0 flex justify-center lg:justify-end"
               style={{ animation: 'heroFadeIn 0.7s cubic-bezier(0.16,1,0.3,1) both' }}
             >
               <AIChatDemo />
@@ -820,7 +820,7 @@ export const LandingPage: React.FC = () => {
                 ))}
               </ul>
             </Reveal>
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 min-w-0 space-y-4">
               <Reveal delay={100} direction="right">
                 <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {[
@@ -1158,7 +1158,7 @@ export const LandingPage: React.FC = () => {
       {/* ═══════════════════ FAQ + ROADMAP ═══════════════════ */}
       <section id="faq" className="py-20 lg:py-28 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-12 lg:gap-16">
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0">
             <Reveal>
               <div className="text-violet-600">
                 <Eyebrow accent="bg-violet-500" label="Questions" />

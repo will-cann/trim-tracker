@@ -30,10 +30,14 @@ export const Reveal: React.FC<{
 }> = ({ children, className = '', delay = 0, direction = 'up' }) => {
   const { ref, visible } = useReveal<HTMLDivElement>();
   const transforms = { up: 'translateY(40px)', left: 'translateX(-40px)', right: 'translateX(40px)' };
+  // Reveal usually sits in a `grid lg:grid-cols-*` that is a single column on
+  // phones. Grid items default to min-width:auto, so a wide mock panel would
+  // stretch the column past the viewport and drag the copy with it; min-w-0
+  // keeps the column at the container width (the panel clips or scrolls).
   return (
     <div
       ref={ref}
-      className={className}
+      className={`min-w-0 ${className}`}
       style={{
         opacity: visible ? 1 : 0,
         transform: visible ? 'none' : transforms[direction],

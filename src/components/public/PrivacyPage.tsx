@@ -82,21 +82,25 @@ const SECTIONS: LegalSection[] = [
         <p className={c.p}>
           We do not sell personal information, and we do not share it for cross-context behavioural advertising. We share data only with the service providers below, who process it on our behalf and under contract; with a successor if we are acquired or merge (we will tell you first); and when required by law, a court order or to protect rights and safety.
         </p>
+        {/* Stacks one provider per block on phones (incl. Safari page zoom); a table from `sm` up. */}
         <div className="overflow-x-auto mb-4 rounded-xl border border-gray-200">
           <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wide text-gray-500">
+            <thead className="hidden sm:table-header-group bg-gray-50 text-xs font-bold uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="px-4 py-3">Provider</th>
                 <th className="px-4 py-3">Purpose</th>
                 <th className="px-4 py-3">Data involved</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-600">
+            <tbody className="block sm:table-row-group divide-y divide-gray-100 text-gray-600">
               {PROCESSORS.map((p) => (
-                <tr key={p.name} className="align-top">
-                  <td className="px-4 py-3 font-bold text-gray-900 whitespace-nowrap">{p.name}</td>
-                  <td className="px-4 py-3">{p.purpose}</td>
-                  <td className="px-4 py-3">{p.data}</td>
+                <tr key={p.name} className="block sm:table-row px-4 py-3 sm:p-0 align-top">
+                  <td className="block sm:table-cell sm:px-4 sm:py-3 font-bold text-gray-900 sm:whitespace-nowrap">{p.name}</td>
+                  <td className="block sm:table-cell sm:px-4 sm:py-3">{p.purpose}</td>
+                  <td className="block sm:table-cell sm:px-4 sm:py-3 mt-1 sm:mt-0 text-gray-500 sm:text-gray-600">
+                    <span className="sm:hidden text-xs font-bold uppercase tracking-wide text-gray-400">Data: </span>
+                    {p.data}
+                  </td>
                 </tr>
               ))}
             </tbody>

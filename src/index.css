@@ -17606,3 +17606,26 @@ select.settings-inline-input {
   /* Avoid floating chat FAB covering the mobile room-map bottom bar and bench rows. */
   body:has(.pm-mobile-bar) .chatpanel-fab { display: none; }
 }
+
+/* Public site nav: drop the wordmark when the bar is narrower than ~19rem so the
+   sign-in and trial buttons stay on screen under Safari page zoom (viewport can be
+   ~230 CSS px) or a larger root font size. Container query so rem tracks the root. */
+.public-nav { container-type: inline-size; }
+@container (max-width: 19rem) {
+  .public-nav-wordmark { display: none; }
+}
+
+/* ============================================================================
+   TOUCH DEVICES — iOS Safari zooms the whole page when a focused control's
+   font-size is under 16px, which reads as "the page resized" on an iPhone.
+   Lift the small type utilities and app input classes on form controls to at
+   least 1rem (still scales with the root font size). Larger inputs (weight
+   entry, hero textarea) are not listed and keep their size.
+   ============================================================================ */
+@media (hover: none) and (pointer: coarse) {
+  :root :is(input, select, textarea):is(.text-xs, .text-sm, .text-micro, .text-label, .text-body),
+  :root :is(.chatpanel-textarea, .field-input),
+  :root :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):not([class]) {
+    font-size: max(1rem, 1em);
+  }
+}
