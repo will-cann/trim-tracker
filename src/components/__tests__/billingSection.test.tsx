@@ -97,6 +97,10 @@ describe('trialing', () => {
     expect(screen.getByText('11 days left')).toBeTruthy();
     expect(screen.getByTestId('credits-available').textContent).toBe('380');
     expect(await screen.findByText('Chat')).toBeTruthy(); // usage by workflow
+    // "This period" is the trial itself (ends in 11 days → started 3 days ago), not a rolling 30-day window.
+    const [from, to] = api.getCreditUsage.mock.calls[0];
+    expect(to).toBe(base.trialEndsAt);
+    expect(Math.round((Date.parse(to) - Date.parse(from)) / 86400_000)).toBe(14);
 
     fireEvent.change(screen.getByLabelText('Metrc writer seats'), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Billing'), { target: { value: 'workspace_annual' } });
@@ -157,6 +161,7 @@ describe('active', () => {
     expect(screen.getByText(/Purchased 2,500/)).toBeTruthy();
     expect(await screen.findByText('NC-0001')).toBeTruthy();
     expect(screen.getByRole('link', { name: /View/ }).getAttribute('href')).toBe('https://invoice.stripe.com/i/x');
+    expect(api.getCreditUsage).toHaveBeenCalledWith('2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z'); // the Stripe period
     expect(screen.queryByRole('button', { name: /Activate workspace/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Manage billing/ }));
