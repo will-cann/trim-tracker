@@ -85,9 +85,16 @@ text-only until there is a linked-account audience to design for.
   accent, no logo, auto-height with no internal scrolling, at most two actions.
 - The widget makes **no network requests**, so the CSP is empty
   (`connectDomains: [], resourceDomains: []`); `openai/widgetCSP.redirect_domains` allows
-  `APP_PUBLIC_URL` for the host-vetted link. Set `MCP_WIDGET_DOMAIN` (e.g.
-  `https://widgets.neurocann.app`) before submission — ChatGPT requires a dedicated origin
-  per plugin with UI and it is emitted as `_meta.ui.domain` / `openai/widgetDomain` only when set.
+  `APP_PUBLIC_URL` for the host-vetted link. Set `MCP_WIDGET_DOMAIN=https://neurocann.app`
+  before submission — it is emitted as `_meta.ui.domain` / `openai/widgetDomain` only when set.
+  ChatGPT uses it for "Open in app" and link handling and requires it for a plugin with UI;
+  since the December 2026 origin migration it no longer selects the widget sandbox origin
+  (that is derived from the MCP server URL), so it is the app's own domain, not a dedicated
+  widget host.
+- `resources/read`, `tools/list`, `resources/list`, `resources/templates/list` and
+  `prompts/list` results carry MCP 2026-07-28's `ttlMs` / `cacheScope` (`CacheableResult`).
+  ChatGPT validates `resources/read` against that schema regardless of the negotiated
+  protocol version and shows "could not render this result" without them.
 - The URI is the host's cache key: bump `-v1` for any change that older results in
   transcripts could not render. Backward-compatible edits ship under the same URI (ChatGPT
   may cache up to an hour).
@@ -147,7 +154,7 @@ policy + terms URLs, test prompts/responses, and a **demo account without MFA** 
 sample data (the Green Valley seed is a good basis). Domain verification asks for a token
 at `https://neurocann.app/.well-known/openai-apps-challenge` — drop the file in
 `public/.well-known/`. The planner card's CSP is declared on the resource (see "Inline
-planner card"); set `MCP_WIDGET_DOMAIN` to the dedicated widget origin first. Keep tool
+planner card"); set `MCP_WIDGET_DOMAIN` to the app domain first. Keep tool
 descriptions factual; the guidelines reject "prefer this app" language.
 
 Being accepted is what makes NeuroCann appear in ChatGPT's app suggestions when users ask
