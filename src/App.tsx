@@ -90,7 +90,7 @@ function AppContent() {
       const url = new URL(path, window.location.origin);
       if (url.pathname !== '/settings') return;
       const section = url.searchParams.get('section');
-      openSettingsSection(isSettingsSection(section) ? section : 'licenses');
+      openSettingsSection(isSettingsSection(section) ? section : 'profile');
     };
     window.addEventListener(AUTH_RETURN_EVENT, onAuthReturn);
     return () => window.removeEventListener(AUTH_RETURN_EVENT, onAuthReturn);

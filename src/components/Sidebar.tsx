@@ -1,7 +1,9 @@
 import React from 'react';
-import { BarChart3, Sprout, LogOut, User as UserIcon, Scissors, Settings, ClipboardList, Map, Package, FlaskConical, BookOpen, ShoppingCart, Warehouse, ScanBarcode } from 'lucide-react';
+import { BarChart3, Sprout, LogOut, Scissors, Settings, ClipboardList, Map, Package, FlaskConical, BookOpen, ShoppingCart, Warehouse, ScanBarcode } from 'lucide-react';
 import { ff } from '../utils/featureFlags';
 import { useAuth } from '../contexts/authContext';
+import { UserAvatar } from './ui/UserAvatar';
+import { requestSettingsSection } from './settings/SettingsNav';
 import logo from '../assets/logo.png';
 
 type ViewType = 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map' | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list';
@@ -141,16 +143,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="sidebar-label">Settings</span>
                 </button>
                 {user && (
-                    <div
+                    <button
+                        type="button"
                         className="sidebar-rail-avatar"
-                        title={user.name || user.email || 'User'}
+                        title={[user.name || user.email || 'User', user.title, user.companyName].filter(Boolean).join(' · ')}
+                        aria-label="Your profile"
+                        onClick={() => {
+                            requestSettingsSection('profile');
+                            onViewChange('settings');
+                        }}
                     >
-                        {user.picture ? (
-                            <img src={user.picture} alt="" className="w-full h-full object-cover rounded-full" />
-                        ) : (
-                            <UserIcon size={16} />
-                        )}
-                    </div>
+                        <UserAvatar name={user.name} email={user.email} picture={user.picture} size={32} />
+                    </button>
                 )}
                 <button
                     className="sidebar-rail-btn"

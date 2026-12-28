@@ -1248,3 +1248,33 @@ export interface ContactThread {
   lastInboundAt?: string | null;
   messages?: ContactMessage[];
 }
+
+// ============================================================================
+// USER PROFILE (Settings → Profile; netlify/functions/manage-profile.ts)
+// ============================================================================
+
+export interface UserProfile {
+  userId: string;
+  email: string;
+  /** Name as Auth0 reports it; the fallback when `displayName` is unset. */
+  name: string | null;
+  displayName: string | null;
+  title: string | null;
+  /** Signed, expiring URL of the picture stored in NeuroCann; null when none (fall back to Auth0's picture). */
+  avatarUrl: string | null;
+  role: string;
+  company: { id: string; name: string };
+  /** Director / admin may rename the company. */
+  canEditCompany: boolean;
+  /** False until migration 076 has run; the form is then read-only. */
+  editable: boolean;
+}
+
+export interface UpdateProfilePayload {
+  /** Empty string or null clears the field. */
+  displayName?: string | null;
+  title?: string | null;
+  companyName?: string;
+  /** New picture (downsized client-side, see `prepareAvatar`), or null to remove it. */
+  avatar?: { mediaType: string; data: string; width?: number | null; height?: number | null } | null;
+}
