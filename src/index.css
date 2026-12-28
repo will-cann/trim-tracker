@@ -17628,6 +17628,88 @@ select.settings-inline-input {
 .pm-quicklog-step { display: flex; flex-direction: column; }
 .pm-quicklog-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .pm-quicklog-footer { display: flex; align-items: center; gap: 8px; }
+
+/* Metrc tag scanner / cell finder */
+.pm-mode-toggle {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  padding: 3px; margin-bottom: 12px; border-radius: 10px;
+  background: #f3f4f6; border: 1px solid #e5e7eb;
+}
+.pm-mode-toggle-btn {
+  min-height: 44px; padding: 0 10px; border-radius: 8px; border: none;
+  background: transparent; color: #4b5563;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+  white-space: nowrap; min-width: 0;
+}
+.pm-mode-toggle-btn.active {
+  background: #111827; color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.pm-scan-toolbar-btn {
+  width: 100%; min-height: 44px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid #111827; background: #111827; color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 0.875rem; font-weight: 600; cursor: pointer;
+}
+.pm-tag-finder { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pm-tag-camera-wrap { width: 100%; max-width: 100%; overflow: hidden; }
+.pm-tag-form { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.pm-tag-input-wrap { position: relative; flex: 1; min-width: 0; }
+.pm-tag-input-icon {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  color: #6b7280; pointer-events: none;
+}
+.pm-tag-input {
+  width: 100%; min-width: 0; min-height: 46px; padding-left: 38px; padding-right: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9375rem; letter-spacing: 0.02em; text-transform: uppercase;
+}
+.pm-tag-input::placeholder {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  text-transform: none; letter-spacing: normal; color: #9ca3af;
+}
+.pm-tag-submit {
+  flex-shrink: 0; min-height: 46px; min-width: 68px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.875rem; font-weight: 600;
+}
+.pm-tag-helper-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap;
+}
+.pm-tag-hint { font-size: 0.75rem; color: #6b7280; line-height: 1.35; flex: 1; min-width: 0; }
+.pm-tag-cam-toggle {
+  flex-shrink: 0; min-height: 44px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid #e5e7eb; background: #fff; color: #374151;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.pm-tag-notice {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px; border-radius: 10px; font-size: 0.8125rem; line-height: 1.4;
+  word-break: break-word;
+}
+.pm-tag-notice--info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+.pm-tag-notice--warn { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.pm-tag-notice--error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.pm-tag-notice--success {
+  background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;
+  align-items: center; font-weight: 600;
+}
+.pm-tag-notice-text { margin: 0; }
+.pm-tag-inline-link {
+  background: none; border: none; padding: 6px 0; min-height: 44px;
+  color: inherit; font-size: 0.8125rem; font-weight: 700; text-decoration: underline;
+  cursor: pointer; display: inline-flex; align-items: center;
+}
+.pm-tag-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pm-tag-action-btn {
+  min-height: 44px; padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 0.8125rem; font-weight: 600;
+}
+.pm-tag-ambiguous { display: flex; flex-direction: column; gap: 6px; }
 .pm-search-wrap { position: relative; }
 .pm-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9ca3af; pointer-events: none; }
 .pm-search-input { width: 100%; min-height: 44px; padding-left: 36px; }

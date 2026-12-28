@@ -58,15 +58,4 @@ export function wedgeScan(state: OrderState, raw: string, activeLineId: string |
   }
 }
 
-/**
- * Keyboard-wedge scanners type the whole barcode in one burst and usually
- * finish with Enter or Tab. Treat a buffer as a finished scan when it is a
- * full 24-char tag, or when a suffix key arrives.
- */
-export const WEDGE_SUFFIX_KEYS = new Set(['Enter', 'Tab'])
-
-export function isEditableTarget(el: EventTarget | null): boolean {
-  if (!(el instanceof HTMLElement)) return false
-  const tag = el.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
-}
+export { WEDGE_SUFFIX_KEYS, isEditableTarget } from '../../lib/wedge'

@@ -7,6 +7,7 @@ import { scoreHotspots } from '../../../shared/plantMap/hotspots';
 import type { HotspotEventInput } from '../../../shared/plantMap/hotspots';
 import { planMoves } from '../../../shared/plantMap/movePlanner';
 import type { PlannerPlant, PlannerRoom, MovePlan } from '../../../shared/plantMap/movePlanner';
+import { parseTagQuery } from '../../../shared/plantMap/tagMatch';
 
 export function toIso(v: unknown): string {
     if (v instanceof Date) return v.toISOString();
@@ -337,5 +338,153 @@ export async function buildHotspotSummary(companyId: string, opts: HotspotSummar
             inWindow: events.filter(inWindow).length,
             plantsWithActive,
         },
+    };
+}
+
+export interface PlantTagLookupMatchRow {
+    roomId: string | null;
+    roomName: string | null;
+    plant: {
+        id: string;
+        label: string;
+        strainName: string;
+        growthPhase: 'vegetative' | 'flowering';
+        row: number | null;
+        col: number | null;
+        plantHealth: number;
+        contaminants: string[];
+        floweringDate: string | null;
+        targetHarvestDate: string | null;
+        vegetativeDate: string | null;
+        tag: string | null;
+        feedProfile: string | null;
+        floweringDays: number | null;
+        stretchTrait: string | null;
+        activeIssues: ActiveIssue[];
+    };
+}
+
+export interface PlantTagLookupResponse {
+    query: string;
+    queryKind: 'full' | 'suffix' | 'invalid';
+    matches: PlantTagLookupMatchRow[];
+}
+
+/**
+ * Cross-room Metrc tag lookup for live (vegetative / flowering) plants in one
+ * company. Matches both manually assigned tags (`plants.tag`, `tags.tag_number`)
+ * and Metrc-synced plants whose tag is stored in `plants.label`.
+ */
+export async function findPlantsByTag(companyId: string, rawTag: string): Promise<PlantTagLookupResponse> {
+    const parsed = parseTagQuery(rawTag);
+    if (parsed.kind === 'empty' || parsed.kind === 'invalid') {
+        return { query: parsed.value, queryKind: 'invalid', matches: [] };
+    }
+
+    const { rows: rawRows } = parsed.kind === 'full'
+        ? await sql`
+            SELECT
+                p.id, p.label, p.strain_name, p.room_id, r.name AS room_name, p.growth_phase,
+                p.position_row, p.position_col, p.plant_health, p.contaminants,
+                p.vegetative_date::text AS vegetative_date,
+                p.flowering_date::text AS flowering_date,
+                p.target_harvest_date::text AS target_harvest_date,
+                COALESCE(p.tag, t.tag_number) AS tag,
+                s.feed_profile, s.default_flowering_days, s.stretch_trait
+            FROM plants p
+            LEFT JOIN rooms r ON r.id = p.room_id AND r.company_id = p.company_id
+            LEFT JOIN tags t ON t.assigned_to_plant_id = p.id AND t.status = 'assigned' AND t.company_id = p.company_id
+            LEFT JOIN strains s ON s.company_id = p.company_id AND LOWER(s.name) = LOWER(p.strain_name)
+            WHERE p.company_id = ${companyId}
+              AND p.growth_phase IN ('vegetative', 'flowering')
+              AND (
+                  UPPER(REGEXP_REPLACE(COALESCE(p.tag, ''), '[^0-9A-Za-z]', '', 'g')) = ${parsed.value}
+                  OR UPPER(REGEXP_REPLACE(COALESCE(p.label, ''), '[^0-9A-Za-z]', '', 'g')) = ${parsed.value}
+                  OR UPPER(REGEXP_REPLACE(COALESCE(t.tag_number, ''), '[^0-9A-Za-z]', '', 'g')) = ${parsed.value}
+              )
+            ORDER BY r.name NULLS LAST, p.position_row NULLS LAST, p.position_col NULLS LAST, p.label
+            LIMIT 10
+        `
+        : await sql`
+            SELECT
+                p.id, p.label, p.strain_name, p.room_id, r.name AS room_name, p.growth_phase,
+                p.position_row, p.position_col, p.plant_health, p.contaminants,
+                p.vegetative_date::text AS vegetative_date,
+                p.flowering_date::text AS flowering_date,
+                p.target_harvest_date::text AS target_harvest_date,
+                COALESCE(p.tag, t.tag_number) AS tag,
+                s.feed_profile, s.default_flowering_days, s.stretch_trait
+            FROM plants p
+            LEFT JOIN rooms r ON r.id = p.room_id AND r.company_id = p.company_id
+            LEFT JOIN tags t ON t.assigned_to_plant_id = p.id AND t.status = 'assigned' AND t.company_id = p.company_id
+            LEFT JOIN strains s ON s.company_id = p.company_id AND LOWER(s.name) = LOWER(p.strain_name)
+            WHERE p.company_id = ${companyId}
+              AND p.growth_phase IN ('vegetative', 'flowering')
+              AND (
+                  UPPER(REGEXP_REPLACE(COALESCE(p.tag, ''), '[^0-9A-Za-z]', '', 'g')) LIKE ${`%${parsed.value}`}
+                  OR UPPER(REGEXP_REPLACE(COALESCE(p.label, ''), '[^0-9A-Za-z]', '', 'g')) LIKE ${`%${parsed.value}`}
+                  OR UPPER(REGEXP_REPLACE(COALESCE(t.tag_number, ''), '[^0-9A-Za-z]', '', 'g')) LIKE ${`%${parsed.value}`}
+              )
+            ORDER BY r.name NULLS LAST, p.position_row NULLS LAST, p.position_col NULLS LAST, p.label
+            LIMIT 10
+        `;
+
+    // Deduplicate in case multiple tag rows join to the same plant.
+    const seen = new Set<string>();
+    const plantRows = rawRows.filter((p: any) => {
+        if (seen.has(p.id)) return false;
+        seen.add(p.id);
+        return true;
+    });
+
+    const activeByPlant = new Map<string, ActiveIssue[]>();
+    if (plantRows.length > 0) {
+        const ids = plantRows.map((p: any) => p.id);
+        const { rows: eventRows } = await sql`
+            SELECT e.plant_id, e.contaminant, e.severity, e.observed_at
+            FROM plant_health_events e
+            WHERE e.company_id = ${companyId}
+              AND e.status = 'active'
+              AND e.plant_id = ANY(${ids}::uuid[])
+            ORDER BY e.observed_at DESC
+        `;
+        for (const e of eventRows) {
+            if (!e.plant_id) continue;
+            const list = activeByPlant.get(e.plant_id) ?? [];
+            const existing = list.find(i => i.contaminant === e.contaminant);
+            if (existing) {
+                if (e.severity > existing.severity) existing.severity = e.severity;
+            } else {
+                list.push({ contaminant: e.contaminant, severity: e.severity, observedAt: toIso(e.observed_at) });
+            }
+            activeByPlant.set(e.plant_id, list);
+        }
+    }
+
+    return {
+        query: parsed.value,
+        queryKind: parsed.kind,
+        matches: plantRows.map((p: any) => ({
+            roomId: p.room_id ?? null,
+            roomName: p.room_name ?? null,
+            plant: {
+                id: p.id,
+                label: p.label,
+                strainName: p.strain_name,
+                growthPhase: p.growth_phase,
+                row: p.position_row ?? null,
+                col: p.position_col ?? null,
+                plantHealth: p.plant_health,
+                contaminants: p.contaminants ?? [],
+                floweringDate: p.flowering_date ?? null,
+                targetHarvestDate: p.target_harvest_date ?? null,
+                vegetativeDate: p.vegetative_date ?? null,
+                tag: p.tag ?? null,
+                feedProfile: p.feed_profile ?? null,
+                floweringDays: p.default_flowering_days ?? null,
+                stretchTrait: p.stretch_trait ?? null,
+                activeIssues: activeByPlant.get(p.id) ?? [],
+            },
+        })),
     };
 }

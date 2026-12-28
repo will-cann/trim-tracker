@@ -29,6 +29,10 @@ export type { MoveSuggestion, MovePlan, SuggestionKind, SuggestionPriority, Cell
 export { floweringWeek, planMoves } from '../../shared/plantMap/movePlanner';
 export type { ParsedRoomSheet, SheetTable, SheetScore, SheetGrid } from '../../shared/plantMap/roomSheet';
 export { parseRoomWorkbook, ROT_SCORE_SCALE, rotScoreToSeverity, severityToRotScore, rotScoreLabel, defaultObservedAt, SHEET_DATE_TRUST_DAYS } from '../../shared/plantMap/roomSheet';
+export type { ParsedTagQuery, TaggablePlant, PlantTagMatchResult } from '../../shared/plantMap/tagMatch';
+export { parseTagQuery, plantTagCandidates, matchPlantByTag, formatPlantCell, formatFoundLocation, MIN_TAG_SUFFIX_DIGITS, MAX_TAG_SUFFIX_DIGITS } from '../../shared/plantMap/tagMatch';
+export type { TagParts } from '../../shared/metrcTag';
+export { TAG_PREFIX, TAG_HINT, TAG_SUFFIX_LEN, normalizeTag, isMetrcTag, extractTags, shortTag, splitTag } from '../../shared/metrcTag';
 
 export type PlantPhase = 'nursery' | 'vegetative' | 'flowering';
 
@@ -258,6 +262,18 @@ export type RoomLayoutMeta = {
   sections?: Array<{ name: string; rowStart: number; rowCount: number }>;
   colStartLabel?: string | null;
   colEndLabel?: string | null;
+};
+
+export type PlantTagLookupMatch = {
+  roomId: string | null;
+  roomName: string | null;
+  plant: MapPlant;
+};
+
+export type PlantTagLookupResult = {
+  query: string;
+  queryKind: 'full' | 'suffix' | 'invalid';
+  matches: PlantTagLookupMatch[];
 };
 
 export type RoomLayout = {

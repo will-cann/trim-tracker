@@ -173,6 +173,7 @@ const PlantChip: React.FC<{
     return (
         <button
             type="button"
+            data-plant-id={plant.id}
             className={classes.join(' ')}
             style={accent ? { borderLeftColor: accent } : undefined}
             onClick={onClick}
