@@ -1263,6 +1263,9 @@ export interface UserProfile {
   /** Signed, expiring URL of the picture stored in NeuroCann; null when none (fall back to Auth0's picture). */
   avatarUrl: string | null;
   role: string;
+  departments?: string[];
+  /** Absent before migration 077; null until the member chooses or skips. */
+  workPreferences?: import('../../shared/workspace').WorkPreferences | null;
   company: { id: string; name: string };
   /** Director / admin may rename the company. */
   canEditCompany: boolean;
@@ -1271,6 +1274,7 @@ export interface UserProfile {
 }
 
 export interface UpdateProfilePayload {
+  workPreferences?: import('../../shared/workspace').WorkPreferences;
   /** Empty string or null clears the field. */
   displayName?: string | null;
   title?: string | null;
