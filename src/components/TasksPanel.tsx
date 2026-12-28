@@ -16,6 +16,7 @@ import ResourceCalendar from './ui/ResourceCalendar';
 import { buildTasksSchedule } from './tasksCalendarAdapter';
 import { useAuth } from '../contexts/authContext';
 import { useTaskViews } from '../hooks/useTaskViews';
+import { savedWorkspace } from '../lib/workspace';
 
 export interface TeamMember {
     id: string;
@@ -878,8 +879,11 @@ export const TasksPanel = ({
     const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
     // ── Saved views ────────────────────────────────────────────────────────
-    const { user } = useAuth();
-    const currentUserName = teamMembers.find(m => m.userId === user?.id)?.name;
+    const { user, profile } = useAuth();
+    // Roster links use the database UUID, not the Auth0 subject.
+    const memberId = profile?.userId ?? user?.id;
+    const currentUserName = memberId ? teamMembers.find(m => m.userId === memberId)?.name : undefined;
+    const teamOverview = savedWorkspace(profile)?.focus === 'operations';
     const taskViews = useTaskViews({ currentUserName });
     const initialViewApplied = useRef(false);
 
@@ -899,16 +903,17 @@ export const TasksPanel = ({
         setSearchQuery('');
     };
 
-    // Auto-apply "My Tasks" on initial load
+    // Operations coordinates the whole shift; individual contributors start with their queue.
     useEffect(() => {
         if (initialViewApplied.current) return;
-        if (!user || teamMembers.length === 0) return;
+        if (!teamOverview && !currentUserName) return;
         initialViewApplied.current = true;
-        const myName = teamMembers.find(m => m.userId === user.id)?.name;
-        if (myName) {
-            onSetFilters({ assignees: [myName] });
+        if (teamOverview) {
+            onSetFilters(taskViews.applyView('__all_tasks__').filters);
+        } else if (currentUserName) {
+            onSetFilters({ assignees: [currentUserName] });
         }
-    }, [user, teamMembers, onSetFilters]);
+    }, [teamOverview, currentUserName, taskViews, onSetFilters]);
     const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const activeCategories = [...new Set(tasks.map(t => t.category))];
 

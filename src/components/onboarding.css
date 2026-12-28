@@ -1,0 +1,80 @@
+.onboarding {
+  --muted: #56645d;
+  --accent: #176941;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--card-bg);
+  color: var(--text-color);
+}
+.onboarding-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  width: min(100% - 40px, 960px);
+  margin-inline: auto;
+  padding-block: max(12px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
+}
+.onboarding-header, .onboarding-header span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.onboarding-header { justify-content: space-between; }
+.onboarding-header span { font-size: 1.125rem; font-weight: 900; letter-spacing: -.03em; }
+.onboarding-header img { width: 26px; height: 26px; object-fit: contain; }
+.onboarding-content {
+  width: min(100%, 440px);
+  margin: auto;
+  padding-block: 32px clamp(32px, 9vh, 96px);
+}
+.onboarding h1 {
+  font-size: clamp(2rem, 7.5vw, 2.625rem);
+  line-height: 1.1;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+  font-weight: 900;
+  outline: none;
+}
+.onboarding-picker { position: relative; margin-top: 24px; }
+.onboarding-picker select {
+  width: 100%;
+  appearance: none;
+  min-height: 56px;
+  padding: 12px 44px 12px 16px;
+  font-size: 1rem;
+  font-weight: 700;
+  background: var(--card-bg);
+  border: 1px solid #819087;
+  border-radius: var(--border-radius);
+  cursor: pointer;
+}
+.onboarding-picker svg {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+  pointer-events: none;
+}
+.onboarding p { margin-top: 12px; color: var(--muted); font-size: .9375rem; line-height: 1.45; }
+.onboarding [role=alert] { color: #a22b2a; font-weight: 700; }
+.onboarding button {
+  min-height: 44px;
+  font-size: .9375rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.onboarding-content button { width: 100%; margin-top: 8px; }
+.onboarding .onboarding-save {
+  margin-top: 20px;
+  padding: 14px;
+  color: var(--card-bg);
+  background: var(--accent);
+  border-radius: var(--border-radius);
+}
+.onboarding button:focus-visible, .onboarding select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.onboarding :disabled { cursor: wait; opacity: .65; }
+.onboarding button:not(.onboarding-save):hover { text-decoration: underline; }
+.onboarding-save:hover { background: #105332; }

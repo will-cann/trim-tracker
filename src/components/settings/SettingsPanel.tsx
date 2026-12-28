@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import type { License, Strain, TrimmerProfile, TagSettings } from '../../types/definitions';
+import type { License, Strain, TrimmerProfile, TagSettings, UserProfile } from '../../types/definitions';
 import type { Room } from '../../types/plantMap';
 import { apiService } from '../../services/apiService';
 import { CenteredSpinner } from '../Spinner';
@@ -23,9 +23,11 @@ import type { MetrcConnectionStatus } from '../../../shared/manifest/metrcConnec
 
 interface SettingsPanelProps {
     onViewChange?: (view: any) => void;
+    onPersonalize?: (profile: UserProfile) => void;
+    onLicensesChanged?: () => void;
 }
 
-export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) => {
+export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange, onPersonalize, onLicensesChanged }) => {
     // `/settings?section=billing` deep links and in-app requests pick the opening section.
     const [activeSection, setActiveSection] = useState<SettingsSection>(() => consumeRequestedSettingsSection() ?? 'profile');
     const [loading, setLoading] = useState(true);
@@ -108,7 +110,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
     }, [loadMetrcSync]);
 
     useEffect(() => {
-        Promise.all([loadLicenses(), loadStrains(), loadProfiles(), loadTagSettings(), loadRooms(), loadMetrcSync(), loadMetrcConnection()])
+        Promise.allSettled([loadLicenses(), loadStrains(), loadProfiles(), loadTagSettings(), loadRooms(), loadMetrcSync(), loadMetrcConnection()])
             .finally(() => setLoading(false));
     }, [loadLicenses, loadStrains, loadProfiles, loadTagSettings, loadRooms, loadMetrcSync, loadMetrcConnection]);
 
@@ -142,13 +144,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
     const renderSection = () => {
         switch (activeSection) {
             case 'profile':
-                return <ProfileSection />;
+                return <ProfileSection onPersonalize={onPersonalize} />;
             case 'licenses':
                 return (
                     <LicenseSection
                         licenses={licenses}
                         loading={false}
-                        onReload={loadLicenses}
+                        onReload={() => { void loadLicenses(); onLicensesChanged?.(); }}
                         onDelete={(id, name) => setDeleteTarget({ type: 'license', id, name })}
                     />
                 );
@@ -196,6 +198,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange }) =>
             case 'metrc-sync':
                 return (
                     <>
+                        {!metrcConnection && !metrcSync && <p role="status">Metrc is unavailable right now. You can continue without connecting.</p>}
                         {metrcConnection && <MetrcConnectionSection status={metrcConnection} onChange={handleMetrcConnectionChange} />}
                         {metrcSync && <MetrcSyncSection key={metrcSync.source ?? 'sync'} initialStatus={metrcSync} />}
                     </>

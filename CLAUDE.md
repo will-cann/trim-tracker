@@ -55,7 +55,9 @@ Single-page app with view-based navigation (no router). `App.tsx` manages all to
 
 **Key views:** `ai` (AIHome — conversational interface), `dashboard` (trim sessions), `harvests`, `harvest-day` (live weighing cockpit), `plant-map`, `packages`, `reports`, `tasks`, `settings`
 
-**Sidebar by role:** `Sidebar.tsx` holds the catalogue (icon + label + rule); `src/lib/navForRole.ts` decides who sees what from `user.role` (`admin` / `director` / `department_manager` / `technician`, as in `utils/auth.ts`) and `user.departments`. Directors and admins see everything; others are filtered by department / `minRole`; a technician whose only department is cultivation gets the short grow-floor rail `CULTIVATION_NAV` (Log issue, Plants, Tasks, Harvest day). Every view stays reachable regardless (e.g. `harvest-day` from Harvest); the rail only changes what is one tap away. Locally, `VITE_DEV_BYPASS_ROLE` / `VITE_DEV_BYPASS_DEPARTMENTS` try it as another role.
+**Sidebar by role:** `shared/workspace.ts` holds the navigation rules, `src/lib/workspace.ts` the icons, labels and prompts. `shared/rbac/navForRole.ts` (re-exported by `src/lib/navForRole.ts`) filters by the signed-in role and departments. Directors and admins see everything; a cultivation-only technician gets the short grow-floor rail (Log issue, Plants, Tasks, Harvest day). Locally, `VITE_DEV_BYPASS_ROLE` / `VITE_DEV_BYPASS_DEPARTMENTS` try it as another role.
+
+**Personal workspace:** Sign-in opens AI Home with one recommended workspace. `home` is a one-click shortcut, not a redirect. Settings deep links and reloading a member’s tab still work. `OnboardingWizard` is an optional editor opened only from Change or Settings → Profile. `manage-profile` stores `users.work_preferences` (migration 077): null for new members, `"skipped"` for existing members or explicit skips, or `{ focus, home }`. An absent field means the migration hasn't run. `inferWorkspace` uses departments, title and current work. Skipped accounts can see a confident suggestion without saving it or reordering their sidebar. Focus never grants permissions: recheck access and feature flags when computing shortcuts.
 
 **AI chat flow:** `AIHome` → `useAIChat` hook → calls `apiService.aiChat()` → Netlify Function `ai-parse` → Claude API. The AI returns `ProposedAction[]` which are previewed to the user, then executed via `actionExecutor.ts` calling the appropriate API endpoints.
 
@@ -238,7 +240,7 @@ named user who mutates Metrc, and prepaid credit packs. Money is integer cents; 
   fires once a metered AI call has settled, and on tab focus at most every 30 s — no polling; a `billing-status` 503
   `provisioning: true` from a just-created company is retried twice before it counts as an error), Settings → Billing (`BillingSection`; deep link
   `/settings?section=billing`, which `authContext` carries through the Auth0 callback), `TrialBanner`,
-  `OnboardingWizard`, `LowCreditPill` / `CreditTopUpCard` on the AI surfaces.
+  `LowCreditPill` / `CreditTopUpCard` on the AI surfaces.
 
 ### LLM Plugin (MCP server)
 

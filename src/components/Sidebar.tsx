@@ -1,20 +1,17 @@
 import React from 'react';
-import { BarChart3, Sprout, LogOut, Scissors, Settings, ClipboardList, Map, Package, FlaskConical, BookOpen, ShoppingCart, Warehouse, ScanBarcode, Scale, Stethoscope } from 'lucide-react';
-import { ff } from '../utils/featureFlags';
+import { LogOut, Settings, ScanBarcode, Stethoscope } from 'lucide-react';
+import { MODULES, railViews, savedWorkspace, type PersonalWorkspace } from '../lib/workspace';
+import type { HomeView } from '../../shared/workspace';
 import { useAuth } from '../contexts/authContext';
 import { UserAvatar } from './ui/UserAvatar';
 import { requestSettingsSection } from './settings/SettingsNav';
-import { navItemsForRole, normalizeRole, ROLE_LEVELS, type Department, type NavKey, type NavRule } from '../lib/navForRole';
+import { canQuickLogPlantIssue, normalizeRole, type Department } from '../lib/navForRole';
 import logo from '../assets/logo.png';
 
-type ViewType = 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map' | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list';
-
-interface NavItem extends NavRule {
-    icon: (color: string) => React.ReactNode;
-    label: string;
-}
+type ViewType = HomeView | 'settings' | 'team' | 'tag-list';
 
 interface SidebarProps {
+    workspace?: PersonalWorkspace | null;
     currentView: ViewType;
     onViewChange: (view: ViewType) => void;
     onNewConversation: () => void;
@@ -32,36 +29,25 @@ const SHOW_MANIFEST_PICKER = Boolean(import.meta.env.VITE_MANIFEST_DEPLOY_NAME);
 
 const LOG_ISSUE_COLOR = '#D97706';
 
-/** Catalogue in display order; `src/lib/navForRole.ts` decides who sees what. */
-const navItems: NavItem[] = [
-    { key: 'log-plant-issue', icon: (color) => <Stethoscope size={18} color={color} />, label: 'Log issue', dept: ['cultivation'] },
-    { key: 'plant-map', icon: (color) => <Map size={18} color={color} />, label: 'Plants', dept: ['cultivation'] },
-    { key: 'harvests', icon: (color) => <Sprout size={18} color={color} />, label: 'Harvest', dept: ['cultivation'] },
-    { key: 'harvest-day', icon: (color) => <Scale size={18} color={color} />, label: 'Harvest day', dept: ['cultivation'], cultivationOnly: true },
-    { key: 'dashboard', icon: (color) => <Scissors size={18} color={color} />, label: 'Trim', dept: ['trim'] },
-    { key: 'packages', icon: (color) => <Package size={18} color={color} />, label: 'Packages', dept: ['post_harvest', 'extraction', 'lab'] },
-    { key: 'extractions', icon: (color) => <FlaskConical size={18} color={color} />, label: 'Extraction', flag: ff.extractionWorkspace, dept: ['extraction'] },
-    { key: 'sops', icon: (color) => <BookOpen size={18} color={color} />, label: 'SOPs' },
-    { key: 'ordering', icon: (color) => <ShoppingCart size={18} color={color} />, label: 'Ordering', dept: ['procurement'], minRole: ROLE_LEVELS.department_manager },
-    { key: 'supplies', icon: (color) => <Warehouse size={18} color={color} />, label: 'Supplies' },
-    { key: 'tasks', icon: (color) => <ClipboardList size={18} color={color} />, label: 'Tasks' },
-    { key: 'reports', icon: (color) => <BarChart3 size={18} color={color} />, label: 'Reports', minRole: ROLE_LEVELS.department_manager },
-];
-
-const isView = (key: NavKey): key is ViewType => key !== 'log-plant-issue';
-
 export const Sidebar: React.FC<SidebarProps> = ({
+    workspace: suggestedWorkspace,
     currentView,
     onViewChange,
     onNewConversation,
     onLogPlantIssue,
     taskCount = 0,
 }) => {
-    const { user, logout } = useAuth();
-    const role = normalizeRole(user?.role);
-    const departments = (user?.departments ?? []) as Department[];
-    const visible = navItemsForRole(navItems, role, departments)
-        .filter(item => item.key !== 'log-plant-issue' || onLogPlantIssue);
+    const { user, logout, profile } = useAuth();
+    const workspace = suggestedWorkspace ?? savedWorkspace(profile);
+    const views = railViews(user ?? {}, workspace?.pins);
+    const quickLog = onLogPlantIssue && canQuickLogPlantIssue(normalizeRole(user?.role), (user?.departments ?? []) as Department[]) && (
+        <button type="button" className="sidebar-rail-btn sidebar-rail-btn-accent"
+            onClick={onLogPlantIssue} title="Log plant issue" aria-label="Log plant issue">
+            <Stethoscope size={18} color={LOG_ISSUE_COLOR} />
+            <span className="sidebar-label">Log issue</span>
+        </button>
+    );
+    const logFirst = !workspace || views.includes('harvest-day') || workspace.focus === 'cultivation';
 
     return (
         <div className="sidebar-rail">
@@ -79,33 +65,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Module icons */}
             <div className="sidebar-rail-nav">
-                {visible.map(({ key, icon, label }) => {
-                    if (!isView(key)) {
-                        return (
-                            <button
-                                key={key}
-                                type="button"
-                                className="sidebar-rail-btn sidebar-rail-btn-accent"
-                                onClick={onLogPlantIssue}
-                                title="Log plant issue"
-                                aria-label="Log plant issue"
-                            >
-                                {icon(LOG_ISSUE_COLOR)}
-                                <span className="sidebar-label">{label}</span>
-                            </button>
-                        );
-                    }
-                    const isActive = currentView === key;
+                {logFirst && quickLog}
+                {views.map((view, index) => {
+                    const { icon: Icon, label } = MODULES[view];
+                    const isActive = currentView === view;
                     return (
                         <button
-                            key={key}
-                            className={`sidebar-rail-btn ${isActive ? 'active' : ''}`}
-                            onClick={() => onViewChange(key)}
+                            key={view}
+                            className={`sidebar-rail-btn ${isActive ? 'active' : ''} ${index === workspace?.pins.length ? 'after-pins' : ''}`}
+                            onClick={() => onViewChange(view)}
+                            aria-current={isActive ? 'page' : undefined}
                             title={label}
                         >
                             <span className="relative">
-                                {icon(isActive ? '#3BB570' : '#959595')}
-                                {key === 'tasks' && taskCount > 0 && (
+                                <Icon size={18} color={isActive ? '#3BB570' : '#959595'} />
+                                {view === 'tasks' && taskCount > 0 && (
                                     <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[9px] font-bold min-w-[16px] h-4 flex items-center justify-center rounded-full px-1">
                                         {taskCount > 99 ? '99+' : taskCount}
                                     </span>
@@ -115,6 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </button>
                     );
                 })}
+                {!logFirst && quickLog}
                 {SHOW_MANIFEST_PICKER && (
                     <a className="sidebar-rail-btn" href="/manifest" title="Manifest picker">
                         <ScanBarcode size={18} color="#959595" />

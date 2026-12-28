@@ -17,10 +17,15 @@ import { useBilling } from '../contexts/BillingContext';
 import { LowCreditPill } from './billing/LowCreditPill';
 import { CreditTopUpCard } from './billing/CreditTopUpCard';
 import { requestSettingsSection } from './settings/SettingsNav';
+import type { PersonalWorkspace } from '../lib/workspace';
 import { preparePhoto, type PreparedPhoto } from '../lib/imagePrep';
 import type { TrimSession, TrimmerProfile, Harvest, ChatMessage, License, HumanTask, SpeechMode, ConversationSummary, ProposedAction } from '../types/definitions';
 
 interface AIHomeProps {
+    workspace?: PersonalWorkspace | null;
+    onOpenWorkspace?: () => void;
+    onPersonalize?: () => void;
+    canSetUpFacility?: boolean;
     conversationId: string | null;
     session: TrimSession | null;
     trimmerProfiles: TrimmerProfile[];
@@ -50,6 +55,10 @@ interface AIHomeProps {
 }
 
 export const AIHome: React.FC<AIHomeProps> = ({
+    workspace,
+    onOpenWorkspace,
+    onPersonalize,
+    canSetUpFacility,
     conversationId,
     session,
     trimmerProfiles,
@@ -81,6 +90,7 @@ export const AIHome: React.FC<AIHomeProps> = ({
     });
 
     useEffect(() => {
+        if (!canSetUpFacility) return;
         let cancelled = false;
         Promise.all([apiService.getStrains(), apiService.getRooms()]).then(([strains, rooms]) => {
             if (!cancelled) {
@@ -91,9 +101,9 @@ export const AIHome: React.FC<AIHomeProps> = ({
                     loading: false,
                 });
             }
-        });
+        }).catch(() => { /* Don't suggest setup when the facility could not be read. */ });
         return () => { cancelled = true; };
-    }, [licenses.length]);
+    }, [licenses.length, canSetUpFacility]);
 
     // ── Input state ──
     const [inputText, setInputText] = useState('');
@@ -614,9 +624,18 @@ export const AIHome: React.FC<AIHomeProps> = ({
                             onInputChange={setInputText}
                             onSubmit={handleSubmit}
                             onKeyDown={handleKeyDown}
-                            facilitySetup={facilitySetup}
-                            onNavigateToSettings={() => onViewChange?.('settings')}
                             onLogPlantIssue={onLogPlantIssue}
+                            workspace={workspace}
+                            onOpenWorkspace={onOpenWorkspace}
+                            onPersonalize={onPersonalize}
+                            session={session}
+                            harvests={harvests}
+                            plantMapSummary={plantMapSummary}
+                            facilitySetup={canSetUpFacility ? facilitySetup : undefined}
+                            onNavigateToSettings={section => {
+                                requestSettingsSection(section);
+                                onViewChange?.('settings');
+                            }}
                             licenses={licenses}
                             activeLicenseId={activeLicenseId ?? null}
                             onLicenseChange={onLicenseChange}
