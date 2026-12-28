@@ -33,6 +33,8 @@ import { SOPsDashboard } from './components/SOPs/SOPsDashboard';
 import { OrderingDashboard } from './components/Ordering/OrderingDashboard';
 import { SupplyDashboard } from './components/Supplies/SupplyDashboard';
 import { usePlantMapSummary } from './hooks/usePlantMapSummary';
+import { LogPlantIssueFlow } from './components/PlantMap/LogPlantIssueFlow';
+import { canQuickLogPlantIssue, normalizeRole, type Department } from './lib/navForRole';
 import logo from './assets/logo.png';
 
 type ViewType = 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map' | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list';
@@ -128,6 +130,15 @@ function AppContent() {
   } = useHumanTasks();
 
   const { summary: plantMapSummary, refetch: refetchPlantMap } = usePlantMapSummary();
+
+  // Quick "Log plant issue" flow (sidebar / AI home) — offered to anyone who can see the plant map.
+  const [logIssueOpen, setLogIssueOpen] = useState(false);
+  const canLogIssue = canQuickLogPlantIssue(normalizeRole(user?.role), (user?.departments ?? []) as Department[]);
+  const openLogIssue = useCallback(() => setLogIssueOpen(true), []);
+  const handleIssueLogged = useCallback(() => {
+    void refetchPlantMap();
+    setRefreshKey(k => k + 1);
+  }, [refetchPlantMap]);
 
   const handleCreateHumanTasks = useCallback(async (tasks: Array<{ title: string; description?: string; priority: string; category: string; dueDate?: string; assignee?: string; location?: string; onCompleteAction?: { type: string; data: Record<string, any> } }>) => {
     await addHumanTasks(tasks.map(t => ({
@@ -355,8 +366,12 @@ function AppContent() {
         currentView={currentView}
         onViewChange={handleViewChange}
         onNewConversation={handleNewConversation}
+        onLogPlantIssue={canLogIssue ? openLogIssue : undefined}
         taskCount={taskPendingCount}
       />
+      {canLogIssue && (
+        <LogPlantIssueFlow isOpen={logIssueOpen} onClose={() => setLogIssueOpen(false)} onLogged={handleIssueLogged} />
+      )}
       {AMBIENT_ENABLED && <AmbientHeaderIndicator onNavigateToAI={() => handleViewChange('ai')} />}
       <div className="main-content">
         <header className="app-header">
@@ -381,6 +396,7 @@ function AppContent() {
             activeLicenseId={activeLicenseId}
             onLicenseChange={setActiveLicenseId}
             onViewChange={handleViewChange}
+            onLogPlantIssue={canLogIssue ? openLogIssue : undefined}
             onCreateHumanTasks={handleCreateHumanTasks}
             onUpdateHumanTask={updateHumanTask}
             onDeleteHumanTask={deleteHumanTask}

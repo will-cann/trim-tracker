@@ -98,12 +98,15 @@ const DevBypassProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     // Declared after the token effect, so its fetch runs once the token is set.
     const { profile, applyProfile, refreshProfile } = useProfile(true);
 
+    // VITE_DEV_BYPASS_ROLE / VITE_DEV_BYPASS_DEPARTMENTS (comma list) try the
+    // role-based sidebar as someone other than the seed admin, e.g.
+    // `VITE_DEV_BYPASS_ROLE=technician VITE_DEV_BYPASS_DEPARTMENTS=cultivation`.
     const user: User = withProfile({
         id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
         email: 'admin@greenvalley.com',
         name: 'Sarah Martinez',
-        role: 'admin',
-        departments: [],
+        role: import.meta.env.VITE_DEV_BYPASS_ROLE || 'admin',
+        departments: String(import.meta.env.VITE_DEV_BYPASS_DEPARTMENTS ?? '').split(',').map(s => s.trim()).filter(Boolean),
     }, profile);
 
     return (
