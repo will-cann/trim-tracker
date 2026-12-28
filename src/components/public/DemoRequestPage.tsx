@@ -78,7 +78,7 @@ export const DemoRequestPage: React.FC = () => {
         <div className="absolute top-0 right-0 w-[800px] h-[800px] -translate-y-1/3 translate-x-1/3 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(59,181,112,0.07) 0%, rgba(59,181,112,0) 65%)' }} />
         <div className="relative max-w-7xl mx-auto px-6 lg:px-8 pt-32 pb-24 lg:pt-40 lg:pb-32 grid lg:grid-cols-[1fr_1.15fr] gap-14 lg:gap-20">
           {/* ─── Pitch ─── */}
-          <div>
+          <div className="min-w-0">
             <div className="text-emerald-600">
               <Eyebrow accent="bg-emerald-500" label="Book a demo" />
             </div>
@@ -101,7 +101,7 @@ export const DemoRequestPage: React.FC = () => {
           </div>
 
           {/* ─── Form / confirmation ─── */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-xl shadow-gray-900/5 p-6 sm:p-8">
+          <div className="min-w-0 bg-white rounded-2xl border border-gray-100 shadow-xl shadow-gray-900/5 p-6 sm:p-8">
             {status.kind === 'done' ? (
               <div className="py-6 text-center" role="status">
                 <div className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">

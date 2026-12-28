@@ -38,14 +38,18 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
         opaque ? 'bg-white/95 backdrop-blur-sm border-b border-gray-100' : 'bg-transparent'
       }`}
     >
-      <div className="max-w-6xl mx-auto px-6 lg:px-8 flex items-center justify-between h-16">
-        <Link href="/" className="flex items-center gap-2.5" aria-label="NeuroCann home">
-          <NeurocannLogo className="w-7 h-7" stroke="#3BB570" />
-          <span className="text-base font-black text-gray-900 tracking-tight">
+      {/* Under Safari page zoom the viewport can be ~230 CSS px wide, and with a larger
+          root font the same happens in rem terms: tighter gaps, nowrap labels and an
+          icon-only logo when the bar is narrow (`.public-nav` container query in
+          index.css) keep the CTA on screen. */}
+      <div className="public-nav max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 h-16">
+        <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="NeuroCann home">
+          <NeurocannLogo className="w-7 h-7 shrink-0" stroke="#3BB570" />
+          <span className="public-nav-wordmark text-base font-black text-gray-900 tracking-tight whitespace-nowrap">
             neuro<span className="text-gray-400">cann</span>
           </span>
         </Link>
-        <div className="flex items-center gap-5 lg:gap-7">
+        <div className="flex items-center gap-3 sm:gap-5 lg:gap-7 min-w-0">
           <Link href="/#platform" className={linkClass(false)}>
             Platform
           </Link>
@@ -68,7 +72,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
           ) : (
             <button
               onClick={() => login()}
-              className="text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors"
+              className="text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors whitespace-nowrap"
             >
               Sign in
             </button>
@@ -76,7 +80,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
           <button
             type="button"
             onClick={() => startTrial()}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 sm:px-5 py-2 rounded-lg transition-colors shadow-sm shadow-emerald-500/20"
+            className="shrink-0 whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-3 sm:px-5 py-2 rounded-lg transition-colors shadow-sm shadow-emerald-500/20"
           >
             {ctaLabel}
           </button>

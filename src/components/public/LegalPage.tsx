@@ -81,7 +81,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ page, label, title, descri
             </div>
           </nav>
 
-          <article className="max-w-3xl">
+          <article className="max-w-3xl min-w-0 break-words">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-6 py-5 mb-12 text-[15px] text-emerald-900 leading-relaxed">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700 mb-2">In plain language</p>
               {summary}

@@ -615,7 +615,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
                 className={`fixed right-0 top-0 h-full z-40 w-full ${extractionRunCards.length > 0 ? 'sm:w-[600px]' : 'sm:w-[400px]'}
                            bg-white shadow-2xl flex flex-col
                            transition-all duration-300 ease-in-out
-                           ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+                           ${isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'}`}
             >
                 {/* Header */}
                 <div className="chatpanel-header">
