@@ -104,6 +104,22 @@ describe('Chat home workspace', () => {
         expect(props.onSend).toHaveBeenCalledWith('Start a trim session');
     });
 
+    it('keeps the setup steps open under the headline while nothing in the facility exists yet', () => {
+        const props = show({
+            workspace: { focus: 'operations', home: 'reports', pins: ['reports', 'tasks'] },
+            facilitySetup: { loading: false, hasLicenses: false, hasRooms: false, hasStrains: false },
+            onNavigateToSettings: vi.fn(),
+        });
+        expect(button(/Set up your facility/).getAttribute('aria-expanded')).toBe('true');
+        const headline = screen.getByRole('heading', { name: 'Review facility performance' });
+        const steps = screen.getByText('Add a facility license');
+        expect(headline.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(steps.compareDocumentPosition(screen.getByRole('textbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(button(/Set up a room/));
+        expect(props.onNavigateToSettings).toHaveBeenCalledWith('rooms');
+        expect(props.onOpenWorkspace).not.toHaveBeenCalled();
+    });
+
     it.each([{ workspace: null }, { onOpenWorkspace: undefined }])('preserves fallback prompts with %o', overrides => {
         const props = show(overrides);
         expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();

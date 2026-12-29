@@ -2782,6 +2782,28 @@ select.field-input {
   color: var(--text-secondary);
 }
 
+/* "No strains yet" inside a creation modal: the facility needs setting up before this form can be used. */
+.field-empty-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  background: var(--detail-bg, #f7f7f7);
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
+}
+
+.field-empty-link {
+  font-weight: 600;
+  color: var(--primary-color, #176941);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  min-height: 32px;
+}
+
 /* Submit button refinements for creation modals */
 /* creation-modal button sizing handled by button system */
 
