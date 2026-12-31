@@ -18,6 +18,8 @@ import { ProductTypeSection } from './ProductTypeSection';
 import { LlmPluginSection } from './LlmPluginSection';
 import { MetrcSyncSection } from './MetrcSyncSection';
 import { MetrcConnectionSection } from './MetrcConnectionSection';
+import { BugReportsSection } from './BugReportsSection';
+import { useAuth } from '../../contexts/authContext';
 import type { MetrcSyncStatus } from '../../../shared/manifest/metrcSync';
 import type { MetrcConnectionStatus } from '../../../shared/manifest/metrcConnection';
 
@@ -32,6 +34,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange, onPe
     const [activeSection, setActiveSection] = useState<SettingsSection>(() => consumeRequestedSettingsSection() ?? 'profile');
     const [loading, setLoading] = useState(true);
     const billing = useBilling();
+    const { user } = useAuth();
+    // Settings → Bug reports mirrors `canManageBugReports` in report-bug.ts (admin only).
+    const canSeeBugReports = user?.role === 'admin';
 
     // Data state
     const [licenses, setLicenses] = useState<License[]>([]);
@@ -205,6 +210,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange, onPe
                 );
             case 'billing':
                 return <BillingSection onViewChange={onViewChange} onOpenSection={setActiveSection} />;
+            case 'bug-reports':
+                return canSeeBugReports ? <BugReportsSection /> : <ProfileSection onPersonalize={onPersonalize} />;
         }
     };
 
@@ -238,6 +245,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange, onPe
                             ...(metrcConnection || metrcSync ? [] : ['metrc-sync' as const]),
                             // No billing account (grandfathered deploys before the functions ship) → no Billing tab.
                             ...(billing.status || billing.loading ? [] : ['billing' as const]),
+                            ...(canSeeBugReports ? [] : ['bug-reports' as const]),
                         ]}
                     />
                 </aside>

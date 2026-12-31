@@ -1,5 +1,5 @@
 import React from 'react';
-import { LogOut, Settings, ScanBarcode, Stethoscope } from 'lucide-react';
+import { Bug, LogOut, Settings, ScanBarcode, Stethoscope } from 'lucide-react';
 import { MODULES, railViews, savedWorkspace, type PersonalWorkspace } from '../lib/workspace';
 import type { HomeView } from '../../shared/workspace';
 import { useAuth } from '../contexts/authContext';
@@ -17,6 +17,8 @@ interface SidebarProps {
     onNewConversation: () => void;
     /** Opens the quick "Log plant issue" flow (room → plant/table → issue → save). */
     onLogPlantIssue?: () => void;
+    /** Opens the one-step "Report a bug" form (sidebar footer, every role). */
+    onReportBug?: () => void;
     taskCount?: number;
 }
 
@@ -35,6 +37,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onViewChange,
     onNewConversation,
     onLogPlantIssue,
+    onReportBug,
     taskCount = 0,
 }) => {
     const { user, logout, profile } = useAuth();
@@ -98,8 +101,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
             </div>
 
-            {/* Bottom: settings, user, logout */}
+            {/* Bottom: report a bug, settings, user, logout */}
             <div className="sidebar-rail-bottom">
+                {onReportBug && (
+                    <button
+                        type="button"
+                        className="sidebar-rail-btn"
+                        onClick={onReportBug}
+                        title="Report a bug"
+                        aria-label="Report a bug"
+                    >
+                        <Bug size={16} color="#959595" />
+                        <span className="sidebar-label">Report</span>
+                    </button>
+                )}
                 <button
                     className={`sidebar-rail-btn ${currentView === 'settings' ? 'active' : ''}`}
                     onClick={() => onViewChange('settings')}

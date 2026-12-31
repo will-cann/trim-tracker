@@ -1,5 +1,7 @@
 import type { ProposedAction } from '../types/definitions';
 import { apiService } from './apiService';
+import { submitBugReport } from '../lib/bugReport';
+import { BUG_SEVERITIES, type BugSeverity } from '../../shared/bugReports';
 
 export interface ActionOutcome {
     executed: boolean;
@@ -666,6 +668,17 @@ export async function executeAction(action: ProposedAction): Promise<ActionOutco
                 bodyText: action.data.bodyText,
             });
             return OK(`Email sent to ${action.data.vendorName || 'supplier'}`);
+        }
+        case 'report_bug': {
+            if (!action.data.description) return SKIPPED('no description');
+            const severity: BugSeverity = (BUG_SEVERITIES as readonly string[]).includes(action.data.severity) ? action.data.severity : 'annoying';
+            const report = await submitBugReport({
+                description: action.data.description,
+                expected: action.data.expected || null,
+                severity,
+                source: 'ai',
+            });
+            return OK(`Bug report ${report.reference} sent`);
         }
         case 'create_human_task':
             // Human tasks are handled separately via useHumanTasks hook

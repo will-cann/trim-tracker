@@ -4,6 +4,9 @@ import type { MetrcConnectionPatch, MetrcConnectionResponse, MetrcConnectionStat
 import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry';
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey, UserProfile, UpdateProfilePayload } from '../types/definitions';
 
+import type { BugReportCreated, BugReportSubmission, BugReportSummary, BugStatus } from '../../shared/bugReports';
+import { recordApiFailure } from '../lib/clientErrorLog';
+
 const API_BASE = '/.netlify/functions';
 
 let authToken: string | null = null;
@@ -55,13 +58,20 @@ export const notifyAiUsage = (workflow: string): void => {
  */
 export const fetchWithAuth = async (url: string, options: RequestInit = {}) => {
     const authHeaders = getAuthHeaders();
-    const response = await fetch(url, {
-        ...options,
-        headers: {
-            ...options.headers as Record<string, string>,
-            ...authHeaders,
-        }
-    });
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            ...options,
+            headers: {
+                ...options.headers as Record<string, string>,
+                ...authHeaders,
+            }
+        });
+    } catch (err) {
+        recordApiFailure(url, 0, err instanceof Error ? err.message : String(err));
+        throw err;
+    }
+    if (!response.ok) recordApiFailure(url, response.status);
     if (response.status === 402 && typeof window !== 'undefined') {
         try {
             const detail = await response.clone().json();
@@ -1837,6 +1847,47 @@ export const getProfile = async (): Promise<UserProfile> => {
     return data.profile as UserProfile;
 };
 
+// ── Bug reports ─────────────────────────────────────────────────────────────
+
+export const reportBug = async (submission: BugReportSubmission): Promise<BugReportCreated> => {
+    const response = await fetchWithAuth(`${API_BASE}/report-bug`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(submission),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to send the report' }));
+        throw new Error(err.error || 'Failed to send the report');
+    }
+    const data = await response.json();
+    return data.report as BugReportCreated;
+};
+
+export const getBugReports = async (status?: BugStatus): Promise<BugReportSummary[]> => {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    const response = await fetchWithAuth(`${API_BASE}/report-bug${q}`);
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to load bug reports' }));
+        throw new Error(err.error || 'Failed to load bug reports');
+    }
+    const data = await response.json();
+    return data.reports as BugReportSummary[];
+};
+
+export const updateBugReportStatus = async (id: string, status: BugStatus): Promise<BugReportSummary> => {
+    const response = await fetchWithAuth(`${API_BASE}/report-bug`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to update the report' }));
+        throw new Error(err.error || 'Failed to update the report');
+    }
+    const data = await response.json();
+    return data.report as BugReportSummary;
+};
+
 export const updateProfile = async (payload: UpdateProfilePayload): Promise<UserProfile> => {
     const response = await fetchWithAuth(`${API_BASE}/manage-profile`, {
         method: 'PATCH',
@@ -2575,6 +2626,10 @@ export const apiService = {
     // User profile
     getProfile,
     updateProfile,
+    // Bug reports
+    reportBug,
+    getBugReports,
+    updateBugReportStatus,
     // Reports
     generateReport,
     getSavedReports,

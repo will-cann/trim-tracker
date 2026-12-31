@@ -34,6 +34,10 @@ function sitemapPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), sitemapPlugin()],
+  define: {
+    // Build identity for bug reports (src/lib/bugReport.ts). Netlify sets COMMIT_REF at build time.
+    'import.meta.env.VITE_APP_COMMIT': JSON.stringify(process.env.COMMIT_REF || process.env.VITE_APP_COMMIT || ''),
+  },
   build: {
     rollupOptions: {
       input: {
