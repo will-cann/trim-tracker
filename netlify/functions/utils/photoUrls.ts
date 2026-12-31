@@ -71,3 +71,28 @@ export function avatarUrl(userId: string, version: number, now = Date.now()): st
     const q = new URLSearchParams({ id: userId, ver: String(version), exp: String(exp), sig: signAvatar(userId, version, exp) });
     return `${AVATAR_FUNCTION_PATH}?${q.toString()}`;
 }
+
+// ── Bug report screenshots ──────────────────────────────────────────────────
+// Same secret, served by bug-report-screenshot.ts. A screenshot is written
+// once with its report, so the report id alone identifies it.
+
+export const BUG_SCREENSHOT_FUNCTION_PATH = '/.netlify/functions/bug-report-screenshot';
+
+export function signBugScreenshot(reportId: string, expiresAt: number): string {
+    return createHmac('sha256', signingSecret())
+        .update(`bug-screenshot:${reportId}:${expiresAt}`)
+        .digest('base64url');
+}
+
+export function verifyBugScreenshotSignature(reportId: string, expiresAt: number, signature: string, now = Date.now()): boolean {
+    if (!Number.isFinite(expiresAt) || expiresAt < now) return false;
+    const expected = Buffer.from(signBugScreenshot(reportId, expiresAt));
+    const given = Buffer.from(signature);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+export function bugScreenshotUrl(reportId: string, now = Date.now()): string {
+    const exp = now + PHOTO_URL_TTL_MS;
+    const q = new URLSearchParams({ id: reportId, exp: String(exp), sig: signBugScreenshot(reportId, exp) });
+    return `${BUG_SCREENSHOT_FUNCTION_PATH}?${q.toString()}`;
+}

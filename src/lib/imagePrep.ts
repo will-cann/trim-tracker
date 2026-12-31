@@ -124,6 +124,39 @@ export async function prepareAvatar(file: File): Promise<PreparedAvatar> {
   }
 }
 
+export const SCREENSHOT_MAX_EDGE = 1600
+export const SCREENSHOT_MAX_BYTES = 900_000
+const SCREENSHOT_QUALITY_STEPS = [0.85, 0.75, 0.65, 0.55]
+
+/**
+ * Shrinks a screenshot for a bug report to ≤ 1600 px on its longest side and
+ * walks the JPEG quality down until it fits under ~900 KB. Same shape as a
+ * prepared avatar, so the picker code is shared.
+ */
+export async function prepareScreenshot(file: File): Promise<PreparedAvatar> {
+  let result: DownscaledImage | null = null
+  for (const quality of SCREENSHOT_QUALITY_STEPS) {
+    const candidate = await downscaleImage(file, { maxEdge: SCREENSHOT_MAX_EDGE, quality, keepBelowBytes: SCREENSHOT_MAX_BYTES })
+    result = candidate
+    if (candidate.blob.size <= SCREENSHOT_MAX_BYTES) break
+  }
+  if (!result || result.width === 0) {
+    if (!result || !result.mediaType.startsWith('image/') || result.blob.size > SCREENSHOT_MAX_BYTES) {
+      throw new Error('That file could not be read as an image. Try a PNG or JPEG screenshot.')
+    }
+  }
+  if (result.blob.size > SCREENSHOT_MAX_BYTES) {
+    throw new Error(`Screenshot is still ${Math.round(result.blob.size / 1024)} KB after resizing; the limit is ${Math.round(SCREENSHOT_MAX_BYTES / 1024)} KB.`)
+  }
+  return {
+    mediaType: result.mediaType || 'image/jpeg',
+    data: await blobToBase64(result.blob),
+    width: result.width || null,
+    height: result.height || null,
+    previewUrl: URL.createObjectURL(result.blob),
+  }
+}
+
 /** Shrinks a picked photo to the upload size and renders a thumbnail. */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   const full = await downscaleImage(file, { maxEdge: PHOTO_MAX_EDGE, quality: PHOTO_QUALITY, keepBelowBytes: 600_000 })

@@ -972,7 +972,8 @@ export type ProposedActionType =
   | 'create_order' | 'update_order'
   | 'add_vendor_product'
   | 'create_bins' | 'update_bin' | 'log_bin_cure' | 'mark_bin_ready' | 'send_bin_to_trim'
-  | 'compose_supplier_email';
+  | 'compose_supplier_email'
+  | 'report_bug';
 
 /**
  * Data shape for the `compose_supplier_email` proposed action.
