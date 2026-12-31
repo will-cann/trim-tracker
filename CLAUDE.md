@@ -74,7 +74,7 @@ Single-page app with view-based navigation (no router). `App.tsx` manages all to
 
 ~57 serverless functions, each handling one operation. Shared utilities in `utils/`:
 - `db.ts` — Neon SQL tagged template + lazy connection pool for transactions
-- `auth.ts` — Auth0 JWT verification via `jose`, with dev bypass. Auto-provisions new users/companies on first login.
+- `auth.ts` — Auth0 JWT verification via `jose`, with dev bypass. Auto-provisions new users/companies on first login inside one pool transaction that holds `pg_advisory_xact_lock(PROVISION_LOCK_NAMESPACE, hashtext(lower(email)))`, because the SPA's first requests arrive together and each invocation resolves its own context; `scripts/sql/dedupe-empty-companies.sql` removes the orphan companies that race left behind.
 - `harvest.ts` — Shared harvest query helpers
 
 All functions call `resolveContext(authHeader)` to get `{ userId, companyId, role }` and scope queries to `company_id`.
