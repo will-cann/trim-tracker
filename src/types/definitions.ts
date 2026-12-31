@@ -767,6 +767,8 @@ export interface ExtractionRun {
   completedAt: string | null;
   sourcesConsumedAt: string | null; // migration 047 — set by completion hook, idempotency gate
   notes: string | null;
+  /** Run-kind settings (migration 079). Pre-roll runs carry a `PrerollRunSpec`; null otherwise. */
+  spec?: Record<string, unknown> | null;
   steps: ExtractionRunStep[];
   outputs?: ExtractionRunOutput[]; // populated post-completion via extraction_run_outputs join
   createdAt: string;
@@ -963,6 +965,7 @@ export type ProposedActionType =
   | 'import_tags' | 'assign_tag' | 'auto_assign_tags'
   | 'create_package' | 'update_package' | 'finish_package' | 'delete_package'
   | 'record_extraction' | 'start_extraction_run' | 'amend_extraction_run_inputs' | 'cancel_extraction_run'
+  | 'start_preroll_run' | 'finish_preroll_run'
   | 'find_plants_result' | 'find_hotspots_result'
   | 'log_plant_health_event' | 'place_plants'
   | 'create_room' | 'update_room' | 'delete_room'

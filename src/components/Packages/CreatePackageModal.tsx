@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Trash2, ChevronDown } from 'lucide-react';
 import { CenteredSpinner } from '../Spinner';
-import type { CreatePackageDTO, PackageType, Strain, License, MetrcItem } from '../../types/definitions';
+import type { CreatePackageDTO, PackageType, Strain, License, MetrcItem, ProductType } from '../../types/definitions';
 import { apiService } from '../../services/apiService';
 import { Modal, Button } from '../ui';
+import { isEachUnitName } from '../../../shared/production/preroll';
 
 interface CreatePackageModalProps {
     onClose: () => void;
@@ -19,15 +20,37 @@ interface CreatePackageModalProps {
     };
 }
 
-const PACKAGE_TYPES: { value: PackageType; label: string }[] = [
-    { value: 'flower', label: 'Flower' },
-    { value: 'trim', label: 'Trim' },
-    { value: 'shake', label: 'Shake' },
-    { value: 'fresh_frozen', label: 'Fresh Frozen' },
-    { value: 'bubble_hash', label: 'Bubble Hash' },
-    { value: 'rosin', label: 'Rosin' },
-    { value: 'rosin_cart', label: 'Rosin Cart' },
+type TypeOption = { value: PackageType; label: string; unit: string; category: string };
+
+/**
+ * Shown until the company's product catalog loads (and as the fallback when it
+ * is empty). Pre-rolls are here too so they're never more than one tap away.
+ */
+const FALLBACK_TYPES: TypeOption[] = [
+    { value: 'flower', label: 'Flower', unit: 'g', category: 'biomass' },
+    { value: 'trim', label: 'Trim', unit: 'g', category: 'biomass' },
+    { value: 'shake', label: 'Shake', unit: 'g', category: 'biomass' },
+    { value: 'fresh_frozen', label: 'Fresh Frozen', unit: 'g', category: 'biomass' },
+    { value: 'bubble_hash', label: 'Bubble Hash', unit: 'g', category: 'intermediate' },
+    { value: 'rosin', label: 'Rosin', unit: 'g', category: 'intermediate' },
+    { value: 'rosin_cart', label: 'Rosin Cart', unit: 'each', category: 'finished' },
+    { value: 'preroll', label: 'Pre-Roll', unit: 'each', category: 'finished' },
 ];
+
+/** The handful of types operators reach for constantly stay first; the rest of the catalog follows. */
+const PRIMARY_TYPE_ORDER = ['flower', 'trim', 'shake', 'fresh_frozen', 'preroll', 'preroll_infused', 'bubble_hash', 'rosin', 'rosin_cart'];
+
+function catalogToOptions(catalog: ProductType[]): TypeOption[] {
+    const active = catalog.filter(t => t.isActive !== false && t.isCannabis !== false);
+    if (active.length === 0) return FALLBACK_TYPES;
+    const opts = active.map<TypeOption>(t => ({ value: t.name, label: t.displayName, unit: t.defaultUnit || 'g', category: t.category }));
+    return opts.sort((a, b) => {
+        const ai = PRIMARY_TYPE_ORDER.indexOf(a.value);
+        const bi = PRIMARY_TYPE_ORDER.indexOf(b.value);
+        if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+        return a.label.localeCompare(b.label);
+    });
+}
 
 type PackageRow = {
     key: string;
@@ -104,6 +127,8 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
     const [licenses, setLicenses] = useState<License[]>([]);
     const [rooms, setRooms] = useState<Array<{ id: string; name: string }>>([]);
     const [metrcItems, setMetrcItems] = useState<MetrcItem[]>([]);
+    const [typeOptions, setTypeOptions] = useState<TypeOption[]>(FALLBACK_TYPES);
+    const [showAllTypes, setShowAllTypes] = useState(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -111,8 +136,17 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
             apiService.getStrains().then(setStrains),
             apiService.getMyLicenses().then(setLicenses),
             apiService.getRooms().then(setRooms),
+            apiService.getProductTypes().then(types => setTypeOptions(catalogToOptions(types))).catch(() => undefined),
         ]).finally(() => setLoading(false));
     }, []);
+
+    const selectedType = typeOptions.find(t => t.value === packageType);
+    const selectedUnit = selectedType?.unit || 'g';
+    const countsUnits = isEachUnitName(selectedUnit);
+    const unitSuffix = countsUnits ? 'units' : selectedUnit;
+    const primaryTypes = typeOptions.filter(t => PRIMARY_TYPE_ORDER.includes(t.value));
+    const extraTypes = typeOptions.filter(t => !PRIMARY_TYPE_ORDER.includes(t.value));
+    const visibleTypes = showAllTypes || primaryTypes.length === 0 ? typeOptions : primaryTypes;
 
     // Load METRC items when license changes
     useEffect(() => {
@@ -203,7 +237,7 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
         }
     };
 
-    const typeLabel = (t: PackageType) => PACKAGE_TYPES.find(p => p.value === t)?.label || t;
+    const typeLabel = (t: PackageType) => typeOptions.find(p => p.value === t)?.label || t;
 
     return (
         <Modal title={isBatchMode ? 'Create Packages from Trim' : 'New Package'} contentClassName="creation-modal" onClose={onClose} footer={
@@ -370,7 +404,7 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
                                         Type <span className="required">*</span>
                                     </label>
                                     <div className="chip-group">
-                                        {PACKAGE_TYPES.map(pt => (
+                                        {visibleTypes.map(pt => (
                                             <button
                                                 key={pt.value}
                                                 type="button"
@@ -380,6 +414,16 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
                                                 {pt.label}
                                             </button>
                                         ))}
+                                        {extraTypes.length > 0 && primaryTypes.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowAllTypes(v => !v)}
+                                                className="chip"
+                                                title={showAllTypes ? 'Show fewer types' : 'Show every product type in the catalog'}
+                                            >
+                                                {showAllTypes ? 'Fewer' : `More (${extraTypes.length})`}
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -387,7 +431,7 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
                             <div className="field-row">
                                 <div className="field">
                                     <label className="field-label">
-                                        Quantity <span className="required">*</span>
+                                        {countsUnits ? 'Count' : 'Quantity'} <span className="required">*</span>
                                     </label>
                                     <div className="field-input-wrap">
                                         <input
@@ -396,11 +440,11 @@ export const CreatePackageModal: React.FC<CreatePackageModalProps> = ({ onClose,
                                             value={quantity}
                                             onChange={e => setQuantity(e.target.value)}
                                             placeholder="0"
-                                            min="0.01"
-                                            step="0.01"
+                                            min={countsUnits ? '1' : '0.01'}
+                                            step={countsUnits ? '1' : '0.01'}
                                             required
                                         />
-                                        <span className="field-input-unit">g</span>
+                                        <span className="field-input-unit">{unitSuffix}</span>
                                     </div>
                                 </div>
                                 <div className="field">

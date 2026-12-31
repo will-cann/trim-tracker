@@ -525,6 +525,63 @@ export async function executeAction(action: ProposedAction): Promise<ActionOutco
             await apiService.updateExtractionRun(d.runId, { status: 'cancelled' });
             return OK(`Cancelled run "${d.runName || d.runId}"`);
         }
+        case 'start_preroll_run': {
+            // A pre-roll run is an active extraction run on the pre-roll SOP carrying
+            // a `spec` (cone size, product, cone supply). Nothing is consumed until finish.
+            const d = action.data;
+            if (!d.templateId) return SKIPPED(`pre-roll template not found: "${d.templateName || 'unknown'}"`);
+            if (d.inputMismatch) return SKIPPED(d.inputMismatch);
+            if (!d.runName) return SKIPPED('missing run name');
+            const sourceIds: string[] = Array.isArray(d.sourcePackageIds) ? d.sourcePackageIds : [];
+            if (sourceIds.length === 0) return SKIPPED('no flower package matched — pick one in Packages or name the package');
+            const spec = d.spec && typeof d.spec === 'object'
+                ? d.spec
+                : { kind: 'preroll', product: d.product || 'preroll', unitWeightG: d.unitWeightG || 1, coneSupplyItemId: d.coneSupplyItemId || null };
+            await apiService.createExtractionRun({
+                templateId: d.templateId,
+                name: d.runName,
+                strain: d.strain || undefined,
+                inputMaterial: d.inputMaterial || undefined,
+                targetProduct: d.product || d.targetProduct || 'preroll',
+                sourcePackageIds: sourceIds,
+                sourcePackageQuantities: Object.keys(d.sourcePackageQuantities || {}).length ? d.sourcePackageQuantities : undefined,
+                notes: d.notes || undefined,
+                status: 'active',
+                spec,
+            });
+            const size = spec.unitWeightG || d.unitWeightG;
+            const countBit = d.plannedCount ? `≈${d.plannedCount} × ${size}g` : (size ? `${size}g cones` : '');
+            const gramsBit = d.flowerGrams ? `from ${d.flowerGrams}g` : '';
+            return OK(`Started pre-roll run: ${[d.strain, countBit, gramsBit].filter(Boolean).join(' · ')}`);
+        }
+        case 'finish_preroll_run': {
+            // Finish through the ordinary completion hook: one counted output,
+            // the Fill Cones check-in, waste and the cone debit.
+            const d = action.data;
+            if (!d.runId) return SKIPPED('no run ID');
+            const count = typeof d.countPacked === 'number' ? Math.floor(d.countPacked) : 0;
+            if (count <= 0) return SKIPPED('how many pre-rolls were packed?');
+            const conesUsed = typeof d.conesUsed === 'number' && d.conesUsed > 0
+                ? d.conesUsed
+                : count + (typeof d.rejects === 'number' ? Math.max(0, Math.floor(d.rejects)) : 0);
+            const res = await apiService.updateExtractionRun(d.runId, {
+                status: 'completed',
+                outputs: [{
+                    packageType: d.product || 'preroll',
+                    quantity: count,
+                    unit: 'each',
+                    strain: d.strain || undefined,
+                    notes: d.notes || undefined,
+                }],
+                checkIns: d.fillStepId ? [{ stepId: d.fillStepId, value: count, unit: 'each' }] : undefined,
+                wasteG: typeof d.wasteG === 'number' && d.wasteG > 0 ? d.wasteG : undefined,
+                supplies: d.coneSupplyItemId ? [{ supplyItemId: d.coneSupplyItemId, quantity: conesUsed, notes: 'Cones used (packed + rejects)' }] : undefined,
+            });
+            const out = Array.isArray(res?.outputs) ? res.outputs[0] : null;
+            const yieldBit = out?.yieldPct != null ? `${out.yieldPct}% yield` : (d.yieldPct != null ? `${d.yieldPct}% yield` : '');
+            const bits = [`${count} ${String(d.product || 'preroll').replace('_', ' ')}${count === 1 ? '' : 's'}`, yieldBit, d.wasteG ? `${d.wasteG}g waste` : '', d.coneSupplyItemId ? `${conesUsed} cones` : ''];
+            return OK(`Finished "${d.runName || 'pre-roll run'}": ${bits.filter(Boolean).join(' · ')}`);
+        }
         case 'log_plant_health_event': {
             // Per-plant observation with severity and location. Resolve the
             // group fuzzily (strain + room) when the AI didn't pass IDs.

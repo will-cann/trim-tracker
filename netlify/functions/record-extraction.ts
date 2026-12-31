@@ -1,6 +1,8 @@
 import { Handler } from '@netlify/functions';
 import { pool } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { catalogGramWeight, isKnownPackageType, knownPackageTypeNames, loadProductCatalog, packageUnitFor } from './utils/productCatalog';
+import { computeYield, isEachUnitName } from '../../shared/production/preroll';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -35,27 +37,41 @@ export const handler: Handler = async (event) => {
             };
         }
 
-        const validTypes = ['fresh_frozen', 'bubble_hash', 'rosin', 'rosin_cart'];
-        if (!validTypes.includes(inputPackageType) || !validTypes.includes(outputPackageType)) {
-            return {
-                statusCode: 400,
-                body: JSON.stringify({ error: `Invalid package type. Must be one of: ${validTypes.join(', ')}` }),
-            };
-        }
-
         // Derive extraction type from the stage transition
         const extractionType = deriveExtractionType(inputPackageType, outputPackageType);
 
-        // Unit is 'Each' for carts, 'Grams' for everything else
-        const unit = outputPackageType === 'rosin_cart' ? 'Each' : 'Grams';
-
-        // Calculate yield if both input and output are known
-        const yieldPercentage = outputQuantity && inputQuantity
-            ? parseFloat(((outputQuantity / inputQuantity) * 100).toFixed(2))
-            : null;
-
         const client = await pool.connect();
         try {
+            // Every active catalog type is a valid stage (pre-rolls, infused
+            // pre-rolls, edibles, …), not just the four concentrate types the
+            // first version of this endpoint knew about.
+            const catalog = await loadProductCatalog(client, context.companyId);
+            const badType = [inputPackageType, outputPackageType].find(t => !isKnownPackageType(catalog, t));
+            if (badType) {
+                return {
+                    statusCode: 400,
+                    body: JSON.stringify({ error: `Invalid package type "${badType}". Known types: ${knownPackageTypeNames(catalog).join(', ')}` }),
+                };
+            }
+
+            const unit = packageUnitFor(catalog, outputPackageType);
+
+            // Yield is grams-out over grams-in. Counted inputs/outputs (carts,
+            // pre-rolls) are converted through the catalog's gram weight; when
+            // that's missing the percentage stays null instead of comparing a
+            // count with a weight.
+            const inputUnit = packageUnitFor(catalog, inputPackageType);
+            const inputGramWeight = catalogGramWeight(catalog, inputPackageType);
+            const inputGrams = typeof inputQuantity === 'number' && inputQuantity > 0
+                ? (isEachUnitName(inputUnit) ? (inputGramWeight ? inputQuantity * inputGramWeight : null) : inputQuantity)
+                : null;
+            const yieldPercentage = computeYield({
+                inputGrams,
+                outputQuantity,
+                outputUnit: unit,
+                outputGramWeight: catalogGramWeight(catalog, outputPackageType),
+            }).yieldPct;
+
             await client.query('BEGIN');
 
             // Step 1: Decrement source package quantity (if source and quantity provided)

@@ -40,6 +40,8 @@ interface AIHomeProps {
     onViewChange?: (view: string) => void;
     /** Opens the quick "Log plant issue" flow; shown as the first suggestion chip when set. */
     onLogPlantIssue?: () => void;
+    /** Opens the "Pre-roll run" sheet; shown as a suggestion chip when set. */
+    onRunPrerolls?: () => void;
     onCreateHumanTasks?: (tasks: Array<{ title: string; description?: string; priority: string; category: string; dueDate?: string; assignee?: string; location?: string }>) => Promise<void>;
     onUpdateHumanTask?: (id: string, updates: Partial<HumanTask>) => Promise<void>;
     onDeleteHumanTask?: (id: string) => Promise<void>;
@@ -72,6 +74,7 @@ export const AIHome: React.FC<AIHomeProps> = ({
     onLicenseChange,
     onViewChange,
     onLogPlantIssue,
+    onRunPrerolls,
     onCreateHumanTasks,
     onUpdateHumanTask,
     onDeleteHumanTask,
@@ -625,6 +628,7 @@ export const AIHome: React.FC<AIHomeProps> = ({
                             onSubmit={handleSubmit}
                             onKeyDown={handleKeyDown}
                             onLogPlantIssue={onLogPlantIssue}
+                            onRunPrerolls={onRunPrerolls}
                             workspace={workspace}
                             onOpenWorkspace={onOpenWorkspace}
                             onPersonalize={onPersonalize}

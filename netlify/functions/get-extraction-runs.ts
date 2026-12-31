@@ -104,6 +104,7 @@ export const handler: Handler = async (event) => {
             completedAt: r.completed_at,
             sourcesConsumedAt: r.sources_consumed_at || null,
             notes: r.notes,
+            spec: r.spec ?? null,
             sourcePackages: sourcesMap[r.id] || [],
             steps: stepsMap[r.id] || [],
             createdAt: r.created_at,

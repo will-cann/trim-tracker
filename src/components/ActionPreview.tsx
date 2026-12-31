@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Package, Plus, UserPlus, User, Loader2, Check, X, Sprout, Scale, ArrowRightLeft, Trash2, MapPin, CheckCircle2, XCircle, ChevronDown, Scissors, ClipboardList, Send, UserMinus, RefreshCw, Pencil, Leaf, MoveRight, TrendingUp, Skull, KeyRound, Tag, Upload, LayoutGrid, ArrowRight, Percent, Flame, Snowflake, Droplets, Mail, Truck, Bug } from 'lucide-react';
+import { Package, Plus, UserPlus, User, Loader2, Check, X, Sprout, Scale, ArrowRightLeft, Trash2, MapPin, CheckCircle2, XCircle, ChevronDown, Scissors, ClipboardList, Send, UserMinus, RefreshCw, Pencil, Leaf, MoveRight, TrendingUp, Skull, KeyRound, Tag, Upload, LayoutGrid, ArrowRight, Percent, Flame, Snowflake, Droplets, Mail, Truck, Bug, Cigarette } from 'lucide-react';
 import type { ProposedAction } from '../types/definitions';
 import { TERPENE_TAG_LABELS } from '../types/definitions';
 import { TypeChip } from './ui';
@@ -75,6 +75,9 @@ const ACTION_CONFIG: Record<string, { icon: typeof Package; label: string; color
     start_extraction_run: { icon: Flame, label: 'Start Run', color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
     amend_extraction_run_inputs: { icon: Plus, label: 'Add to Run', color: 'text-blue-600', bgColor: 'bg-blue-50' },
     cancel_extraction_run: { icon: X, label: 'Cancel Run', color: 'text-red-600', bgColor: 'bg-red-50' },
+    // Pre-rolls
+    start_preroll_run: { icon: Cigarette, label: 'Start Pre-roll Run', color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
+    finish_preroll_run: { icon: Cigarette, label: 'Finish Pre-roll Run', color: 'text-amber-600', bgColor: 'bg-amber-50' },
     // Supplier outreach
     compose_supplier_email: { icon: Mail, label: 'Supplier Email', color: 'text-blue-600', bgColor: 'bg-blue-50' },
     // Feedback to the NeuroCann team
@@ -181,6 +184,20 @@ const FIELD_LABELS: Record<string, string> = {
     plannedStart: 'Scheduled for',
     runIdentifier: 'Run',
     notes: 'Notes',
+    // Pre-roll run fields
+    product: 'Product',
+    unitWeightG: 'Cone size (g)',
+    targetCount: 'Target count',
+    plannedCount: 'Expected units',
+    flowerGrams: 'Flower (g)',
+    coneSupplyName: 'Cones from',
+    countPacked: 'Packed',
+    rejects: 'Rejects',
+    wasteG: 'Waste (g)',
+    conesUsed: 'Cones used',
+    inputGrams: 'Flower in (g)',
+    yieldPct: 'Yield %',
+    gramsPerUnit: 'g / unit',
     // Supplier email fields
     subject: 'Subject',
     bodyText: 'Body',
@@ -201,6 +218,8 @@ const HIDDEN_FIELDS = new Set([
     'inputs', 'addedInputs',
     // Extraction — backend bookkeeping
     'templateMatched', 'inputMismatch',
+    // Pre-roll runs — spec + ids travel with the action, shown via summary / labelled fields
+    'spec', 'coneSupplyItemId', 'conesOnHand', 'fillStepId',
     // Plant health — inline photo blob payload (indicated via summary)
     'photo', 'hasPhoto',
 ]);
@@ -253,6 +272,9 @@ const KEY_FIELDS: Record<string, string[]> = {
     // Extraction
     record_extraction: ['strain', 'inputPackageType', 'inputQuantity', 'outputPackageType', 'outputQuantity'],
     start_extraction_run: ['templateName', 'runName', 'strain', 'inputMaterial', 'inputQuantityG', 'targetProduct'],
+    // Pre-rolls
+    start_preroll_run: ['runName', 'strain', 'product', 'unitWeightG', 'flowerGrams', 'plannedCount', 'coneSupplyName'],
+    finish_preroll_run: ['runName', 'countPacked', 'rejects', 'wasteG', 'conesUsed', 'yieldPct'],
     // Supplier email — rendered via custom branch; key fields list is empty
     // because `ActionItem` has a dedicated render path for this action type.
     compose_supplier_email: [],
@@ -370,6 +392,24 @@ function summarizeAction(action: ProposedAction): string {
         }
         case 'cancel_extraction_run':
             return d.runName || d.runId || '';
+        case 'start_preroll_run': {
+            const size = d.unitWeightG ? `${d.unitWeightG}g` : '';
+            const count = d.targetCount || d.plannedCount;
+            return [
+                d.strain,
+                count ? `${count} × ${size}`.trim() : size,
+                d.flowerGrams ? `from ${d.flowerGrams}g ${(d.inputMaterial || 'flower').replace(/_/g, ' ')}` : null,
+                d.product === 'preroll_infused' && 'infused',
+            ].filter(Boolean).join(' · ');
+        }
+        case 'finish_preroll_run':
+            return [
+                d.runName,
+                d.countPacked ? `${d.countPacked} packed` : null,
+                d.rejects ? `${d.rejects} rejects` : null,
+                d.wasteG ? `${d.wasteG}g waste` : null,
+                d.yieldPct != null ? `${d.yieldPct}% yield` : null,
+            ].filter(Boolean).join(' · ');
         case 'compose_supplier_email':
             return [d.vendorName, d.subject].filter(Boolean).join(' · ');
         case 'report_bug':
@@ -847,6 +887,8 @@ const PACKAGE_TYPE_LABELS: Record<string, string> = {
     bubble_hash: 'Bubble Hash',
     rosin: 'Rosin',
     rosin_cart: 'Rosin Carts',
+    preroll: 'Pre-Rolls',
+    preroll_infused: 'Infused Pre-Rolls',
 };
 
 const PACKAGE_TYPE_ICONS: Record<string, typeof Snowflake> = {
@@ -854,7 +896,12 @@ const PACKAGE_TYPE_ICONS: Record<string, typeof Snowflake> = {
     bubble_hash: Droplets,
     rosin: Flame,
     rosin_cart: Package,
+    preroll: Cigarette,
+    preroll_infused: Cigarette,
 };
+
+/** Output types counted in units rather than grams; a count over grams is not a yield. */
+const EACH_UNIT_TYPES = new Set(['rosin_cart', 'preroll', 'preroll_infused', 'distillate_cart', 'live_rosin_cart', 'edible', 'gummy']);
 
 function ExtractionExpandedView({
     data,
@@ -874,7 +921,7 @@ function ExtractionExpandedView({
     const InputIcon = PACKAGE_TYPE_ICONS[data.inputPackageType] || Package;
     const OutputIcon = PACKAGE_TYPE_ICONS[data.outputPackageType] || Package;
 
-    const yieldPct = data.inputQuantity && data.outputQuantity
+    const yieldPct = data.inputQuantity && data.outputQuantity && !EACH_UNIT_TYPES.has(data.outputPackageType)
         ? ((data.outputQuantity / data.inputQuantity) * 100).toFixed(1)
         : null;
 

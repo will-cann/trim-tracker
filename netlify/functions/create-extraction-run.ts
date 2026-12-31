@@ -13,10 +13,12 @@ export const handler: Handler = async (event) => {
             return { statusCode: 401, body: JSON.stringify({ error: 'Unauthorized' }) };
         }
 
-        const { templateId, name, strain, notes, inputMaterial, targetProduct, sourcePackageIds, sourcePackageQuantities, plannedStart, stepEquipment, status, sourcePlanningSessionId } = JSON.parse(event.body || '{}');
+        const { templateId, name, strain, notes, inputMaterial, targetProduct, sourcePackageIds, sourcePackageQuantities, plannedStart, stepEquipment, status, sourcePlanningSessionId, spec } = JSON.parse(event.body || '{}');
         if (!templateId || !name) {
             return { statusCode: 400, body: JSON.stringify({ error: 'templateId and name are required' }) };
         }
+        // Run-kind settings (pre-roll cone size etc., migration 079). Plain objects only.
+        const runSpec: Record<string, unknown> | null = spec && typeof spec === 'object' && !Array.isArray(spec) ? spec : null;
         const initialStatus = status === 'active' || status === 'planned' ? status : 'planned';
         const startedAt = initialStatus === 'active' ? new Date().toISOString() : null;
 
@@ -60,11 +62,15 @@ export const handler: Handler = async (event) => {
             await client.query('BEGIN');
 
             // Create the run
+            // `spec` is only written when provided so a deploy ahead of migration 079 still creates plain runs.
             const runResult = await client.query(
-                `INSERT INTO extraction_runs (company_id, template_id, name, strain, input_material, target_product, status, planned_start, started_at, notes, source_planning_session_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                `INSERT INTO extraction_runs (company_id, template_id, name, strain, input_material, target_product, status, planned_start, started_at, notes, source_planning_session_id${runSpec ? ', spec' : ''})
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${runSpec ? ', $12' : ''})
                  RETURNING *`,
-                [context.companyId, templateId, name.trim(), strain?.trim() || null, derivedInputMaterial, targetProduct || null, initialStatus, plannedStart || null, startedAt, notes?.trim() || null, sourcePlanningSessionId || null]
+                [
+                    context.companyId, templateId, name.trim(), strain?.trim() || null, derivedInputMaterial, targetProduct || null, initialStatus, plannedStart || null, startedAt, notes?.trim() || null, sourcePlanningSessionId || null,
+                    ...(runSpec ? [JSON.stringify(runSpec)] : []),
+                ]
             );
             const run = runResult.rows[0];
 
@@ -136,8 +142,10 @@ export const handler: Handler = async (event) => {
                     strain: run.strain,
                     inputMaterial: run.input_material,
                     status: run.status,
+                    targetProduct: run.target_product,
                     plannedStart: run.planned_start,
                     notes: run.notes,
+                    spec: run.spec ?? null,
                     steps: steps.map(s => ({
                         id: s.id,
                         runId: s.run_id,

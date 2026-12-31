@@ -37,8 +37,9 @@ import { OrderingDashboard } from './components/Ordering/OrderingDashboard';
 import { SupplyDashboard } from './components/Supplies/SupplyDashboard';
 import { usePlantMapSummary } from './hooks/usePlantMapSummary';
 import { LogPlantIssueFlow } from './components/PlantMap/LogPlantIssueFlow';
+import { PrerollRunSheet } from './components/Production/PrerollRunSheet';
 import { ReportBugModal } from './components/ReportBugModal';
-import { canQuickLogPlantIssue, normalizeRole, type Department } from './lib/navForRole';
+import { canQuickLogPlantIssue, canRunPrerolls, normalizeRole, type Department } from './lib/navForRole';
 import { installClientErrorCapture } from './lib/clientErrorLog';
 import { setAppStateForReports, setCurrentViewForReports } from './lib/bugReport';
 import { captureScreenshot } from './lib/screenshot';
@@ -213,6 +214,12 @@ function WorkspaceApp() {
     void refetchPlantMap();
     setRefreshKey(k => k + 1);
   }, [refetchPlantMap]);
+
+  // "Pre-roll run" sheet (Packages header / AI home) — no extraction workspace flag needed.
+  const [prerollOpen, setPrerollOpen] = useState(false);
+  const canPreroll = canRunPrerolls(normalizeRole(user?.role), (user?.departments ?? []) as Department[]);
+  const openPreroll = useCallback(() => setPrerollOpen(true), []);
+  const handlePrerollChanged = useCallback(() => setRefreshKey(k => k + 1), []);
 
   // What the app has selected right now, for bug reports (there is no store to dump). Ids only, no names.
   useEffect(() => {
@@ -485,6 +492,9 @@ function WorkspaceApp() {
       {canLogIssue && (
         <LogPlantIssueFlow isOpen={logIssueOpen} onClose={() => setLogIssueOpen(false)} onLogged={handleIssueLogged} />
       )}
+      {canPreroll && (
+        <PrerollRunSheet isOpen={prerollOpen} onClose={() => setPrerollOpen(false)} onChanged={handlePrerollChanged} />
+      )}
       <ReportBugModal isOpen={reportBugOpen} onClose={closeReportBug} autoScreenshot={reportBugShot} />
       {AMBIENT_ENABLED && <AmbientHeaderIndicator onNavigateToAI={() => handleViewChange('ai')} />}
       <div className="main-content">
@@ -510,6 +520,7 @@ function WorkspaceApp() {
             onLicenseChange={setActiveLicenseId}
             onViewChange={handleViewChange}
             onLogPlantIssue={canLogIssue ? openLogIssue : undefined}
+            onRunPrerolls={canPreroll ? openPreroll : undefined}
             onCreateHumanTasks={handleCreateHumanTasks}
             onUpdateHumanTask={updateHumanTask}
             onDeleteHumanTask={deleteHumanTask}
@@ -550,7 +561,7 @@ function WorkspaceApp() {
         ) : currentView === 'plant-map' ? (
           <PlantMapDashboard refreshKey={refreshKey} />
         ) : currentView === 'packages' ? (
-          <PackageDashboard />
+          <PackageDashboard refreshKey={refreshKey} onRunPrerolls={canPreroll ? openPreroll : undefined} />
         ) : currentView === 'extractions' ? (
           <ExtractionDashboard />
         ) : currentView === 'sops' ? (
