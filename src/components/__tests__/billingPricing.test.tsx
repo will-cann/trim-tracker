@@ -81,6 +81,19 @@ describe('PricingPage', () => {
     expect(screen.getByRole('button', { name: 'Fewer Metrc writer seats' }).hasAttribute('disabled')).toBe(true);
   });
 
+  it('explains included credits in plain units, the floor tier and the writer seat', () => {
+    render(<PricingPage />);
+    const allowance = screen.getByTestId('credit-allowance').textContent!;
+    expect(allowance).toMatch(/1,000 credits a month/);
+    expect(allowance).toMatch(/roughly \d[\d,]* quick questions, \d[\d,]* turns that change records or \d+ hours? of voice/);
+    expect(screen.getByText(/Floor users are free, and completing a task, logging a weight or reading the map never touches a credit/)).toBeTruthy();
+    expect(screen.getByText(/Packs are optional/)).toBeTruthy();
+    expect(screen.getByText(/Reads are included; writes need their own Metrc login, so Metrc's audit trail says who/)).toBeTruthy();
+    for (const q of ['Do we pay for every employee?', 'Will I be charged when the trial ends?', 'Why not just use ChatGPT?']) {
+      expect(screen.getByRole('heading', { name: q })).toBeTruthy();
+    }
+  });
+
   it('switches to annual billing', () => {
     render(<PricingPage />);
     fireEvent.click(screen.getByRole('radio', { name: /Annual/ }));

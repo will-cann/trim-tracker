@@ -51,7 +51,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({ variant = 'transparent', a
         </Link>
         <div className="flex items-center gap-3 sm:gap-5 lg:gap-7 min-w-0">
           <Link href="/#platform" className={linkClass(false)}>
-            Platform
+            Product
           </Link>
           <Link href="/#how-it-works" className={linkClass(false)}>
             How it works

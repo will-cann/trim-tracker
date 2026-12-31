@@ -14,6 +14,8 @@ import {
   formatCredits,
   type CreditPackCode,
 } from '../../../shared/billing/plans';
+import { USAGE_PROFILES, allowanceCovers, describeAllowance, profileCredits } from '../../../shared/billing/creditEstimates';
+import { FRONTLINE_FAQ, type FaqItem } from './publicFaq';
 import { PublicNav } from './PublicNav';
 import { PublicFooter } from './PublicFooter';
 import { Eyebrow } from './Eyebrow';
@@ -100,18 +102,22 @@ const INCLUDED = [
   'Unlimited floor and task users at $0 per seat',
 ];
 
-const CREDIT_EXAMPLES: { label: string; credits: string }[] = [
-  { label: 'A chat turn that logs a trim weight', credits: '≈ 1–3' },
-  { label: 'Parsing a vendor invoice PDF', credits: '≈ 15–40' },
-  { label: 'Reading a room schematic into a grid', credits: '≈ 60–150' },
-  { label: 'An hour of voice transcription', credits: '≈ 15' },
-];
+/**
+ * What one of each thing costs and how many the monthly allowance covers,
+ * derived from the catalog (shared/billing/creditEstimates.ts) so the page
+ * cannot drift from the ledger. Rates are placeholders, hence "roughly".
+ */
+const CREDIT_EXAMPLES = USAGE_PROFILES.map((p) => ({
+  label: p.label,
+  credits: profileCredits(p),
+  perMonth: allowanceCovers(p),
+}));
 
-const FAQ: { q: string; a: string }[] = [
-  { q: 'Who needs a Metrc writer seat?', a: 'Only people who submit to Metrc through NeuroCann — transfers today, packages and plant moves next. Metrc audits each write under that person\'s own login, so each writer has their own seat and signs in with their own Metrc credentials. Everyone else reads the synced mirror for free.' },
-  { q: 'What happens when AI credits run out?', a: 'Nothing stops. Every operational screen, record and report keeps working; only AI workflows pause until the next monthly reset, a top-up pack, or auto-reload. Purchased credits roll over for 12 months.' },
-  { q: 'Can I run the trial without a card?', a: `Yes. The ${TRIAL_DAYS}-day trial needs only a verified work email. On day ${TRIAL_DAYS} your data stays put in read-only mode until you add a payment method.` },
-  { q: 'Is there an annual option?', a: `The workspace is ${formatUsd(PLANS.workspace_annual.priceCents)} a year — two months free. Seats and credit packs stay monthly and prorate when they change.` },
+const FAQ: readonly FaqItem[] = [
+  ...FRONTLINE_FAQ,
+  { q: 'Who needs a Metrc writer seat?', a: 'Reads are included. Writes need a named person with their own Metrc login, so Metrc\u2019s audit trail says who. Today that means transfers; packages and plant moves are next. Everyone else reads the synced mirror for free.' },
+  { q: 'What happens when AI credits run out?', a: 'Nothing stops. Every screen, record and report keeps working; only the AI pauses until the monthly reset, a top-up pack or auto-reload. Purchased credits roll over for 12 months.' },
+  { q: 'Is there an annual option?', a: `The workspace is ${formatUsd(PLANS.workspace_annual.priceCents)} a year, two months free. Seats and credit packs stay monthly and prorate when they change.` },
 ];
 
 /* ─── Page ─── */
@@ -202,7 +208,7 @@ export const PricingPage: React.FC = () => {
                   <div>
                     <dt className="text-sm font-bold text-gray-900">Operations workspace</dt>
                     <dd className="text-xs text-gray-500 mt-0.5">
-                      Full platform · {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} AI credits a month included
+                      Everything above · {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} AI credits a month included
                     </dd>
                   </div>
                   <div className="text-right tabular-nums">
@@ -215,7 +221,7 @@ export const PricingPage: React.FC = () => {
                   <div>
                     <dt className="text-sm font-bold text-gray-900">Metrc writer seats</dt>
                     <dd className="text-xs text-gray-500 mt-0.5">
-                      {formatUsd(METRC_SEAT.priceCents)}/mo per person who submits to Metrc, under their own Metrc login
+                      {formatUsd(METRC_SEAT.priceCents)}/mo per named person. Reads are included; writes need their own Metrc login, so Metrc&apos;s audit trail says who.
                     </dd>
                     <div className="mt-3 inline-flex items-center rounded-lg border border-gray-200">
                       <button type="button" onClick={() => seatStep(-1)} disabled={quote.metrcSeats === 0} aria-label="Fewer Metrc writer seats" className="p-2 text-gray-600 hover:text-gray-900 disabled:opacity-30">
@@ -287,15 +293,21 @@ export const PricingPage: React.FC = () => {
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
                 Pay for the AI<br />you actually use.
               </h2>
+              <p className="text-base text-gray-500 leading-relaxed mb-4" data-testid="credit-allowance">
+                Every workspace includes {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} credits a month, about {formatUsd(INCLUDED_MONTHLY_MICROCREDITS / MICROCREDITS_PER_CREDIT)} of AI work.
+                That is {describeAllowance()}. One credit is a cent; chat, document parsing, schematic reading and voice all meter the same way, at cost plus a fixed markup.
+              </p>
               <p className="text-base text-gray-500 leading-relaxed mb-6">
-                Every workspace includes {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} credits a month (about {formatUsd(INCLUDED_MONTHLY_MICROCREDITS / MICROCREDITS_PER_CREDIT)} of AI work).
-                One credit is a cent. Chat, document parsing, schematic reading and voice all meter the same way, priced at cost plus a fixed markup.
+                Credits are only spent when someone asks the AI to do something. Floor users are free, and completing a task, logging a weight or reading the map never touches a credit. Packs are optional, and the ones you buy roll over for 12 months.
               </p>
               <ul className="space-y-3">
                 {CREDIT_EXAMPLES.map((ex) => (
                   <li key={ex.label} className="flex items-center justify-between gap-4 text-sm border-b border-gray-200/70 pb-3">
                     <span className="text-gray-700">{ex.label}</span>
-                    <span className="font-bold text-gray-900 tabular-nums whitespace-nowrap">{ex.credits} cr</span>
+                    <span className="text-right whitespace-nowrap">
+                      <span className="font-bold text-gray-900 tabular-nums">≈ {ex.credits} cr</span>
+                      <span className="block text-xs text-gray-400 tabular-nums">≈ {ex.perMonth.toLocaleString('en-US')} a month included</span>
+                    </span>
                   </li>
                 ))}
               </ul>
