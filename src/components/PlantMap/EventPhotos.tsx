@@ -1,28 +1,40 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
-import type { PlantHealthPhoto } from '../../types/plantMap';
 import { apiService } from '../../services/apiService';
 
 /**
- * Photos on a health event: a thumbnail strip for lists and panels, and a
- * full-screen lightbox. Thumbnails come from the signed thumbUrl the event
- * payload carries; the lightbox loads the full image.
+ * Photo thumbnails and a full-screen lightbox. Built for plant health events
+ * and reused for extraction run photos: anything with signed `url` /
+ * `thumbUrl` fields renders. Thumbnails come from the signed thumbUrl the
+ * payload carries; the lightbox loads the full image. Deleting defaults to
+ * the plant health endpoint; pass `deletePhoto` for other photo kinds.
  */
+
+/** The fields a photo needs to show up here (PlantHealthPhoto and RunPhoto both satisfy it). */
+export interface PhotoLike {
+    id: string;
+    url: string;
+    thumbUrl: string;
+    caption: string | null;
+    takenAt: string;
+}
 
 const fmtTaken = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-interface PhotoStripProps {
-    photos: PlantHealthPhoto[] | undefined;
+interface PhotoStripProps<P extends PhotoLike> {
+    photos: P[] | undefined;
     /** Thumbnail edge in px. Default 56. */
     size?: number;
     /** Show at most this many; the rest collapse into a "+N" tile. Default 4. */
     max?: number;
-    /** Allow deleting from the lightbox; called after a successful delete. */
-    onDeleted?: () => void;
+    /** Allow deleting from the lightbox; called with the removed photo after a successful delete. */
+    onDeleted?: (photo: P) => void;
+    /** How to delete one photo. Defaults to the plant health photo endpoint. */
+    deletePhoto?: (photo: P) => Promise<void>;
     className?: string;
 }
 
-export const PhotoStrip: React.FC<PhotoStripProps> = ({ photos, size = 56, max = 4, onDeleted, className }) => {
+export const PhotoStrip = <P extends PhotoLike>({ photos, size = 56, max = 4, onDeleted, deletePhoto, className }: PhotoStripProps<P>) => {
     const [openIndex, setOpenIndex] = useState<number | null>(null);
     if (!photos || photos.length === 0) return null;
     const shown = photos.slice(0, max);
@@ -50,22 +62,26 @@ export const PhotoStrip: React.FC<PhotoStripProps> = ({ photos, size = 56, max =
                     index={openIndex}
                     onIndex={setOpenIndex}
                     onClose={() => setOpenIndex(null)}
-                    onDeleted={onDeleted ? () => { setOpenIndex(null); onDeleted(); } : undefined}
+                    onDeleted={onDeleted ? (p) => { setOpenIndex(null); onDeleted(p); } : undefined}
+                    deletePhoto={deletePhoto}
                 />
             )}
         </>
     );
 };
 
-interface PhotoLightboxProps {
-    photos: PlantHealthPhoto[];
+interface PhotoLightboxProps<P extends PhotoLike> {
+    photos: P[];
     index: number;
     onIndex: (i: number) => void;
     onClose: () => void;
-    onDeleted?: () => void;
+    onDeleted?: (photo: P) => void;
+    deletePhoto?: (photo: P) => Promise<void>;
 }
 
-export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos, index, onIndex, onClose, onDeleted }) => {
+const deletePlantHealthPhoto = (photo: PhotoLike) => apiService.deletePlantHealthPhoto(photo.id);
+
+export const PhotoLightbox = <P extends PhotoLike>({ photos, index, onIndex, onClose, onDeleted, deletePhoto = deletePlantHealthPhoto }: PhotoLightboxProps<P>) => {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const photo = photos[Math.min(index, photos.length - 1)];
@@ -89,8 +105,8 @@ export const PhotoLightbox: React.FC<PhotoLightboxProps> = ({ photos, index, onI
         setBusy(true);
         setError(null);
         try {
-            await apiService.deletePlantHealthPhoto(photo.id);
-            onDeleted();
+            await deletePhoto(photo);
+            onDeleted(photo);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Failed to remove photo');
             setBusy(false);

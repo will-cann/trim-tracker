@@ -67,10 +67,12 @@ export const handler: Handler = async (event) => {
                         track, phase, phase_week, phase_day,
                         is_span, span_end_week, env_targets,
                         task_category, on_complete_action, requires_supplies,
-                        is_critical, recurrence
+                        is_critical, recurrence,
+                        requires_photo, photo_prompt, photo_min_count
                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
                               $12, $13, $14,
-                              $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
+                              $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
+                              $27, $28, $29)
                     RETURNING id`,
                     [
                         templateId,
@@ -101,6 +103,12 @@ export const handler: Handler = async (event) => {
                         step.requiresSupplies || null,
                         step.isCritical || false,
                         step.recurrence ? JSON.stringify(step.recurrence) : null,
+                        // Photo requirement (migration 080)
+                        step.requiresPhoto === true,
+                        step.requiresPhoto === true && typeof step.photoPrompt === 'string' && step.photoPrompt.trim()
+                            ? step.photoPrompt.trim().slice(0, 300)
+                            : null,
+                        clampPhotoCount(step.photoMinCount),
                     ]
                 );
                 stepIdByOrder[step.stepOrder] = inserted.id;
@@ -140,3 +148,9 @@ export const handler: Handler = async (event) => {
         return { statusCode: 500, body: JSON.stringify({ error: 'Failed to save process template' }) };
     }
 };
+
+/** photo_min_count is CHECKed 1–6 in the schema; anything odd becomes 1. */
+function clampPhotoCount(v: unknown): number {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 ? Math.min(n, 6) : 1;
+}

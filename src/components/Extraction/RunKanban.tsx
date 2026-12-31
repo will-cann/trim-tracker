@@ -235,6 +235,17 @@ export const RunKanban: React.FC<RunKanbanProps> = ({ runs, onUpdate, onCardClic
         onUpdate();
     };
 
+    // Photos taken in the modal are saved immediately; refresh the board once
+    // it closes so a cancelled finalize still shows them.
+    const finalizePhotosDirty = useRef(false);
+    const handleFinalizeClose = () => {
+        setFinalizingRun(null);
+        if (finalizePhotosDirty.current) {
+            finalizePhotosDirty.current = false;
+            onUpdate();
+        }
+    };
+
     // Group runs by status (exclude cancelled from main columns)
     const grouped: Record<string, ExtractionRun[]> = { planned: [], active: [], completed: [] };
     for (const run of runs) {
@@ -261,8 +272,9 @@ export const RunKanban: React.FC<RunKanbanProps> = ({ runs, onUpdate, onCardClic
             {finalizingRun && (
                 <FinishRunModal
                     run={finalizingRun}
-                    onClose={() => setFinalizingRun(null)}
+                    onClose={handleFinalizeClose}
                     onCompleted={handleFinalizeCompleted}
+                    onPhotosChanged={() => { finalizePhotosDirty.current = true; }}
                 />
             )}
         </div>

@@ -116,15 +116,19 @@ export const handler: Handler = async (event) => {
                 }
             }
 
-            // Create run steps from template
+            // Create run steps from template. The photo requirement is snapshotted
+            // here (migration 080): editing the SOP later re-keys its steps, so the
+            // Finalize gate must read the run's own copy, not the template.
             const steps = [];
             for (const ts of stepsResult.rows) {
                 const equipId = equipMap[ts.step_order] || null;
                 const stepResult = await client.query(
-                    `INSERT INTO extraction_run_steps (run_id, template_step_id, step_order, name, status, is_optional, equipment_id, description)
-                     VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7)
+                    `INSERT INTO extraction_run_steps (run_id, template_step_id, step_order, name, status, is_optional, equipment_id, description,
+                                                       requires_photo, photo_prompt, photo_min_count)
+                     VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9, $10)
                      RETURNING *`,
-                    [run.id, ts.id, ts.step_order, ts.name, ts.is_optional, equipId, ts.description || null]
+                    [run.id, ts.id, ts.step_order, ts.name, ts.is_optional, equipId, ts.description || null,
+                     ts.requires_photo === true, ts.requires_photo === true ? (ts.photo_prompt || null) : null, clampPhotoCount(ts.photo_min_count)]
                 );
                 steps.push(stepResult.rows[0]);
             }
@@ -161,6 +165,10 @@ export const handler: Handler = async (event) => {
                         startedAt: null,
                         completedAt: null,
                         notes: null,
+                        requiresPhoto: s.requires_photo === true,
+                        photoPrompt: s.photo_prompt || null,
+                        photoMinCount: clampPhotoCount(s.photo_min_count),
+                        photos: [],
                     })),
                     createdAt: run.created_at,
                     updatedAt: run.updated_at,
@@ -177,3 +185,8 @@ export const handler: Handler = async (event) => {
         return { statusCode: 500, body: JSON.stringify({ error: 'Failed to create extraction run' }) };
     }
 };
+
+function clampPhotoCount(v: unknown): number {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 ? Math.min(n, 6) : 1;
+}

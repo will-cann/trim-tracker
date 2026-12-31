@@ -3,6 +3,8 @@ import { pool } from './utils/db';
 import { resolveContext } from './utils/auth';
 import { catalogGramWeight, loadProductCatalog, packageUnitFor, type ProductCatalog } from './utils/productCatalog';
 import { computeYield, isEachUnitName, isGramUnitName, isPrerollProduct, parsePrerollSpec } from '../../shared/production/preroll';
+import { missingRequiredPhotosForRun } from './utils/runPhotos';
+import { photosRequiredBody } from '../../shared/extraction/runPhotos';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // update-extraction-run
@@ -105,6 +107,22 @@ export const handler: Handler = async (event) => {
                 status === 'completed' &&
                 currentRun.status !== 'completed' &&
                 currentRun.sources_consumed_at == null;
+
+            // ── 1b. Photo gate (migration 080). Steps that require photos must have
+            //        them before the run can finish. Enforced here, not only in the
+            //        Finish modal, so Kanban drags and AI / MCP completions can't
+            //        slip past it. Nothing has been written yet, so a plain rollback.
+            if (isCompletingNow) {
+                const missing = await missingRequiredPhotosForRun(client, id);
+                if (missing.length > 0) {
+                    await client.query('ROLLBACK');
+                    return {
+                        statusCode: 409,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(photosRequiredBody(missing)),
+                    };
+                }
+            }
 
             // ── 2. Build dynamic SET clause for metadata updates
             const sets: string[] = ['updated_at = NOW()'];

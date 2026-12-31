@@ -1,8 +1,10 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Play, CheckCircle2, Clock, Timer, Scale, Calendar, Cog } from 'lucide-react';
 import type { ExtractionRun, ExtractionRunStep } from '../../types/definitions';
 import { apiService } from '../../services/apiService';
 import { FinishRunModal } from './FinishRunModal';
+import { StepPhotoCapture } from './StepPhotoCapture';
+import { missingRequiredPhotos } from '../../../shared/extraction/runPhotos';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RunDetail — schedule-driven run view
@@ -15,6 +17,10 @@ import { FinishRunModal } from './FinishRunModal';
 //     operator taps any weight-required step in any order to enter a value.
 //     Entering a value auto-saves via update-run-step and marks that step
 //     status=completed in the DB.
+//   - Steps with requires_photo=true (migration 080) show a camera picker;
+//     photos upload as soon as they're picked. Any step can take optional
+//     photos. The server refuses to finalize while a required photo is
+//     missing, and the Finish modal collects the blanks.
 //   - The Finalize Run button opens FinishRunModal. Gated on all required
 //     weights being filled (or lets the modal collect the blanks).
 // For completed/cancelled runs, shows the full step list + any check-ins.
@@ -153,12 +159,13 @@ const WeightCheckInInput: React.FC<{
 // ── Step row — renders a single step in the schedule-driven timeline ────────
 
 const StepRow: React.FC<{
+    runId: string;
     step: ExtractionRunStep;
     phase: StepPhase;
     scheduleWindow: { scheduledStart: Date; scheduledEnd: Date } | undefined;
     runStatus: string;
     onUpdate: () => void;
-}> = ({ step, phase, scheduleWindow, runStatus, onUpdate }) => {
+}> = ({ runId, step, phase, scheduleWindow, runStatus, onUpdate }) => {
     const isCurrent = phase === 'current' && runStatus === 'active';
     const isDoneOnSchedule = phase === 'done-on-schedule' || step.status === 'completed';
     const isActive = runStatus === 'active' || runStatus === 'completed';
@@ -221,6 +228,16 @@ const StepRow: React.FC<{
                         </span>
                     </div>
                 )}
+                <StepPhotoCapture
+                    runId={runId}
+                    stepId={step.id}
+                    photos={step.photos}
+                    requiresPhoto={step.requiresPhoto}
+                    photoPrompt={step.photoPrompt}
+                    photoMinCount={step.photoMinCount}
+                    canEdit={runStatus === 'active' || runStatus === 'planned'}
+                    onPhotosChange={onUpdate}
+                />
             </div>
         </div>
     );
@@ -293,6 +310,12 @@ export const RunDetail: React.FC<{
         [sortedSteps]
     );
 
+    // Steps that still need photos before the server will accept Finalize.
+    const missingPhotos = useMemo(
+        () => missingRequiredPhotos(sortedSteps, new Map(sortedSteps.map(s => [s.id, s.photos?.length ?? 0]))),
+        [sortedSteps]
+    );
+
     const handleStartRun = async () => {
         setUpdating(true);
         try {
@@ -322,6 +345,18 @@ export const RunDetail: React.FC<{
         onUpdate();
     };
 
+    // Photos added inside the Finish modal are already saved; refetching the
+    // run while the modal is open would reseed its outputs and wipe what the
+    // operator typed, so the refresh waits until the modal closes.
+    const modalPhotosDirty = useRef(false);
+    const handleModalClose = () => {
+        setShowFinishModal(false);
+        if (modalPhotosDirty.current) {
+            modalPhotosDirty.current = false;
+            onUpdate();
+        }
+    };
+
     // ── Planned run: show step list + start / cancel ──
     if (run.status === 'planned') {
         return (
@@ -330,6 +365,7 @@ export const RunDetail: React.FC<{
                     {sortedSteps.map(step => (
                         <StepRow
                             key={step.id}
+                            runId={run.id}
                             step={step}
                             phase="upcoming"
                             scheduleWindow={undefined}
@@ -367,6 +403,7 @@ export const RunDetail: React.FC<{
                     {sortedSteps.map(step => (
                         <StepRow
                             key={step.id}
+                            runId={run.id}
                             step={step}
                             phase="done-on-schedule"
                             scheduleWindow={schedule.get(step.id)}
@@ -375,6 +412,12 @@ export const RunDetail: React.FC<{
                         />
                     ))}
                 </div>
+                {run.photos && run.photos.length > 0 && (
+                    <div className="run-level-photos">
+                        <span className="run-level-photos-label">Run photos</span>
+                        <StepPhotoCapture runId={run.id} stepId={null} photos={run.photos} canEdit={false} />
+                    </div>
+                )}
                 {run.notes && <p className="cockpit-run-notes">{run.notes}</p>}
             </div>
         );
@@ -391,6 +434,7 @@ export const RunDetail: React.FC<{
                     return (
                         <StepRow
                             key={step.id}
+                            runId={run.id}
                             step={step}
                             phase={phase}
                             scheduleWindow={schedule.get(step.id)}
@@ -402,9 +446,12 @@ export const RunDetail: React.FC<{
             </div>
 
             <div className="run-finalize-bar">
-                {missingCheckIns > 0 && (
+                {(missingCheckIns > 0 || missingPhotos.length > 0) && (
                     <span className="run-finalize-hint">
-                        {missingCheckIns} check-in{missingCheckIns !== 1 ? 's' : ''} pending — you can enter them now or at finalize
+                        {[
+                            missingCheckIns > 0 ? `${missingCheckIns} check-in${missingCheckIns !== 1 ? 's' : ''}` : null,
+                            missingPhotos.length > 0 ? `${missingPhotos.length} photo${missingPhotos.length !== 1 ? 's' : ''}` : null,
+                        ].filter(Boolean).join(' and ')} pending — you can add them now or at finalize
                     </span>
                 )}
                 <button
@@ -428,8 +475,9 @@ export const RunDetail: React.FC<{
             {showFinishModal && (
                 <FinishRunModal
                     run={run}
-                    onClose={() => setShowFinishModal(false)}
+                    onClose={handleModalClose}
                     onCompleted={handleModalCompleted}
+                    onPhotosChanged={() => { modalPhotosDirty.current = true; }}
                 />
             )}
         </div>

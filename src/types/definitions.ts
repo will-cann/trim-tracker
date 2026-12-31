@@ -1,3 +1,7 @@
+import type { RunPhoto } from '../../shared/extraction/runPhotos';
+
+export type { RunPhoto };
+
 export type TeamRole = 'admin' | 'director' | 'department_manager' | 'technician';
 export type Department = 'cultivation' | 'extraction' | 'post_harvest' | 'trim' | 'procurement' | 'lab' | 'compliance';
 export type InviteStatus = 'none' | 'pending' | 'accepted';
@@ -491,6 +495,10 @@ export interface ProcessStep {
   requiresWeight?: boolean;
   weightUnit?: string | null; // 'g' | 'kg' | 'ml' | 'each' | 'trays' | ... only meaningful when requiresWeight=true
   requiresTimestamp?: boolean;
+  // Photo requirement (migration 080): the run can't finalize until the step has photoMinCount photos.
+  requiresPhoto?: boolean;
+  photoPrompt?: string | null;
+  photoMinCount?: number;
   // Cultivation SOP fields
   track: SOPTrack | null;
   phase: SOPPhase | null;
@@ -719,6 +727,12 @@ export interface ExtractionRunStep {
   requiresTimestamp?: boolean;
   estDurationHours?: number | null;
   equipmentType?: string | null;
+  // Photo requirement snapshotted from the template at run creation (migration 080)
+  requiresPhoto?: boolean;
+  photoPrompt?: string | null;
+  photoMinCount?: number;
+  /** Photos taken on this step (metadata + signed URLs). */
+  photos?: RunPhoto[];
   // Runtime check-in values — written as the operator enters data
   checkInValue: number | null;
   checkInUnit: string | null;
@@ -771,6 +785,8 @@ export interface ExtractionRun {
   spec?: Record<string, unknown> | null;
   steps: ExtractionRunStep[];
   outputs?: ExtractionRunOutput[]; // populated post-completion via extraction_run_outputs join
+  /** Run-level photos (not tied to a step). */
+  photos?: RunPhoto[];
   createdAt: string;
   updatedAt: string;
 }

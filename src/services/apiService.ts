@@ -5,6 +5,7 @@ import type { ManifestAnalyticsResponse } from '../../shared/manifest/telemetry'
 import type { TrimSession, CreateTrimSessionDTO, Trimmer, TrimmerProfile, ProposedAction, Harvest, CreateHarvestDTO, HarvestWasteType, HarvestAllocation, HarvestPlantWeight, HarvestBin, BinCureLog, CreateBinDTO, FloweringBatchGroup, Strain, License, SpeechMode, HumanTask, TeamRole, Tag, TagType, TagStats, TagSettings, Package, CreatePackageDTO, MetrcItem, PackageAdjustment, AdjustmentReason, ProductType, ProcessTemplate, StepSupplyRequirement, YieldAverage, BackwardPlan, PlanningSession, PlanTargetInput, StrainYieldOverride, ReportSpec, SavedReport, TaskViewSpec, SavedTaskView, SupplyPool, SupplyItem, SupplyLedgerEntry, SupplyChangeType, SupplyPoolSlug, ContactThread, ApiKey, ApiKeyScope, CreatedApiKey, UserProfile, UpdateProfilePayload } from '../types/definitions';
 
 import type { BugReportCreated, BugReportSubmission, BugReportSummary, BugStatus } from '../../shared/bugReports';
+import type { MissingStepPhotos, RunPhoto } from '../../shared/extraction/runPhotos';
 import { recordApiFailure } from '../lib/clientErrorLog';
 
 const API_BASE = '/.netlify/functions';
@@ -1672,6 +1673,9 @@ export const saveProcessTemplate = async (data: {
         isSpan?: boolean; spanEndWeek?: number; envTargets?: Record<string, any>;
         taskCategory?: string; onCompleteAction?: { type: string; data: Record<string, any> };
         requiresSupplies?: string[]; isCritical?: boolean; recurrence?: { everyWeeks?: number };
+        // Step requirements (migrations 047 / 080)
+        requiresWeight?: boolean; weightUnit?: string; requiresTimestamp?: boolean;
+        requiresPhoto?: boolean; photoPrompt?: string; photoMinCount?: number;
         supplyRequirements?: { supplyItemId: string; quantityPer: number }[];
     }[];
 }): Promise<{ id: string }> => {
@@ -1793,6 +1797,21 @@ export const getPrerollRunSetup = async (): Promise<PrerollRunSetup> => {
     return response.json();
 };
 
+/**
+ * update-extraction-run refused the change. `code` is set for refusals the UI
+ * handles specially: PHOTOS_REQUIRED carries the steps still missing photos.
+ */
+export class ExtractionRunError extends Error {
+    code: string | null;
+    missingSteps: MissingStepPhotos[];
+    constructor(message: string, code: string | null = null, missingSteps: MissingStepPhotos[] = []) {
+        super(message);
+        this.name = 'ExtractionRunError';
+        this.code = code;
+        this.missingSteps = missingSteps;
+    }
+}
+
 export const updateExtractionRun = async (id: string, data: UpdateExtractionRunData): Promise<any> => {
     const response = await fetchWithAuth(`${API_BASE}/update-extraction-run`, {
         method: 'PUT',
@@ -1801,9 +1820,59 @@ export const updateExtractionRun = async (id: string, data: UpdateExtractionRunD
     });
     if (!response.ok) {
         const err = await response.json().catch(() => ({ error: 'Failed to update extraction run' }));
-        throw new Error(err.error);
+        throw new ExtractionRunError(
+            err.error || 'Failed to update extraction run',
+            typeof err.code === 'string' ? err.code : null,
+            Array.isArray(err.missingSteps) ? err.missingSteps : [],
+        );
     }
     return response.json();
+};
+
+// ── Extraction run photos (migration 080) ───────────────────────────────────
+
+export const uploadExtractionRunPhoto = async (payload: {
+    runId: string;
+    /** Omit for a run-level photo. */
+    runStepId?: string | null;
+    mediaType: string;
+    /** base64 image bytes (already downscaled client-side) */
+    data: string;
+    /** base64 JPEG thumbnail */
+    thumb?: string | null;
+    width?: number | null;
+    height?: number | null;
+    caption?: string;
+    takenAt?: string;
+}): Promise<{ success: boolean; photo: RunPhoto }> => {
+    const response = await fetchWithAuth(`${API_BASE}/extraction-run-photos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to upload photo' }));
+        throw new Error(err.error || 'Failed to upload photo');
+    }
+    return await response.json();
+};
+
+export const getExtractionRunPhotos = async (runId: string): Promise<RunPhoto[]> => {
+    const response = await fetchWithAuth(`${API_BASE}/extraction-run-photos?runId=${encodeURIComponent(runId)}`);
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to load photos' }));
+        throw new Error(err.error || 'Failed to load photos');
+    }
+    const body = await response.json();
+    return Array.isArray(body.photos) ? body.photos : [];
+};
+
+export const deleteExtractionRunPhoto = async (photoId: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_BASE}/extraction-run-photos?id=${encodeURIComponent(photoId)}`, { method: 'DELETE' });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({ error: 'Failed to delete photo' }));
+        throw new Error(err.error || 'Failed to delete photo');
+    }
 };
 
 export const updateRunStep = async (id: string, data: Record<string, any>): Promise<any> => {
@@ -2661,6 +2730,9 @@ export const apiService = {
     getPrerollRunSetup,
     updateRunStep,
     amendExtractionRunInputs,
+    uploadExtractionRunPhoto,
+    getExtractionRunPhotos,
+    deleteExtractionRunPhoto,
     // User sync
     syncUser,
     // User profile
