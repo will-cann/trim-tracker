@@ -779,7 +779,7 @@ export const LandingPage: React.FC = () => {
                 Ask the facility.<br /><span className="text-gray-400">Then tell it what to do.</span>
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed mb-7">
-                It has read the same map, health log, task list and Metrc mirror the crew writes all day, so when a room underperforms you get an answer with a bench number in it.
+                It has read the map, the health log and the task list the crew writes all day, plus the Metrc mirror, so when a room underperforms you get an answer with a bench number in it.
                 Say what to do next and it proposes the action, field by field. Type it, or talk with gloves on.
               </p>
               <dl className="grid sm:grid-cols-2 gap-3" data-testid="ai-controls">

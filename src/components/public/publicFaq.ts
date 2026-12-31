@@ -16,7 +16,7 @@ export const FRONTLINE_FAQ: readonly FaqItem[] = [
   },
   {
     q: 'Will my team actually use it?',
-    a: 'The crew sees today\u2019s list, taps done, and talks to it with gloves on instead of typing. There is no course: a task looks like a task, a room looks like a room. The person who signs up is usually the one who stops chasing the group chat, and that is what keeps it in use.',
+    a: 'The crew sees today\u2019s list, taps done, and talks to it with gloves on instead of typing. There is no course: a task looks like a task, a room looks like a room. What keeps it in use is that the person who signed up stops chasing the group chat.',
   },
   {
     q: 'Will I be charged when the trial ends?',
