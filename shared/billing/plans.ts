@@ -32,13 +32,14 @@ export const CREDIT_PACKS: Record<CreditPackCode, CreditPack> = {
   pack_250: { code: 'pack_250', name: 'AI Workflow Credit Pack — 27,500', priceCents: 25000, microcredits: 27_500_000 },
 };
 
-export type AiWorkflow = 'ai_chat' | 'pick_list_parse' | 'invoice_parse' | 'room_schematic' | 'product_match' | 'report_generate' | 'vendor_menu_parse' | 'inbound_menu_parse' | 'voice_stt';
-export const AI_WORKFLOWS: readonly AiWorkflow[] = ['ai_chat', 'pick_list_parse', 'invoice_parse', 'room_schematic', 'product_match', 'report_generate', 'vendor_menu_parse', 'inbound_menu_parse', 'voice_stt'];
+export type AiWorkflow = 'ai_chat' | 'pick_list_parse' | 'invoice_parse' | 'room_schematic' | 'product_match' | 'report_generate' | 'vendor_menu_parse' | 'inbound_menu_parse' | 'voice_stt' | 'sop_import';
+export const AI_WORKFLOWS: readonly AiWorkflow[] = ['ai_chat', 'pick_list_parse', 'invoice_parse', 'room_schematic', 'product_match', 'report_generate', 'vendor_menu_parse', 'inbound_menu_parse', 'voice_stt', 'sop_import'];
 
 /** Upfront reservation ceiling per workflow, in microcredits. Calibrate from shadow logs. */
 export const RESERVE_CEILINGS: Record<AiWorkflow, number> = {
   ai_chat: 60_000, pick_list_parse: 150_000, invoice_parse: 80_000, room_schematic: 200_000,
   product_match: 150_000, report_generate: 60_000, vendor_menu_parse: 60_000, inbound_menu_parse: 20_000, voice_stt: 30_000,
+  sop_import: 150_000,
 };
 
 /** USD per million tokens. PLACEHOLDERS — calibrate against the Anthropic price sheet in shadow mode. */
