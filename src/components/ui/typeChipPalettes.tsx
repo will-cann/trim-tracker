@@ -75,9 +75,9 @@ const HARVEST_STATUS: Record<string, TypeChipStyle> = {
 
 /** Palette: plant lifecycle phases. */
 const PLANT_PHASE: Record<string, TypeChipStyle> = {
-    nursery:    { ...TINT.macaw,     icon: <Sprout size={11} />,       label: 'Nursery' },
-    vegetative: { ...TINT.chameleon, icon: <Leaf size={11} />,         label: 'Veg' },
-    flowering:  { ...TINT.lion,      icon: <Flame size={11} />,        label: 'Flowering' },
+    nursery:    { ...TINT.lion,      icon: <Sprout size={11} />,       label: 'Nursery' },
+    vegetative: { ...TINT.macaw,     icon: <Leaf size={11} />,         label: 'Veg' },
+    flowering:  { ...TINT.chameleon, icon: <Flame size={11} />,        label: 'Flowering' },
     harvested:  { ...TINT.rhino,     icon: <CheckCircle2 size={11} />, label: 'Harvested' },
 };
 

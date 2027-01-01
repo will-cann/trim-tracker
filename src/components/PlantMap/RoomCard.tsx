@@ -1,8 +1,8 @@
 import React from 'react';
-import { Maximize2 } from 'lucide-react';
 import type { LocationMeta, PlantPhase } from '../../types/plantMap';
-import { getHealthColor, HEALTH_COLOR_MAP, buildWeekRatioString, buildPhaseProgress, contaminantAbbrev, contaminantLabel } from '../../types/plantMap';
+import { getHealthColor, contaminantLabel } from '../../types/plantMap';
 import { TypeChip } from '../ui';
+import { TONE_SOLID } from '../ui/tones';
 import { shortDate } from './shortDate';
 
 interface RoomCardProps {
@@ -13,94 +13,84 @@ interface RoomCardProps {
     onClick: () => void;
 }
 
-export const RoomCard: React.FC<RoomCardProps> = ({ name, room, phase, onClick }) => {
-    const healthColorKey = getHealthColor(room.plantHealth);
-    const healthHex = HEALTH_COLOR_MAP[healthColorKey];
-    const healthLabel = `Code ${healthColorKey.charAt(0).toUpperCase() + healthColorKey.slice(1)}`;
+const MS_PER_DAY = 86400000;
+const STRAIN_LIMIT = 2;
 
+/** Day x / y through a dated phase; undefined when the dates don't make a span. */
+const dayProgress = (start?: string, end?: string): { day: number; total: number } | undefined => {
+    if (!start || !end) return undefined;
+    const s = new Date(start).getTime();
+    const e = new Date(end).getTime();
+    if (isNaN(s) || isNaN(e) || e <= s) return undefined;
+    const total = Math.round((e - s) / MS_PER_DAY);
+    const day = Math.max(0, Math.min(total, Math.floor((Date.now() - s) / MS_PER_DAY) + 1));
+    return { day, total };
+};
+
+/**
+ * One room, one card (the shared Card recipe: 16px padding, hairline, no
+ * shadow): name + strains, phase chip, the plant count, Day x / y with a
+ * progress bar, and a status line with a dot. Everything shown comes from
+ * get-plant-map; nothing is estimated.
+ */
+export const RoomCard: React.FC<RoomCardProps> = ({ name, room, phase, onClick }) => {
     const isFlowering = phase === 'flowering';
     const isVeg = phase === 'vegetative';
 
-    const weekRatio = isFlowering && room.phaseDates[0] && room.harvestDates[0]
-        ? buildWeekRatioString(room.phaseDates[0], room.harvestDates[0])
-        : undefined;
+    const span = isFlowering ? dayProgress(room.phaseDates[0], room.harvestDates[0]) : undefined;
+    const pct = span ? Math.round((span.day / span.total) * 100) : undefined;
 
-    let dateLabel: string | null = null;
-    let primaryDate: string | undefined;
-    let extraDates = 0;
-
+    let milestone: string | null = null;
     if (isFlowering && room.harvestDates.length > 0) {
-        dateLabel = 'Harvest';
-        primaryDate = room.harvestDates[0];
-        extraDates = room.harvestDates.length - 1;
+        milestone = `Harvest ${shortDate(room.harvestDates[0])}${room.harvestDates.length > 1 ? ` +${room.harvestDates.length - 1}` : ''}`;
     } else if (isVeg && room.flipDates && room.flipDates.length > 0) {
-        dateLabel = 'Flip';
-        primaryDate = room.flipDates[0];
-        extraDates = room.flipDates.length - 1;
+        milestone = `Flip ${shortDate(room.flipDates[0])}${room.flipDates.length > 1 ? ` +${room.flipDates.length - 1}` : ''}`;
     }
 
-    // Flowering progress: % through the flowering cycle
-    const flowerProgress = isFlowering && room.phaseDates[0] && room.harvestDates[0]
-        ? buildPhaseProgress(room.phaseDates[0], room.harvestDates[0])
-        : undefined;
-
     const contaminants = [...new Set(room.contaminants)];
+    const healthKey = getHealthColor(room.plantHealth);
+    const dot = contaminants.length ? TONE_SOLID.bad : healthKey === 'green' ? TONE_SOLID.good : TONE_SOLID.warn;
+    const status = contaminants.length
+        ? `${contaminants.map(contaminantLabel).join(', ')} · health ${room.plantHealth}%`
+        : room.plantHealth === 100 ? 'Healthy' : `Health ${room.plantHealth}%`;
+
+    const strains = room.strains.slice(0, STRAIN_LIMIT).join(', ') + (room.strains.length > STRAIN_LIMIT ? ` +${room.strains.length - STRAIN_LIMIT}` : '');
 
     return (
         <button
+            type="button"
             onClick={onClick}
-            className="plant-map-room-card group"
-            style={{ '--room-health': healthHex } as React.CSSProperties}
+            className="nc-card plant-map-room-card"
             title={`Open ${name}`}
         >
-            {/* Name + phase */}
             <div className="room-card-head">
-                <h3 className="room-card-name" title={name}>{name}</h3>
-                <TypeChip palette="plantPhase" value={phase} />
-                <Maximize2 size={13} className="room-card-expand text-gray-300 group-hover:text-emerald-500" />
-            </div>
-
-            {/* Counts and the next milestone, one line */}
-            <div className="room-card-metrics">
-                <span>
-                    <span className="room-card-metric-value">{room.totalPlants.toLocaleString()}</span>
-                    <span className="room-card-metric-label"> plant{room.totalPlants !== 1 ? 's' : ''}</span>
-                </span>
-                <span>
-                    <span className="room-card-metric-value">{room.totalStrains}</span>
-                    <span className="room-card-metric-label"> strain{room.totalStrains !== 1 ? 's' : ''}</span>
-                </span>
-                {dateLabel && primaryDate && (
-                    <span className="room-card-milestone">
-                        <span className="room-card-metric-label">{dateLabel} </span>
-                        <span className="room-card-metric-value">{shortDate(primaryDate)}</span>
-                        {extraDates > 0 && <span className="room-card-metric-label"> +{extraDates}</span>}
-                    </span>
-                )}
-            </div>
-
-            {/* Flowering progress */}
-            {flowerProgress != null && (
-                <div className="room-card-progress" title={weekRatio}>
-                    <div className="room-card-progress-track">
-                        <div className="room-card-progress-fill" style={{ width: `${flowerProgress}%`, background: healthHex }} />
-                    </div>
-                    <span className="room-card-progress-label tabular-nums">{weekRatio ?? `${flowerProgress}%`}</span>
+                <div className="room-card-title">
+                    <h3 className="room-card-name" title={name}>{name}</h3>
+                    {strains && <div className="room-card-strain" title={room.strains.join(', ')}>{strains}</div>}
                 </div>
-            )}
+                <TypeChip palette="plantPhase" value={phase} />
+            </div>
 
-            {/* Health */}
-            <div className="room-card-health" title={`Plant health ${room.plantHealth}% · ${healthLabel}`}>
-                <span className="data-table-dot" style={{ background: healthHex }} />
-                <span className="room-card-health-value tabular-nums" style={{ color: healthHex }}>{room.plantHealth}%</span>
-                <span className="room-card-health-code">{healthLabel}</span>
-                {contaminants.length > 0 && (
-                    <span className="room-card-issues">
-                        {contaminants.map(c => (
-                            <span key={c} className="room-card-issue" title={contaminantLabel(c)}>{contaminantAbbrev(c)}</span>
-                        ))}
-                    </span>
-                )}
+            <div className="room-card-count">
+                <span className="room-card-count-value">{room.totalPlants.toLocaleString()}</span>
+                <span className="room-card-count-label">plant{room.totalPlants !== 1 ? 's' : ''}</span>
+                {span ? (
+                    <span className="room-card-day">Day <b>{span.day}</b> / {span.total}</span>
+                ) : milestone ? (
+                    <span className="room-card-day">{milestone}</span>
+                ) : null}
+            </div>
+
+            <div className="room-card-progress-track" aria-hidden="true">
+                {pct != null && <div className="room-card-progress-fill" style={{ width: `${pct}%` }} />}
+            </div>
+
+            <div className="room-card-status">
+                <span className="room-card-status-text" title={status}>
+                    <span className="data-table-dot" style={{ background: dot }} />
+                    {status}
+                </span>
+                {span && milestone && <span className="room-card-status-right">{milestone}</span>}
             </div>
         </button>
     );

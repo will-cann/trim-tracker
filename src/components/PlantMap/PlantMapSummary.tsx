@@ -1,100 +1,87 @@
-import React, { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
-import type { PlantMapData } from '../../types/plantMap';
-import { getHealthColor, HEALTH_COLOR_MAP, contaminantAbbrev, contaminantLabel } from '../../types/plantMap';
+import React from 'react';
+import type { PlantMapData, PlantPhase } from '../../types/plantMap';
+import { contaminantLabel } from '../../types/plantMap';
+import { shortDate } from './shortDate';
 
 interface PlantMapSummaryProps {
     data: PlantMapData;
+    /** Phase a room is in (the dashboard knows it from the room type when showing every phase). */
+    phaseFor: (roomName: string) => PlantPhase;
 }
 
-/** Strain chips shown before the list collapses behind "+N more". */
-const STRAIN_CHIP_LIMIT = 10;
-/** Rooms listed under "Needs attention". */
-const ATTENTION_LIMIT = 4;
+const MS_PER_DAY = 86400000;
+
+const daysUntil = (iso: string): number => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(iso);
+    target.setHours(0, 0, 0, 0);
+    return Math.round((target.getTime() - today.getTime()) / MS_PER_DAY);
+};
+
+const relativeDays = (iso: string): string => {
+    const days = daysUntil(iso);
+    if (days < 0) return `${-days} day${days === -1 ? '' : 's'} ago`;
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    if (days <= 14) return `${days} days`;
+    return shortDate(iso);
+};
+
+/** Earliest upcoming date across rooms (past dates count as overdue and sort first). */
+const earliest = (rooms: [string, PlantMapData[string]][], pick: (r: PlantMapData[string]) => string[] | undefined) => {
+    let best: { room: string; date: string } | null = null;
+    for (const [room, meta] of rooms) {
+        for (const date of pick(meta) ?? []) {
+            if (!date || isNaN(new Date(date).getTime())) continue;
+            if (!best || new Date(date) < new Date(best.date)) best = { room, date };
+        }
+    }
+    return best;
+};
 
 /**
- * One-line facility summary that sits above the room grid: headline counts,
- * the rooms that need attention, and the strain mix. Replaces the former
- * tall "Facility Overview" card so every room card fits on the first screen.
+ * Facility strip above the room grid. Every number is read straight off
+ * get-plant-map; a stat with nothing behind it is left out rather than guessed.
  */
-export const PlantMapSummary: React.FC<PlantMapSummaryProps> = ({ data }) => {
-    const [showAllStrains, setShowAllStrains] = useState(false);
+export const PlantMapSummary: React.FC<PlantMapSummaryProps> = ({ data, phaseFor }) => {
     const rooms = Object.entries(data);
-
     const totalPlants = rooms.reduce((sum, [, r]) => sum + r.totalPlants, 0);
-    const uniqueStrains = [...new Set(rooms.flatMap(([, r]) => r.strains))].sort();
-    const avgHealth = totalPlants
-        ? Math.round(rooms.reduce((sum, [, r]) => sum + r.plantHealth * r.totalPlants, 0) / totalPlants)
-        : 100;
-    const avgHex = HEALTH_COLOR_MAP[getHealthColor(avgHealth)];
 
-    const needsAttention = rooms
-        .filter(([, r]) => r.plantHealth < 100 || r.contaminants.length > 0)
-        .map(([name, r]) => ({ name, health: r.plantHealth, contaminants: [...new Set(r.contaminants)] }))
-        .sort((a, b) => a.health - b.health)
-        .slice(0, ATTENTION_LIMIT);
+    const floweringRooms = rooms.filter(([name]) => phaseFor(name) === 'flowering');
+    const floweringPlants = floweringRooms.reduce((sum, [, r]) => sum + r.totalPlants, 0);
 
-    const shownStrains = showAllStrains ? uniqueStrains : uniqueStrains.slice(0, STRAIN_CHIP_LIMIT);
-    const hiddenStrains = uniqueStrains.length - shownStrains.length;
+    const flagged = rooms.filter(([, r]) => r.contaminants.length > 0);
+    const flaggedIssues = [...new Set(flagged.flatMap(([, r]) => r.contaminants))].map(contaminantLabel);
+    const flaggedRooms = flagged.map(([name]) => name);
+
+    const nextHarvest = earliest(floweringRooms.length ? floweringRooms : rooms, r => r.harvestDates);
+    const nextFlip = earliest(rooms, r => r.flipDates);
+
+    const stats: Array<{ label: string; value: string; sub?: string; bad?: boolean } | null> = [
+        { label: 'Live plants', value: totalPlants.toLocaleString(), sub: `${rooms.length} room${rooms.length === 1 ? '' : 's'}` },
+        floweringRooms.length
+            ? { label: 'Flowering', value: floweringPlants.toLocaleString(), sub: `${floweringRooms.length} room${floweringRooms.length === 1 ? '' : 's'}` }
+            : null,
+        {
+            label: 'Flagged',
+            value: flagged.length ? `${flagged.length} room${flagged.length === 1 ? '' : 's'}` : 'None',
+            sub: flagged.length ? [flaggedIssues.slice(0, 2).join(', '), flaggedRooms.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : 'No active issues',
+            bad: flagged.length > 0,
+        },
+        nextHarvest ? { label: 'Next harvest', value: relativeDays(nextHarvest.date), sub: `${nextHarvest.room} · ${shortDate(nextHarvest.date)}` } : null,
+        nextFlip ? { label: 'Next flip', value: relativeDays(nextFlip.date), sub: nextFlip.room } : null,
+    ];
 
     return (
-        <div className="summary-strip">
-            <div className="summary-strip-stats">
-                <Stat value={rooms.length} label={rooms.length === 1 ? 'room' : 'rooms'} />
-                <Stat value={totalPlants.toLocaleString()} label="plants" />
-                <Stat value={uniqueStrains.length} label={uniqueStrains.length === 1 ? 'strain' : 'strains'} />
-                <Stat value={`${avgHealth}%`} label="avg health" color={avgHex} />
-            </div>
-
-            <div className="summary-strip-attention">
-                <span className="summary-strip-label">
-                    <AlertTriangle size={12} />
-                    Needs attention
-                </span>
-                {needsAttention.length === 0 ? (
-                    <span className="text-xs text-gray-500">All rooms healthy</span>
-                ) : needsAttention.map(room => {
-                    const hex = HEALTH_COLOR_MAP[getHealthColor(room.health)];
-                    const issues = room.contaminants.map(c => contaminantAbbrev(c)).join(', ');
-                    return (
-                        <span
-                            key={room.name}
-                            className="summary-strip-chip"
-                            title={room.contaminants.map(c => contaminantLabel(c)).join(', ') || undefined}
-                        >
-                            <span className="data-table-dot" style={{ background: hex }} />
-                            <span className="font-semibold text-gray-900">{room.name}</span>
-                            <span className="tabular-nums font-semibold" style={{ color: hex }}>{room.health}%</span>
-                            {issues && <span className="text-gray-500">{issues}</span>}
-                        </span>
-                    );
-                })}
-            </div>
-
-            {uniqueStrains.length > 0 && (
-                <div className="summary-strip-detail">
-                    <span className="summary-strip-label">Strains</span>
-                    {shownStrains.map(s => (
-                        <span key={s} className="summary-strip-tag">{s}</span>
-                    ))}
-                    {(hiddenStrains > 0 || showAllStrains) && (
-                        <button
-                            type="button"
-                            onClick={() => setShowAllStrains(v => !v)}
-                            className="summary-strip-tag summary-strip-tag--more"
-                        >
-                            {showAllStrains ? 'Show fewer' : `+${hiddenStrains} more`}
-                        </button>
-                    )}
+        <div className="mstat-strip" role="group" aria-label="Facility summary">
+            {stats.filter((s): s is NonNullable<typeof s> => s !== null).map(stat => (
+                <div key={stat.label} className="mstat">
+                    <div className="mstat-label">{stat.label}</div>
+                    <div className={`mstat-value ${stat.bad ? 'mstat-value--bad' : ''}`}>{stat.value}</div>
+                    {stat.sub && <div className="mstat-sub" title={stat.sub}>{stat.sub}</div>}
                 </div>
-            )}
+            ))}
         </div>
     );
 };
-
-const Stat: React.FC<{ value: React.ReactNode; label: string; color?: string }> = ({ value, label, color }) => (
-    <span className="summary-strip-stat">
-        <span className="summary-strip-stat-value tabular-nums" style={color ? { color } : undefined}>{value}</span>
-        <span className="summary-strip-stat-label">{label}</span>
-    </span>
-);

@@ -9736,10 +9736,10 @@ select.settings-inline-input {
 
 .plant-map-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   grid-auto-flow: dense;
   align-items: start;
-  gap: 10px;
+  gap: 14px;
 }
 
 /* ── Facility summary strip (above the room grid) ───────────────────────── */
@@ -9845,129 +9845,213 @@ select.settings-inline-input {
 
 /* ── Room card ──────────────────────────────────────────────────────────── */
 
+/* ── Card recipe: 16px padding, hairline, --r-card, no shadow ── */
+.nc-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  padding: 16px;
+}
+
+/* ── Plants room card (PlantMap/RoomCard.tsx) ── */
 .plant-map-room-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
   text-align: left;
-  background: white;
-  border: 1px solid var(--border-color);
-  border-left: 3px solid var(--room-health, #CFCAC0);
-  border-radius: var(--r-card);
-  padding: 10px 12px 10px 11px;
   cursor: pointer;
-  transition: box-shadow 0.15s ease-out, border-color 0.15s ease-out, transform 0.15s ease-out;
+  color: var(--ink);
+  font-family: inherit;
+  transition: border-color 0.15s ease-out;
 }
 
 .plant-map-room-card:hover {
-  transform: translateY(-1px);
-  border-color: #CFCAC0;
-  border-left-color: var(--room-health, #CFCAC0);
+  border-color: var(--line-strong);
 }
 
 .plant-map-room-card:focus-visible {
-  outline: 2px solid #2C6FB5;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .room-card-head {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.room-card-title {
   min-width: 0;
 }
 
 .room-card-name {
-  flex: 1 1 auto;
-  min-width: 0;
   margin: 0;
   font-size: 0.9375rem;
-  font-weight: 700;
-  color: #1C1B18;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.room-card-expand {
-  flex-shrink: 0;
-  transition: color 0.15s;
+.room-card-strain {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.room-card-metrics {
+.room-card-count {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 12px;
-  font-size: 0.8125rem;
-  line-height: 1.3;
+  gap: 6px;
+  min-width: 0;
 }
 
-.room-card-metric-value {
-  font-weight: 700;
-  color: #1C1B18;
+.room-card-count-value {
+  font-size: 1.625rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
-.room-card-metric-label {
-  color: #6B685F;
+.room-card-count-label {
+  font-size: 0.75rem;
+  color: var(--ink-3);
 }
 
-.room-card-milestone {
+.room-card-day {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--ink-2);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-.room-card-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.room-card-day b {
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .room-card-progress-track {
-  flex: 1;
   height: 4px;
   border-radius: var(--r-pill);
-  background: #F6F5F0;
+  background: var(--paper);
   overflow: hidden;
 }
 
 .room-card-progress-fill {
   height: 100%;
   border-radius: var(--r-pill);
+  background: var(--accent);
 }
 
-.room-card-progress-label {
+.room-card-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  min-width: 0;
+}
+
+.room-card-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-card-status-right {
   flex-shrink: 0;
-  font-size: 0.6875rem;
-  color: #6B685F;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 
-.room-card-health {
+/* ── Plants summary strip (PlantMap/PlantMapSummary.tsx): MStat row ── */
+.mstat-strip {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid #F6F5F0;
-  font-size: 0.75rem;
-  line-height: 1.3;
+  align-items: stretch;
+  gap: 0 24px;
+  padding: 14px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  margin-bottom: 14px;
+  overflow-x: auto;
 }
 
-.room-card-health-value {
+.mstat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.mstat + .mstat {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+
+.mstat-label {
+  font-size: 0.6875rem;
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
 }
 
-.room-card-health-code {
-  color: #6B685F;
+.mstat-value {
+  font-size: 1.375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.room-card-issues {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-left: auto;
+.mstat-value--bad {
+  color: var(--status-bad-text);
 }
+
+.mstat-sub {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 767px) {
+  .mstat-strip {
+    flex-wrap: wrap;
+    gap: 12px 0;
+  }
+
+  .mstat {
+    flex: 1 1 45%;
+  }
+
+  .mstat + .mstat {
+    border-left: none;
+    padding-left: 0;
+  }
+}
+
 
 .room-card-issue,
 .strains-issue {
@@ -10614,21 +10698,21 @@ select.settings-inline-input {
 .filter-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 0 var(--space-md);
+  gap: 6px;
+  padding: 0 0 14px;
   flex-wrap: wrap;
 }
 
 /* Search field */
 .filter-toolbar__search {
   position: relative;
-  flex: 0 1 280px;
-  min-width: 180px;
+  flex: 0 1 240px;
+  min-width: 170px;
 }
 
 .filter-toolbar__search-icon {
   position: absolute;
-  left: 12px;
+  left: 10px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--color-dolphin);
@@ -10637,13 +10721,14 @@ select.settings-inline-input {
 
 .filter-toolbar__search-input {
   width: 100%;
-  padding: 8px 60px 8px 36px;
-  font-size: 0.8125rem;
+  height: 32px;
+  padding: 0 56px 0 30px;
+  font-size: 0.78125rem;
   font-family: inherit;
-  color: var(--text-primary);
-  background: white;
-  border: 1.5px solid var(--border-color);
-  border-radius: var(--r-card);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -10653,8 +10738,8 @@ select.settings-inline-input {
 }
 
 .filter-toolbar__search-input:focus {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px var(--primary-light);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .filter-toolbar__search-clear {
@@ -10704,10 +10789,7 @@ select.settings-inline-input {
 
 /* Divider between search and chips */
 .filter-toolbar__divider {
-  width: 1px;
-  height: 24px;
-  background: var(--border-color);
-  flex-shrink: 0;
+  display: none;
 }
 
 /* Chips row */
@@ -10722,40 +10804,42 @@ select.settings-inline-input {
 .filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 10px;
-  font-size: 0.75rem;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 0.78125rem;
   font-weight: 500;
   font-family: inherit;
-  color: var(--text-secondary);
-  background: white;
-  border: 1.5px solid var(--border-color);
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-control);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
   user-select: none;
 }
 
 .filter-chip:hover {
-  border-color: var(--color-dolphin);
-  color: var(--text-primary);
+  border-color: var(--line-strong);
+  color: var(--ink);
 }
 
 .filter-chip--open {
-  border-color: var(--color-dolphin);
-  color: var(--text-primary);
-  background: var(--background-color);
+  border-color: var(--line-strong);
+  color: var(--ink);
+  background: var(--paper);
 }
 
 .filter-chip--active {
-  border-color: var(--primary-color);
-  background: var(--primary-light);
-  color: var(--primary-dark);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .filter-chip--active:hover {
-  border-color: var(--primary-dark);
+  border-color: var(--accent-text);
 }
 
 .filter-chip__label {
@@ -10777,8 +10861,8 @@ select.settings-inline-input {
   justify-content: center;
   min-width: 16px;
   height: 16px;
-  border-radius: var(--r-card);
-  background: var(--primary-color);
+  border-radius: var(--r-pill);
+  background: var(--accent-text);
   color: white;
   font-size: 0.6875rem;
   font-weight: 700;
@@ -11088,34 +11172,62 @@ select.settings-inline-input {
 
 /* ── ViewToggle ────────────────────────────────────────────────────────────── */
 
+/* ── Segmented view switcher (components/ui/ViewToggle.tsx) ── */
 .view-toggle {
   display: inline-flex;
-  border: 1px solid #E7E4DC;
-  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
   overflow: hidden;
-  background: #FBFAF7;
+  background: var(--surface);
 }
 
 .view-toggle-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
+  border-left: 1px solid var(--line);
   background: transparent;
-  color: #CFCAC0;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
 
+.view-toggle-btn:first-child {
+  border-left: none;
+}
+
 .view-toggle-btn:hover {
-  color: #9A968B;
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .view-toggle-btn.active {
-  background: #fff;
-  color: #1C1B18;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.view-toggle--icons .view-toggle-btn {
+  width: 34px;
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .view-toggle-label {
+    display: none;
+  }
+
+  .view-toggle-btn {
+    width: 34px;
+    padding: 0;
+  }
 }
 
 /* ── Extraction Tabs ─────────────────────────────────────────────────────── */
