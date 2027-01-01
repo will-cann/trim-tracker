@@ -133,6 +133,10 @@ function formatStep(row: any) {
         requiresWeight: row.requires_weight || false,
         weightUnit: row.weight_unit || null,
         requiresTimestamp: row.requires_timestamp || false,
+        // Photo requirement (migration 080)
+        requiresPhoto: row.requires_photo === true,
+        photoPrompt: row.photo_prompt || null,
+        photoMinCount: row.photo_min_count != null ? Number(row.photo_min_count) : 1,
         // Cultivation fields
         track: row.track || null,
         phase: row.phase || null,

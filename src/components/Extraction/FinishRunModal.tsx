@@ -1,9 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Check, Plus, Trash2, AlertCircle, AlertTriangle, Loader2 } from 'lucide-react';
+import { Check, Plus, Trash2, AlertCircle, AlertTriangle, Loader2, Camera } from 'lucide-react';
 import { Modal, Button } from '../ui';
-import { apiService, type FinalizeRunOutput, type FinalizeRunCheckIn, type FinalizeRunSupply } from '../../services/apiService';
-import type { ExtractionRun, ProductType, SupplyItem } from '../../types/definitions';
+import { apiService, ExtractionRunError, type FinalizeRunOutput, type FinalizeRunCheckIn, type FinalizeRunSupply } from '../../services/apiService';
+import type { ExtractionRun, ProductType, RunPhoto, SupplyItem } from '../../types/definitions';
 import { computeYield, isEachUnitName, isGramUnitName, parsePrerollSpec, conesNeeded } from '../../../shared/production/preroll';
+import { StepPhotoCapture } from './StepPhotoCapture';
+import { PHOTOS_REQUIRED_CODE, describeMissingPhotos, missingRequiredPhotos, photosNeeded } from '../../../shared/extraction/runPhotos';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FinishRunModal — schedule-driven run finalization
@@ -12,17 +14,22 @@ import { computeYield, isEachUnitName, isGramUnitName, parsePrerollSpec, conesNe
 //   1. "Finalize Run" button in RunDetail
 //   2. Drag-to-Completed in RunKanban
 //
-// Three sections:
+// Five sections:
 //   1. Check-in summary — every step with requires_weight=true. Pre-filled
 //      from check_in_value if the operator already entered it during the run.
 //      Blank ones get inline inputs. Finalize is disabled until all are filled.
-//   2. Outputs produced — pre-filled with one line derived from the run's
+//   2. Required photos — every step with requires_photo=true (migration 080),
+//      with its photos and a camera picker for the blanks. Photos upload as
+//      they're picked. Finalize is disabled until each has photo_min_count;
+//      the server enforces the same rule (409 PHOTOS_REQUIRED) for every
+//      other completion path.
+//   3. Outputs produced — pre-filled with one line derived from the run's
 //      target_product + final weight check-in. Operator can edit, add, or
 //      remove lines. At least one output with quantity > 0 is required.
-//   3. Waste & supplies — grams lost during the run, and consumables (cones,
+//   4. Waste & supplies — grams lost during the run, and consumables (cones,
 //      tubes …) to debit from the extraction supply pool. A pre-roll run
 //      pre-fills its cone item and count (packed + rejects) from the spec.
-//   4. Sources to decrement — read-only display of what the completion hook
+//   5. Sources to decrement — read-only display of what the completion hook
 //      will consume, with the each-unit aware yield the run will record.
 //
 // On Finalize: submits { status: 'completed', outputs, checkIns, wasteG,
@@ -34,6 +41,8 @@ interface FinishRunModalProps {
     run: ExtractionRun;
     onClose: () => void;
     onCompleted: () => void;
+    /** Photos were added or removed inside the modal; the run list should refetch. */
+    onPhotosChanged?: () => void;
 }
 
 interface OutputLine {
@@ -79,8 +88,13 @@ function makeDefaultOutputLine(run: ExtractionRun, productTypes: ProductType[]):
     };
 }
 
-export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, onCompleted }) => {
+export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, onCompleted, onPhotosChanged }) => {
     const [productTypes, setProductTypes] = useState<ProductType[]>([]);
+    // Photos per step, seeded from the run and kept current as the operator
+    // adds or removes photos here, so the gate reacts without a refetch.
+    const [photosByStep, setPhotosByStep] = useState<Record<string, RunPhoto[]>>(() =>
+        Object.fromEntries((run.steps || []).map(s => [s.id, s.photos ?? []]))
+    );
     const [templateOutputs, setTemplateOutputs] = useState<string[]>([]); // producibleOutputs from the run's SOP
     const [belowParItems, setBelowParItems] = useState<SupplyItem[]>([]);
     const [supplyItems, setSupplyItems] = useState<SupplyItem[]>([]);
@@ -178,12 +192,31 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
         [checkInSteps, checkInValues]
     );
 
+    // Photo-requiring steps, sorted by order
+    const photoSteps = useMemo(
+        () => (run.steps || [])
+            .filter(s => photosNeeded(s) > 0 && s.status !== 'skipped')
+            .sort((a, b) => a.stepOrder - b.stepOrder),
+        [run.steps]
+    );
+
+    const missingPhotos = useMemo(
+        () => missingRequiredPhotos(run.steps || [], Object.fromEntries(Object.entries(photosByStep).map(([id, list]) => [id, list.length]))),
+        [run.steps, photosByStep]
+    );
+    const allPhotosTaken = missingPhotos.length === 0;
+
+    const handleStepPhotos = (stepId: string, photos: RunPhoto[]) => {
+        setPhotosByStep(prev => ({ ...prev, [stepId]: photos }));
+        onPhotosChanged?.();
+    };
+
     const hasValidOutput = useMemo(
         () => outputs.some(o => o.packageType.trim() && parseFloat(o.quantity) > 0),
         [outputs]
     );
 
-    const canFinalize = !loadingCatalog && allCheckInsFilled && hasValidOutput && !submitting;
+    const canFinalize = !loadingCatalog && allCheckInsFilled && allPhotosTaken && hasValidOutput && !submitting;
 
     // Source packages to decrement — read-only display
     const sources = useMemo(() => run.sourcePackages || [], [run.sourcePackages]);
@@ -296,8 +329,14 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
 
             onCompleted();
         } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Failed to finalize run';
-            setError(msg);
+            if (err instanceof ExtractionRunError && err.code === PHOTOS_REQUIRED_CODE) {
+                // Someone removed a photo since this modal loaded (or the run was
+                // edited elsewhere). Name the steps so the operator knows where to go.
+                setError(`Still missing photos: ${describeMissingPhotos(err.missingSteps)}. Add them above, then finalize.`);
+                onPhotosChanged?.();
+            } else {
+                setError(err instanceof Error ? err.message : 'Failed to finalize run');
+            }
             setSubmitting(false);
         }
     };
@@ -396,7 +435,52 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                         </section>
                     )}
 
-                    {/* ── Section 2: outputs ──────────────────────────────────── */}
+                    {/* ── Section 2: required photos ──────────────────────────── */}
+                    {photoSteps.length > 0 && (
+                        <section className="finish-run-section" aria-label="Required photos">
+                            <h4 className="finish-run-section-title">
+                                Required photos
+                                {!allPhotosTaken && (
+                                    <span className="finish-run-section-hint">
+                                        <Camera size={11} /> {missingPhotos.length} step{missingPhotos.length !== 1 ? 's' : ''} still need{missingPhotos.length === 1 ? 's' : ''} a photo
+                                    </span>
+                                )}
+                            </h4>
+                            <div className="finish-run-checkins">
+                                {photoSteps.map(step => {
+                                    const have = (photosByStep[step.id] ?? []).length;
+                                    const need = photosNeeded(step);
+                                    const filled = have >= need;
+                                    return (
+                                        <div
+                                            key={step.id}
+                                            className={`finish-run-checkin-row finish-run-photo-row ${filled ? 'finish-run-checkin-row--filled' : 'finish-run-checkin-row--missing'}`}
+                                        >
+                                            <div className="finish-run-photo-row-head">
+                                                <span className="finish-run-checkin-step">
+                                                    Step {step.stepOrder}: {step.name}
+                                                    {step.photoPrompt && <span className="finish-run-photo-prompt"> — {step.photoPrompt}</span>}
+                                                </span>
+                                                <span className={`finish-run-photo-count ${filled ? 'ok' : 'missing'}`}>{have}/{need}</span>
+                                            </div>
+                                            <StepPhotoCapture
+                                                runId={run.id}
+                                                stepId={step.id}
+                                                photos={photosByStep[step.id]}
+                                                requiresPhoto={false}
+                                                photoMinCount={need}
+                                                canEdit
+                                                compact
+                                                onPhotosChange={photos => handleStepPhotos(step.id, photos)}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    )}
+
+                    {/* ── Section 3: outputs ──────────────────────────────────── */}
                     <section className="finish-run-section">
                         <h4 className="finish-run-section-title">Outputs produced</h4>
                         <div className="finish-run-outputs">
@@ -459,7 +543,7 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                         </div>
                     </section>
 
-                    {/* ── Section 3: waste & supplies consumed ────────────────── */}
+                    {/* ── Section 4: waste & supplies consumed ────────────────── */}
                     <section className="finish-run-section">
                         <h4 className="finish-run-section-title">Waste &amp; supplies used</h4>
                         <div className="finish-run-checkins">
@@ -532,7 +616,7 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                         </div>
                     </section>
 
-                    {/* ── Section 4: sources to decrement (read-only) + yield ──── */}
+                    {/* ── Section 5: sources to decrement (read-only) + yield ──── */}
                     {sources.length > 0 && (
                         <section className="finish-run-section">
                             <h4 className="finish-run-section-title">Sources to decrement</h4>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Snowflake, Flame, Beaker, ChevronRight, ChevronDown, Clock, Percent, Wrench, ArrowRight, Plus, Trash2, GripVertical, Pencil, Check, X, Copy, User, Cog, Info, Archive } from 'lucide-react';
+import { Snowflake, Flame, Beaker, ChevronRight, ChevronDown, Clock, Percent, Wrench, ArrowRight, Plus, Trash2, GripVertical, Pencil, Check, X, Copy, User, Cog, Info, Archive, Camera } from 'lucide-react';
 import type { ProcessTemplate, ProcessStep, ProductType, SupplyItem } from '../../types/definitions';
 import { apiService } from '../../services/apiService';
 import { CenteredSpinner } from '../Spinner';
@@ -123,6 +123,9 @@ interface EditableStep {
     requiresWeight: boolean;
     weightUnit: string; // empty string when not required
     requiresTimestamp: boolean;
+    // Photo requirement (migration 080)
+    requiresPhoto: boolean;
+    photoPrompt: string; // what to photograph; empty string when none
     supplyRequirements: EditableSupplyReq[];
 }
 
@@ -159,6 +162,8 @@ function stepToEditable(step: ProcessStep): EditableStep {
         requiresWeight: step.requiresWeight ?? false,
         weightUnit: step.weightUnit ?? '',
         requiresTimestamp: step.requiresTimestamp ?? false,
+        requiresPhoto: step.requiresPhoto ?? false,
+        photoPrompt: step.photoPrompt ?? '',
         supplyRequirements: (step.supplyRequirements || []).map(r => ({
             supplyItemId: r.supplyItemId,
             quantityPer: String(r.quantityPer),
@@ -186,6 +191,8 @@ function blankStep(order: number): EditableStep {
         requiresWeight: false,
         weightUnit: '',
         requiresTimestamp: false,
+        requiresPhoto: false,
+        photoPrompt: '',
         supplyRequirements: [],
     };
 }
@@ -431,7 +438,25 @@ const StepEditorRow: React.FC<{
                             onChange={v => set('weightUnit', v)}
                         />
                     )}
+                    <label className="sop-step-optional-toggle" title="The run can't be finalized until this step has a photo">
+                        <input
+                            type="checkbox"
+                            checked={step.requiresPhoto}
+                            onChange={e => set('requiresPhoto', e.target.checked)}
+                        />
+                        <span><Camera size={11} style={{ display: 'inline', verticalAlign: '-1px', marginRight: '3px' }} />Requires photo</span>
+                    </label>
                 </div>
+                {step.requiresPhoto && (
+                    <input
+                        className="sop-edit-input sop-edit-input--desc"
+                        placeholder="What to photograph, e.g. plates + gauge readout (optional)"
+                        value={step.photoPrompt}
+                        onChange={e => set('photoPrompt', e.target.value)}
+                        maxLength={300}
+                        aria-label="Photo prompt"
+                    />
+                )}
 
                 {/* ── Collapsible advanced fields ─────────────────────── */}
                 <button
@@ -736,6 +761,10 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({ template, onSave, onCan
                         requiresWeight: s.requiresWeight,
                         weightUnit: s.requiresWeight ? (s.weightUnit || 'g') : undefined,
                         requiresTimestamp: s.requiresTimestamp,
+                        // Migration 080 — photo requirement
+                        requiresPhoto: s.requiresPhoto,
+                        photoPrompt: s.requiresPhoto ? (s.photoPrompt.trim() || undefined) : undefined,
+                        photoMinCount: 1,
                         supplyRequirements: s.supplyRequirements
                             .filter(r => r.supplyItemId && r.quantityPer)
                             .map(r => ({

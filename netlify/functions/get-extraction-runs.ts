@@ -1,6 +1,8 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { groupRunPhotos, loadPhotosForRuns } from './utils/runPhotoStore';
+import type { RunPhoto } from '../../shared/extraction/runPhotos';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -38,7 +40,17 @@ export const handler: Handler = async (event) => {
 
         let stepsMap: Record<string, any[]> = {};
         let sourcesMap: Record<string, any[]> = {};
+        const runLevelPhotos = new Map<string, RunPhoto[]>();
         if (runIds.length > 0) {
+            // Photos (metadata + signed URLs, never bytes), split per step and run-level.
+            const photosByRun = await loadPhotosForRuns(context.companyId, runIds);
+            const photosByStep = new Map<string, RunPhoto[]>();
+            for (const [rid, photos] of photosByRun) {
+                const grouped = groupRunPhotos(photos);
+                for (const [sid, list] of grouped.byStep) photosByStep.set(sid, list);
+                if (grouped.runLevel.length > 0) runLevelPhotos.set(rid, grouped.runLevel);
+            }
+
             // Join process_steps to surface the template-level requirements
             // (requires_weight, weight_unit, requires_timestamp, equipment_type,
             // est_duration_hours) so the frontend can render the schedule-driven
@@ -61,7 +73,7 @@ export const handler: Handler = async (event) => {
             for (const row of stepsResult.rows) {
                 const rid = row.run_id;
                 if (!stepsMap[rid]) stepsMap[rid] = [];
-                stepsMap[rid].push(formatStep(row));
+                stepsMap[rid].push({ ...formatStep(row), photos: photosByStep.get(String(row.id)) ?? [] });
             }
 
             const sourcesResult = await sql`
@@ -107,6 +119,7 @@ export const handler: Handler = async (event) => {
             spec: r.spec ?? null,
             sourcePackages: sourcesMap[r.id] || [],
             steps: stepsMap[r.id] || [],
+            photos: runLevelPhotos.get(String(r.id)) ?? [],
             createdAt: r.created_at,
             updatedAt: r.updated_at,
         }));
@@ -146,6 +159,10 @@ function formatStep(row: any) {
         requiresTimestamp: row.ps_requires_timestamp ?? false,
         equipmentType: row.ps_equipment_type || null,
         estDurationHours: row.ps_est_duration_hours != null ? parseFloat(row.ps_est_duration_hours) : null,
+        // Photo requirement: the run step's own snapshot (migration 080), not the template's
+        requiresPhoto: row.requires_photo === true,
+        photoPrompt: row.photo_prompt || null,
+        photoMinCount: row.photo_min_count != null ? Number(row.photo_min_count) : 1,
         // Runtime check-in values (from extraction_run_steps)
         checkInValue: row.check_in_value != null ? parseFloat(row.check_in_value) : null,
         checkInUnit: row.check_in_unit || null,

@@ -11635,6 +11635,110 @@ select.settings-inline-input {
   font-weight: 500;
 }
 
+/* ── Step photos (migration 080) ─── */
+
+.run-step-photos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.run-step-photos-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.run-step-photos-ok {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.run-step-photos-prompt {
+  font-size: 11px;
+  color: #6B6B6B;
+  font-style: italic;
+}
+
+.run-step-photos-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.run-step-photos-pending {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #d1d5db;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f3f4f6;
+  color: #6B6B6B;
+}
+
+.run-step-photos-pending img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.run-step-photos-pending-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.run-step-photos-pending--error {
+  border-color: #FA9E52;
+  color: #D9534F;
+  cursor: pointer;
+}
+
+.run-step-photos-actions {
+  gap: 6px;
+}
+
+.run-step-photos-btn {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.run-step-photos--compact .run-step-photos-btn {
+  min-height: 30px;
+  font-size: 11px;
+}
+
+.run-step-photos-error {
+  font-size: 11px;
+  color: #D9534F;
+  margin: 0;
+}
+
+.run-level-photos {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #F0F0F0;
+}
+
+.run-level-photos-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #959595;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
 /* ── Finalize bar ─── */
 
 .run-finalize-bar {
@@ -11721,6 +11825,43 @@ select.settings-inline-input {
   color: #959595;
   min-width: 30px;
 }
+
+.finish-run-section-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #FA9E52;
+}
+
+.finish-run-photo-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.finish-run-photo-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.finish-run-photo-prompt {
+  color: #959595;
+  font-style: italic;
+}
+
+.finish-run-photo-count {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.finish-run-photo-count.ok { color: #3BB570; }
+.finish-run-photo-count.missing { color: #FA9E52; }
 
 .finish-run-outputs {
   display: flex;

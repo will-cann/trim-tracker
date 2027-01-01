@@ -72,6 +72,31 @@ export function avatarUrl(userId: string, version: number, now = Date.now()): st
     return `${AVATAR_FUNCTION_PATH}?${q.toString()}`;
 }
 
+// ── Extraction run photos ───────────────────────────────────────────────────
+// Same secret and shape, served by extraction-run-photo.ts. Scoped with its
+// own prefix so a plant-photo signature can't be replayed against a run photo.
+
+export const RUN_PHOTO_FUNCTION_PATH = '/.netlify/functions/extraction-run-photo';
+
+export function signRunPhoto(photoId: string, variant: PhotoVariant, expiresAt: number): string {
+    return createHmac('sha256', signingSecret())
+        .update(`run-photo:${photoId}:${variant}:${expiresAt}`)
+        .digest('base64url');
+}
+
+export function verifyRunPhotoSignature(photoId: string, variant: PhotoVariant, expiresAt: number, signature: string, now = Date.now()): boolean {
+    if (!Number.isFinite(expiresAt) || expiresAt < now) return false;
+    const expected = Buffer.from(signRunPhoto(photoId, variant, expiresAt));
+    const given = Buffer.from(signature);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+export function runPhotoUrl(photoId: string, variant: PhotoVariant, now = Date.now()): string {
+    const exp = now + PHOTO_URL_TTL_MS;
+    const q = new URLSearchParams({ id: photoId, v: variant, exp: String(exp), sig: signRunPhoto(photoId, variant, exp) });
+    return `${RUN_PHOTO_FUNCTION_PATH}?${q.toString()}`;
+}
+
 // ── Bug report screenshots ──────────────────────────────────────────────────
 // Same secret, served by bug-report-screenshot.ts. A screenshot is written
 // once with its report, so the report id alone identifies it.
