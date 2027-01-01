@@ -10,7 +10,7 @@ export const LAB_LABEL: Record<string, string> = {
 
 export const LAB_CLASS: Record<string, string> = {
     not_submitted: 'text-[var(--color-dolphin)]',
-    submitted: 'text-[#FA9E52]',
+    submitted: 'text-[#C97A2B]',
     passed: 'text-[var(--color-flower)]',
     failed: 'text-[var(--color-waste)]',
 };

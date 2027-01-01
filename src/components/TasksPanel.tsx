@@ -49,11 +49,11 @@ interface TasksPanelProps {
 // Brand-palette tint presets. All category/priority styles resolve to one of these
 // five tuples — icons disambiguate category identity, not color.
 const TONE = {
-    chameleon: { text: 'text-[#1A7A42]', bg: 'bg-[#ECFDF5] border-[#A7F3D0]', dot: 'bg-[#3BB570]' },
-    macaw:     { text: 'text-[#1B5EB5]', bg: 'bg-[#EFF8FF] border-[#BDE0FE]', dot: 'bg-[#1C9EFF]' },
-    lion:      { text: 'text-[#B06A1F]', bg: 'bg-[#FFF7ED] border-[#FED7AA]', dot: 'bg-[#FA9E52]' },
-    cardinal:  { text: 'text-[#A8403E]', bg: 'bg-[#FDECEC] border-[#F5C6C6]', dot: 'bg-[#DF5B59]' },
-    rhino:     { text: 'text-[#5C5C5C]', bg: 'bg-[#F1F1F1] border-[#C0C0C0]', dot: 'bg-[#959595]' },
+    chameleon: { text: 'text-[#1F5A3A]', bg: 'bg-[#E4F3EA] border-[#A7F3D0]', dot: 'bg-[#3BB570]' },
+    macaw:     { text: 'text-[#1B5EB5]', bg: 'bg-[#EFF8FF] border-[#BDE0FE]', dot: 'bg-[#2C6FB5]' },
+    lion:      { text: 'text-[#8E4F12]', bg: 'bg-[#F8ECDD] border-[#FED7AA]', dot: 'bg-[#C97A2B]' },
+    cardinal:  { text: 'text-[#9E3533]', bg: 'bg-[#F8E3E2] border-[#F5C6C6]', dot: 'bg-[#C44442]' },
+    rhino:     { text: 'text-[#6B685F]', bg: 'bg-[#F6F5F0] border-[#CFCAC0]', dot: 'bg-[#9A968B]' },
 } as const;
 
 const CATEGORY_CONFIG: Record<HumanTaskCategory, { icon: typeof ClipboardList; label: string; color: string; bg: string; dot: string }> = {
@@ -137,14 +137,14 @@ const InlineTextCell = ({
     if (editing) {
         return (
             <div className="flex items-center gap-1.5">
-                {Icon && <Icon size={12} className="text-[#959595] shrink-0" />}
+                {Icon && <Icon size={12} className="text-[#9A968B] shrink-0" />}
                 <input
                     ref={inputRef}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onBlur={commit}
                     onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setDraft(value); setEditing(false); } }}
-                    className="text-sm text-[#1A1A1A] bg-white border border-[#3BB570] rounded px-1.5 py-0.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20"
+                    className="text-sm text-[#1C1B18] bg-white border border-[#3BB570] rounded px-1.5 py-0.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20"
                     placeholder={placeholder}
                 />
             </div>
@@ -155,20 +155,20 @@ const InlineTextCell = ({
         <button
             onClick={() => setEditing(true)}
             className={`flex items-center gap-1.5 text-left w-full group/cell min-h-[28px] transition-colors duration-300 rounded px-0.5 -mx-0.5 ${
-                flash === 'saved' ? 'bg-[#3BB570]/[0.08]' : flash === 'error' ? 'bg-[#DF5B59]/[0.08]' : ''
+                flash === 'saved' ? 'bg-[#3BB570]/[0.08]' : flash === 'error' ? 'bg-[#C44442]/[0.08]' : ''
             }`}
         >
-            {Icon && <Icon size={12} className="text-[#959595] shrink-0" />}
+            {Icon && <Icon size={12} className="text-[#9A968B] shrink-0" />}
             {flash === 'saved' ? (
                 <span className="text-sm text-[#3BB570] flex items-center gap-1">
                     <Check size={12} /> Saved
                 </span>
             ) : flash === 'error' ? (
-                <span className="text-sm text-[#DF5B59]">Save failed</span>
+                <span className="text-sm text-[#C44442]">Save failed</span>
             ) : value ? (
-                <span className="text-sm text-[#1A1A1A]/70 group-hover/cell:text-[#1A1A1A] transition-colors">{value}</span>
+                <span className="text-sm text-[#1C1B18]/70 group-hover/cell:text-[#1C1B18] transition-colors">{value}</span>
             ) : (
-                <span className="text-sm text-[#C0C0C0] group-hover/cell:text-[#959595] transition-colors">{placeholder}</span>
+                <span className="text-sm text-[#CFCAC0] group-hover/cell:text-[#9A968B] transition-colors">{placeholder}</span>
             )}
         </button>
     );
@@ -210,7 +210,7 @@ const InlineDateCell = ({
                 onChange={(e) => { setDraft(e.target.value); }}
                 onBlur={commit}
                 onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setDraft(dateStr); setEditing(false); } }}
-                className="text-sm text-[#1A1A1A] bg-white border border-[#3BB570] rounded px-1.5 py-0.5 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 w-[130px]"
+                className="text-sm text-[#1C1B18] bg-white border border-[#3BB570] rounded px-1.5 py-0.5 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 w-[130px]"
             />
         );
     }
@@ -219,13 +219,13 @@ const InlineDateCell = ({
         <button onClick={() => setEditing(true)} className="flex items-center gap-1 text-left w-full group/cell min-h-[28px]">
             {value ? (
                 <span className={`text-[12px] inline-flex items-center gap-1 ${
-                    isOverdue(value) && !isComplete ? 'text-[#DF5B59] font-medium' : 'text-[#959595] group-hover/cell:text-[#1A1A1A]/70'
+                    isOverdue(value) && !isComplete ? 'text-[#C44442] font-medium' : 'text-[#9A968B] group-hover/cell:text-[#1C1B18]/70'
                 } transition-colors`}>
                     <CalendarClock size={11} />
                     {formatDueDate(value)}
                 </span>
             ) : (
-                <span className="text-sm text-[#C0C0C0] group-hover/cell:text-[#959595] transition-colors flex items-center gap-1">
+                <span className="text-sm text-[#CFCAC0] group-hover/cell:text-[#9A968B] transition-colors flex items-center gap-1">
                     <CalendarClock size={11} />
                     Set date
                 </span>
@@ -251,21 +251,21 @@ const InlineAssigneeCell = ({
                 onClick={() => setOpen(!open)}
                 className="flex items-center gap-1.5 text-left w-full group/cell min-h-[28px]"
             >
-                <User size={12} className="text-[#959595] shrink-0" />
+                <User size={12} className="text-[#9A968B] shrink-0" />
                 {value ? (
-                    <span className="text-sm text-[#1A1A1A]/70 group-hover/cell:text-[#1A1A1A] transition-colors">{value}</span>
+                    <span className="text-sm text-[#1C1B18]/70 group-hover/cell:text-[#1C1B18] transition-colors">{value}</span>
                 ) : (
-                    <span className="text-sm text-[#C0C0C0] group-hover/cell:text-[#959595] transition-colors">Assign</span>
+                    <span className="text-sm text-[#CFCAC0] group-hover/cell:text-[#9A968B] transition-colors">Assign</span>
                 )}
             </button>
             {open && (
                 <>
                     <div className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
-                    <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#C0C0C0] py-1 w-48 max-h-60 overflow-y-auto">
+                    <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#CFCAC0] py-1 w-48 max-h-60 overflow-y-auto">
                         {value && (
                             <button
                                 onClick={() => { onSave('', undefined); setOpen(false); }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#959595] hover:bg-[#F1F1F1]/60 italic"
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#9A968B] hover:bg-[#F6F5F0]/60 italic"
                             >
                                 Unassign
                             </button>
@@ -274,16 +274,16 @@ const InlineAssigneeCell = ({
                             <button
                                 key={m.id}
                                 onClick={() => { onSave(m.name, m.userId); setOpen(false); }}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1A1A1A] hover:bg-[#F1F1F1]/60"
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1C1B18] hover:bg-[#F6F5F0]/60"
                             >
-                                <div className="w-5 h-5 rounded-full bg-[#3BB570]/10 text-[#3BB570] flex items-center justify-center text-[10px] font-semibold shrink-0">
+                                <div className="w-5 h-5 rounded-full bg-[#3BB570]/10 text-[#3BB570] flex items-center justify-center text-[11px] font-semibold shrink-0">
                                     {m.name.charAt(0).toUpperCase()}
                                 </div>
                                 {m.name}
                             </button>
                         ))}
                         {teamMembers.length === 0 && (
-                            <div className="px-3 py-2 text-xs text-[#959595]">No team members</div>
+                            <div className="px-3 py-2 text-xs text-[#9A968B]">No team members</div>
                         )}
                     </div>
                 </>
@@ -305,7 +305,7 @@ const CategoryPicker = ({
 }) => {
     const categories = Object.entries(CATEGORY_CONFIG) as [HumanTaskCategory, typeof CATEGORY_CONFIG[HumanTaskCategory]][];
     return (
-        <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#C0C0C0] py-1 w-48 max-h-72 overflow-y-auto">
+        <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#CFCAC0] py-1 w-48 max-h-72 overflow-y-auto">
             {categories.map(([key, cfg]) => {
                 const Icon = cfg.icon;
                 const isActive = key === current;
@@ -314,7 +314,7 @@ const CategoryPicker = ({
                         key={key}
                         onClick={() => { onSelect(key); onClose(); }}
                         className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${
-                            isActive ? 'bg-[#F1F1F1] font-medium' : 'hover:bg-[#F1F1F1]/60'
+                            isActive ? 'bg-[#F6F5F0] font-medium' : 'hover:bg-[#F6F5F0]/60'
                         } ${cfg.color}`}
                     >
                         <Icon size={14} />
@@ -337,7 +337,7 @@ const PriorityPicker = ({
 }) => {
     const priorities = Object.entries(PRIORITY_CONFIG) as [HumanTaskPriority, typeof PRIORITY_CONFIG[HumanTaskPriority]][];
     return (
-        <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#C0C0C0] py-1 w-36">
+        <div className="absolute left-0 top-8 z-30 bg-white rounded-lg shadow-lg border border-[#CFCAC0] py-1 w-36">
             {priorities.map(([key, cfg]) => {
                 const isActive = key === current;
                 return (
@@ -345,7 +345,7 @@ const PriorityPicker = ({
                         key={key}
                         onClick={() => { onSelect(key); onClose(); }}
                         className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${
-                            isActive ? 'bg-[#F1F1F1] font-medium' : 'hover:bg-[#F1F1F1]/60'
+                            isActive ? 'bg-[#F6F5F0] font-medium' : 'hover:bg-[#F6F5F0]/60'
                         } ${cfg.color}`}
                     >
                         <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
@@ -420,7 +420,7 @@ const TaskEditForm = ({
     const CatIcon = catCfg.icon;
 
     return (
-        <tr className="border-b border-[#C0C0C0] bg-[#F1F1F1]/50">
+        <tr className="border-b border-[#CFCAC0] bg-[#F6F5F0]/50">
             <td colSpan={5} className="px-5 py-4 pl-14">
                 <div className="space-y-3 max-w-2xl">
                     <input
@@ -428,7 +428,7 @@ const TaskEditForm = ({
                         value={draft.title}
                         onChange={(e) => setDraft(d => ({ ...d, title: e.target.value }))}
                         placeholder="Task title"
-                        className="w-full text-sm font-medium text-[#1A1A1A] bg-white border border-[#C0C0C0] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
+                        className="w-full text-sm font-medium text-[#1C1B18] bg-white border border-[#CFCAC0] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
                         onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') onClose(); }}
                     />
                     <textarea
@@ -436,16 +436,16 @@ const TaskEditForm = ({
                         onChange={(e) => setDraft(d => ({ ...d, description: e.target.value }))}
                         placeholder="Description (optional)"
                         rows={2}
-                        className="w-full text-sm text-[#1A1A1A] bg-white border border-[#C0C0C0] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570] resize-none"
+                        className="w-full text-sm text-[#1C1B18] bg-white border border-[#CFCAC0] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570] resize-none"
                         onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
                     />
                     <div className="flex flex-wrap items-center gap-3">
                         <div className="flex items-center gap-1.5 min-w-[160px]">
-                            <User size={13} className="text-[#959595] shrink-0" />
+                            <User size={13} className="text-[#9A968B] shrink-0" />
                             <select
                                 value={draft.assignee}
                                 onChange={(e) => setDraft(d => ({ ...d, assignee: e.target.value }))}
-                                className="text-sm text-[#1A1A1A] bg-white border border-[#C0C0C0] rounded-md px-2 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
+                                className="text-sm text-[#1C1B18] bg-white border border-[#CFCAC0] rounded-md px-2 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
                             >
                                 <option value="">Unassigned</option>
                                 {teamMembers.map(m => (
@@ -454,15 +454,15 @@ const TaskEditForm = ({
                             </select>
                         </div>
                         <div className="flex items-center gap-1.5 min-w-[140px]">
-                            <MapPin size={13} className="text-[#959595] shrink-0" />
+                            <MapPin size={13} className="text-[#9A968B] shrink-0" />
                             <input value={draft.location} onChange={(e) => setDraft(d => ({ ...d, location: e.target.value }))} placeholder="Location"
-                                className="text-sm text-[#1A1A1A] bg-white border border-[#C0C0C0] rounded-md px-2 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
+                                className="text-sm text-[#1C1B18] bg-white border border-[#CFCAC0] rounded-md px-2 py-1.5 w-full focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]"
                                 onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') onClose(); }} />
                         </div>
                         <div className="flex items-center gap-1.5">
-                            <CalendarClock size={13} className="text-[#959595] shrink-0" />
+                            <CalendarClock size={13} className="text-[#9A968B] shrink-0" />
                             <input type="date" value={draft.dueDate} onChange={(e) => setDraft(d => ({ ...d, dueDate: e.target.value }))}
-                                className="text-sm text-[#1A1A1A] bg-white border border-[#C0C0C0] rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]" />
+                                className="text-sm text-[#1C1B18] bg-white border border-[#CFCAC0] rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#3BB570]/20 focus:border-[#3BB570]" />
                         </div>
                         <div className="relative">
                             <button onClick={() => setShowPriorityPicker(!showPriorityPicker)}
@@ -492,19 +492,19 @@ const TaskEditForm = ({
                         </div>
                     </div>
                     {saveError && (
-                        <p className="text-xs text-[#DF5B59] flex items-center gap-1">
+                        <p className="text-xs text-[#C44442] flex items-center gap-1">
                             <AlertTriangle size={12} />
                             {saveError}
                         </p>
                     )}
                     <div className="flex items-center gap-2 pt-1">
                         <button onClick={handleSave} disabled={saving || !draft.title.trim()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#3BB570] hover:bg-[#2a8f56] disabled:opacity-50 rounded-md transition-colors">
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#3BB570] hover:bg-[#2E9A5C] disabled:opacity-50 rounded-md transition-colors">
                             <Check size={13} />
                             {saving ? 'Saving...' : 'Save'}
                         </button>
                         <button onClick={onClose}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#959595] hover:text-[#1A1A1A] hover:bg-[#F1F1F1] rounded-md transition-colors">
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#9A968B] hover:text-[#1C1B18] hover:bg-[#F6F5F0] rounded-md transition-colors">
                             <X size={13} />
                             Cancel
                         </button>
@@ -557,13 +557,13 @@ const TaskRow = ({
 
     const statusIcon = () => {
         if (isComplete) return <CheckCircle2 size={18} className="text-[#3BB570]" />;
-        if (task.status === 'in_progress') return <PlayCircle size={18} className="text-[#1C9EFF]" />;
-        return <Circle size={18} className="text-[#C0C0C0]" />;
+        if (task.status === 'in_progress') return <PlayCircle size={18} className="text-[#2C6FB5]" />;
+        return <Circle size={18} className="text-[#CFCAC0]" />;
     };
 
     return (
         <>
-            <tr className={`group border-b border-[#F1F1F1] hover:bg-[#F1F1F1]/40 transition-colors ${isComplete ? 'opacity-60' : ''} ${urgencyBorder ? `border-l-[3px] ${urgencyBorder}` : ''}`}>
+            <tr className={`group border-b border-[#F6F5F0] hover:bg-[#F6F5F0]/40 transition-colors ${isComplete ? 'opacity-60' : ''} ${urgencyBorder ? `border-l-[3px] ${urgencyBorder}` : ''}`}>
                 {/* Status checkbox */}
                 <td className="pl-5 pr-2 py-3 w-10">
                     <button onClick={cycleStatus} className="hover:scale-110 transition-transform">
@@ -622,7 +622,7 @@ const TaskRow = ({
                         </div>
                         {/* Location */}
                         {task.location && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-[#959595]">
+                            <span className="inline-flex items-center gap-1 text-[11px] text-[#9A968B]">
                                 <MapPin size={10} />
                                 {task.location}
                             </span>
@@ -653,17 +653,17 @@ const TaskRow = ({
                     <div className="relative">
                         <button
                             onClick={onToggleExpand}
-                            className="p-1 text-[#C0C0C0] hover:text-[#959595] transition-colors rounded hover:bg-[#F1F1F1]"
+                            className="p-1 text-[#CFCAC0] hover:text-[#9A968B] transition-colors rounded hover:bg-[#F6F5F0]"
                         >
                             <MoreHorizontal size={16} />
                         </button>
                         {expanded && (
                             <>
                                 <div className="fixed inset-0 z-10" onClick={onToggleExpand} />
-                                <div className="absolute right-0 top-8 z-20 bg-white rounded-lg shadow-lg border border-[#C0C0C0] py-1 min-w-[140px]">
+                                <div className="absolute right-0 top-8 z-20 bg-white rounded-lg shadow-lg border border-[#CFCAC0] py-1 min-w-[140px]">
                                     <button
                                         onClick={() => { onStartEdit(); onToggleExpand(); }}
-                                        className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1A1A1A] hover:bg-[#F1F1F1]"
+                                        className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1C1B18] hover:bg-[#F6F5F0]"
                                     >
                                         <Pencil size={14} />
                                         Edit details
@@ -671,25 +671,25 @@ const TaskRow = ({
                                     {task.status !== 'completed' && (
                                         <button
                                             onClick={() => { onUpdateStatus(task.id, task.status === 'pending' ? 'in_progress' : 'completed'); onToggleExpand(); }}
-                                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1A1A1A] hover:bg-[#F1F1F1]"
+                                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1C1B18] hover:bg-[#F6F5F0]"
                                         >
-                                            {task.status === 'pending' ? <PlayCircle size={14} className="text-[#1C9EFF]" /> : <CheckCircle2 size={14} className="text-[#3BB570]" />}
+                                            {task.status === 'pending' ? <PlayCircle size={14} className="text-[#2C6FB5]" /> : <CheckCircle2 size={14} className="text-[#3BB570]" />}
                                             {task.status === 'pending' ? 'Mark in progress' : 'Mark complete'}
                                         </button>
                                     )}
                                     {task.status === 'completed' && (
                                         <button
                                             onClick={() => { onUpdateStatus(task.id, 'pending'); onToggleExpand(); }}
-                                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1A1A1A] hover:bg-[#F1F1F1]"
+                                            className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#1C1B18] hover:bg-[#F6F5F0]"
                                         >
                                             <RotateCcw size={14} />
                                             Reopen task
                                         </button>
                                     )}
-                                    <hr className="my-1 border-[#F1F1F1]" />
+                                    <hr className="my-1 border-[#F6F5F0]" />
                                     <button
                                         onClick={() => { onDeleteTask(task.id); onToggleExpand(); }}
-                                        className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#DF5B59] hover:bg-[#DF5B59]/5"
+                                        className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[#C44442] hover:bg-[#C44442]/5"
                                     >
                                         <Trash2 size={14} />
                                         Delete
@@ -706,9 +706,9 @@ const TaskRow = ({
             )}
             {/* Description row */}
             {!editing && task.description && expanded && (
-                <tr className="border-b border-[#F1F1F1] bg-[#F1F1F1]/30">
+                <tr className="border-b border-[#F6F5F0] bg-[#F6F5F0]/30">
                     <td colSpan={5} className="px-5 py-2.5 pl-14">
-                        <p className="text-xs text-[#959595] leading-relaxed">{task.description}</p>
+                        <p className="text-xs text-[#9A968B] leading-relaxed">{task.description}</p>
                     </td>
                 </tr>
             )}
@@ -721,10 +721,10 @@ const TaskRow = ({
 type UrgencyGroup = 'overdue' | 'today' | 'upcoming' | 'no_date' | 'completed';
 
 const URGENCY_CONFIG: Record<UrgencyGroup, { label: string; border: string; headerColor: string }> = {
-    overdue: { label: 'Overdue', border: 'border-l-[#DF5B59]', headerColor: 'text-[#DF5B59]' },
-    today: { label: 'Due Today', border: 'border-l-[#FA9E52]', headerColor: 'text-[#FA9E52]' },
-    upcoming: { label: 'Upcoming', border: 'border-l-[#1C9EFF]', headerColor: 'text-[#1C9EFF]' },
-    no_date: { label: 'No Due Date', border: 'border-l-[#C0C0C0]', headerColor: 'text-[#959595]' },
+    overdue: { label: 'Overdue', border: 'border-l-[#C44442]', headerColor: 'text-[#C44442]' },
+    today: { label: 'Due Today', border: 'border-l-[#C97A2B]', headerColor: 'text-[#C97A2B]' },
+    upcoming: { label: 'Upcoming', border: 'border-l-[#2C6FB5]', headerColor: 'text-[#2C6FB5]' },
+    no_date: { label: 'No Due Date', border: 'border-l-[#CFCAC0]', headerColor: 'text-[#9A968B]' },
     completed: { label: 'Completed', border: 'border-l-[#3BB570]', headerColor: 'text-[#3BB570]' },
 };
 
@@ -787,9 +787,9 @@ const InlineCreateRow = ({
     };
 
     return (
-        <tr className="border-b border-[#F1F1F1] bg-[#3BB570]/[0.03]">
+        <tr className="border-b border-[#F6F5F0] bg-[#3BB570]/[0.03]">
             <td className="pl-5 pr-2 py-2.5 w-10">
-                <div className="w-[18px] h-[18px] rounded-full border-2 border-dashed border-[#C0C0C0]" />
+                <div className="w-[18px] h-[18px] rounded-full border-2 border-dashed border-[#CFCAC0]" />
             </td>
             <td className="px-3 py-2.5">
                 <input
@@ -801,14 +801,14 @@ const InlineCreateRow = ({
                         if (e.key === 'Escape') onCancel();
                     }}
                     placeholder="What needs to be done?"
-                    className="text-sm text-[#1A1A1A] bg-transparent w-full focus:outline-none placeholder:text-[#C0C0C0]"
+                    className="text-sm text-[#1C1B18] bg-transparent w-full focus:outline-none placeholder:text-[#CFCAC0]"
                 />
             </td>
             <td className="px-3 py-2.5 hidden md:table-cell">
                 <select
                     value={assignee}
                     onChange={(e) => setAssignee(e.target.value)}
-                    className="text-sm text-[#959595] bg-transparent focus:outline-none cursor-pointer"
+                    className="text-sm text-[#9A968B] bg-transparent focus:outline-none cursor-pointer"
                 >
                     <option value="">Assign</option>
                     {teamMembers.map(m => (
@@ -821,7 +821,7 @@ const InlineCreateRow = ({
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="text-sm text-[#959595] bg-transparent focus:outline-none"
+                    className="text-sm text-[#9A968B] bg-transparent focus:outline-none"
                 />
             </td>
             <td className="pr-4 pl-2 py-2.5 w-10">
@@ -829,14 +829,14 @@ const InlineCreateRow = ({
                     <button
                         onClick={handleSubmit}
                         disabled={!title.trim()}
-                        className="p-1 text-[#3BB570] hover:text-[#2a8f56] disabled:text-gray-200 transition-colors"
+                        className="p-1 text-[#3BB570] hover:text-[#2E9A5C] disabled:text-gray-200 transition-colors"
                         title="Add task"
                     >
                         <Check size={16} />
                     </button>
                     <button
                         onClick={onCancel}
-                        className="p-1 text-[#C0C0C0] hover:text-[#959595] transition-colors"
+                        className="p-1 text-[#CFCAC0] hover:text-[#9A968B] transition-colors"
                         title="Cancel"
                     >
                         <X size={14} />
@@ -924,7 +924,7 @@ export const TasksPanel = ({
         multi: true,
         options: [
             { value: 'pending', label: 'To Do', dot: 'bg-gray-300' },
-            { value: 'in_progress', label: 'In Progress', dot: 'bg-[#1C9EFF]' },
+            { value: 'in_progress', label: 'In Progress', dot: 'bg-[#2C6FB5]' },
             { value: 'completed', label: 'Done', dot: 'bg-[#3BB570]' },
         ],
     };
@@ -942,9 +942,9 @@ export const TasksPanel = ({
         key: 'priority',
         label: 'Priority',
         options: [
-            { value: 'urgent', label: 'Urgent', dot: 'bg-[#DF5B59]' },
-            { value: 'high', label: 'High', dot: 'bg-[#FA9E52]' },
-            { value: 'medium', label: 'Medium', dot: 'bg-[#1C9EFF]' },
+            { value: 'urgent', label: 'Urgent', dot: 'bg-[#C44442]' },
+            { value: 'high', label: 'High', dot: 'bg-[#C97A2B]' },
+            { value: 'medium', label: 'Medium', dot: 'bg-[#2C6FB5]' },
             { value: 'low', label: 'Low', dot: 'bg-gray-300' },
         ],
     };
@@ -1113,7 +1113,7 @@ export const TasksPanel = ({
 
     const SortHeader = ({ field, children, className }: { field: SortField; children: React.ReactNode; className?: string }) => (
         <th
-            className={`px-3 py-3 text-xs font-medium uppercase tracking-wide cursor-pointer select-none group hover:text-[#1A1A1A]/70 transition-colors ${className || ''} ${sortField === field ? 'text-[#3BB570]' : 'text-[#C0C0C0]'}`}
+            className={`px-3 py-3 text-xs font-medium uppercase tracking-wide cursor-pointer select-none group hover:text-[#1C1B18]/70 transition-colors ${className || ''} ${sortField === field ? 'text-[#3BB570]' : 'text-[#CFCAC0]'}`}
             onClick={() => toggleSort(field)}
         >
             <span className="inline-flex items-center gap-1">
@@ -1162,7 +1162,7 @@ export const TasksPanel = ({
                             {onCreateTask && (
                                 <button
                                     onClick={() => setShowCreateRow(true)}
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-[#3BB570] hover:bg-[#2a8f56] rounded-lg transition-colors"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-[#3BB570] hover:bg-[#2E9A5C] rounded-lg transition-colors"
                                 >
                                     <Plus size={15} />
                                     New task
@@ -1174,26 +1174,26 @@ export const TasksPanel = ({
 
                 {/* Attention summary — only when there's something noteworthy */}
                 {(overdueCount > 0 || todayCount > 0 || urgentCount > 0) && (
-                    <div className="flex items-center gap-4 mt-3 py-2.5 px-3.5 bg-[#F1F1F1] rounded-lg">
+                    <div className="flex items-center gap-4 mt-3 py-2.5 px-3.5 bg-[#F6F5F0] rounded-lg">
                         {overdueCount > 0 && (
                             <div className="flex items-center gap-1.5 text-sm">
-                                <AlertTriangle size={14} className="text-[#DF5B59]" />
-                                <span className="font-semibold text-[#DF5B59]">{overdueCount}</span>
-                                <span className="text-[#959595]">overdue</span>
+                                <AlertTriangle size={14} className="text-[#C44442]" />
+                                <span className="font-semibold text-[#C44442]">{overdueCount}</span>
+                                <span className="text-[#9A968B]">overdue</span>
                             </div>
                         )}
                         {todayCount > 0 && (
                             <div className="flex items-center gap-1.5 text-sm">
-                                <Clock size={14} className="text-[#FA9E52]" />
-                                <span className="font-semibold text-[#FA9E52]">{todayCount}</span>
-                                <span className="text-[#959595]">due today</span>
+                                <Clock size={14} className="text-[#C97A2B]" />
+                                <span className="font-semibold text-[#C97A2B]">{todayCount}</span>
+                                <span className="text-[#9A968B]">due today</span>
                             </div>
                         )}
                         {urgentCount > 0 && (
                             <div className="flex items-center gap-1.5 text-sm">
-                                <Zap size={14} className="text-[#DF5B59]" />
-                                <span className="font-semibold text-[#DF5B59]">{urgentCount}</span>
-                                <span className="text-[#959595]">urgent</span>
+                                <Zap size={14} className="text-[#C44442]" />
+                                <span className="font-semibold text-[#C44442]">{urgentCount}</span>
+                                <span className="text-[#9A968B]">urgent</span>
                             </div>
                         )}
                     </div>
@@ -1227,7 +1227,7 @@ export const TasksPanel = ({
             </div>
 
             {/* Search + Filters + Sort */}
-            <div className="px-6 py-3 border-b border-[#F1F1F1]">
+            <div className="px-6 py-3 border-b border-[#F6F5F0]">
                 <FilterToolbar
                     search={searchQuery}
                     onSearchChange={setSearchQuery}
@@ -1260,16 +1260,16 @@ export const TasksPanel = ({
                     <div className="flex flex-col items-center justify-center py-16 text-center px-6">
                         {searchQuery ? (
                             <>
-                                <div className="w-14 h-14 rounded-full bg-[#F1F1F1] flex items-center justify-center mb-4">
-                                    <ClipboardList size={24} className="text-[#C0C0C0]" />
+                                <div className="w-14 h-14 rounded-full bg-[#F6F5F0] flex items-center justify-center mb-4">
+                                    <ClipboardList size={24} className="text-[#CFCAC0]" />
                                 </div>
-                                <h3 className="text-sm font-medium text-[#959595] mb-1">No matching tasks</h3>
-                                <p className="text-xs text-[#C0C0C0]">Try adjusting your search or filters</p>
+                                <h3 className="text-sm font-medium text-[#9A968B] mb-1">No matching tasks</h3>
+                                <p className="text-xs text-[#CFCAC0]">Try adjusting your search or filters</p>
                             </>
                         ) : (
                             <>
-                                <h3 className="text-base font-semibold text-[#1A1A1A] mb-1">Track operational work</h3>
-                                <p className="text-sm text-[#959595] max-w-sm mb-6">
+                                <h3 className="text-base font-semibold text-[#1C1B18] mb-1">Track operational work</h3>
+                                <p className="text-sm text-[#9A968B] max-w-sm mb-6">
                                     IPM sprays, equipment checks, room turnovers — anything your team needs to do. Create tasks here or let the AI capture them from conversation.
                                 </p>
 
@@ -1277,7 +1277,7 @@ export const TasksPanel = ({
                                     {onCreateTask && (
                                         <button
                                             onClick={() => setShowCreateRow(true)}
-                                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-white bg-[#3BB570] hover:bg-[#2a8f56] rounded-lg transition-colors"
+                                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-white bg-[#3BB570] hover:bg-[#2E9A5C] rounded-lg transition-colors"
                                         >
                                             <Plus size={16} />
                                             Create a task
@@ -1286,7 +1286,7 @@ export const TasksPanel = ({
                                     {onNavigateToAI && (
                                         <button
                                             onClick={onNavigateToAI}
-                                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-[#1A1A1A] border border-[#C0C0C0] hover:border-[#959595] hover:bg-[#F1F1F1] rounded-lg transition-colors"
+                                            className="flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-[#1C1B18] border border-[#CFCAC0] hover:border-[#9A968B] hover:bg-[#F6F5F0] rounded-lg transition-colors"
                                         >
                                             <MessageSquare size={16} />
                                             Ask the AI
@@ -1296,7 +1296,7 @@ export const TasksPanel = ({
 
                                 {onNavigateToAI && (
                                     <div className="mt-6 text-left w-full max-w-md">
-                                        <p className="text-xs font-medium text-[#959595] mb-2">Try saying:</p>
+                                        <p className="text-xs font-medium text-[#9A968B] mb-2">Try saying:</p>
                                         <div className="flex flex-wrap gap-2">
                                             {[
                                                 'Create IPM tasks for this week',
@@ -1306,7 +1306,7 @@ export const TasksPanel = ({
                                                 <button
                                                     key={prompt}
                                                     onClick={onNavigateToAI}
-                                                    className="text-xs text-[#959595] bg-[#F1F1F1] hover:bg-[#e5e5e5] px-3 py-1.5 rounded-full transition-colors"
+                                                    className="text-xs text-[#9A968B] bg-[#F6F5F0] hover:bg-[#E7E4DC] px-3 py-1.5 rounded-full transition-colors"
                                                 >
                                                     "{prompt}"
                                                 </button>
@@ -1320,7 +1320,7 @@ export const TasksPanel = ({
                 ) : (
                     <table className="w-full">
                         <thead>
-                            <tr className="border-b border-[#F1F1F1] text-left">
+                            <tr className="border-b border-[#F6F5F0] text-left">
                                 <SortHeader field="status" className="pl-5 pr-2 py-3 w-10"><span className="sr-only">Status</span></SortHeader>
                                 <SortHeader field="title">Task</SortHeader>
                                 <SortHeader field="assignee" className="hidden md:table-cell">Assignee</SortHeader>
@@ -1369,17 +1369,17 @@ export const TasksPanel = ({
                                                 <td colSpan={5}>
                                                     <button
                                                         onClick={() => toggleGroupCollapse(group)}
-                                                        className="w-full flex items-center gap-2 px-5 py-2 bg-[#F1F1F1]/60 hover:bg-[#F1F1F1] transition-colors text-left"
+                                                        className="w-full flex items-center gap-2 px-5 py-2 bg-[#F6F5F0]/60 hover:bg-[#F6F5F0] transition-colors text-left"
                                                     >
                                                         <span className={`text-xs font-semibold uppercase tracking-wider ${cfg.headerColor}`}>
                                                             {cfg.label}
                                                         </span>
-                                                        <span className="text-xs text-[#959595] font-medium">
+                                                        <span className="text-xs text-[#9A968B] font-medium">
                                                             {groupedTasks.length}
                                                         </span>
                                                         {isCollapsed
-                                                            ? <ChevronRight size={12} className="text-[#C0C0C0] ml-auto" />
-                                                            : <ChevronDown size={12} className="text-[#C0C0C0] ml-auto" />
+                                                            ? <ChevronRight size={12} className="text-[#CFCAC0] ml-auto" />
+                                                            : <ChevronDown size={12} className="text-[#CFCAC0] ml-auto" />
                                                         }
                                                     </button>
                                                 </td>
@@ -1441,11 +1441,11 @@ export const TasksPanel = ({
                                     <Check size={18} className="text-[#3BB570]" />
                                 </div>
                                 <div>
-                                    <p className="text-sm font-medium text-[#1A1A1A]">
+                                    <p className="text-sm font-medium text-[#1C1B18]">
                                         {pendingComplete.title}
                                     </p>
                                     {pendingComplete.location && (
-                                        <p className="text-xs text-[#959595] mt-0.5">
+                                        <p className="text-xs text-[#9A968B] mt-0.5">
                                             {pendingComplete.location}
                                         </p>
                                     )}
@@ -1454,14 +1454,14 @@ export const TasksPanel = ({
 
                             {/* Arrow connector */}
                             <div className="flex justify-center">
-                                <ArrowRight size={16} className="text-[#C0C0C0] rotate-90" />
+                                <ArrowRight size={16} className="text-[#CFCAC0] rotate-90" />
                             </div>
 
                             {/* Linked system action */}
-                            <div className="border border-[#C0C0C0] rounded-[10px] overflow-hidden">
+                            <div className="border border-[#CFCAC0] rounded-[10px] overflow-hidden">
                                 <div className="flex items-center gap-2 px-3.5 py-2.5 bg-[#3BB570]/10">
                                     <Zap size={14} className="text-[#3BB570]" />
-                                    <span className="text-sm font-medium text-[#2a8f56] capitalize">
+                                    <span className="text-sm font-medium text-[#2E9A5C] capitalize">
                                         {actionLabel}
                                     </span>
                                 </div>
@@ -1469,10 +1469,10 @@ export const TasksPanel = ({
                                     <div className="px-3.5 py-2.5 flex flex-col gap-1.5">
                                         {details.map(([k, v]) => (
                                             <div key={k} className="flex justify-between items-center">
-                                                <span className="text-xs text-[#959595] capitalize">
+                                                <span className="text-xs text-[#9A968B] capitalize">
                                                     {k.replace(/([A-Z])/g, ' $1').trim()}
                                                 </span>
-                                                <span className="text-xs font-medium text-[#1A1A1A]">
+                                                <span className="text-xs font-medium text-[#1C1B18]">
                                                     {String(v)}
                                                 </span>
                                             </div>
@@ -1481,7 +1481,7 @@ export const TasksPanel = ({
                                 )}
                             </div>
 
-                            <p className="text-xs text-[#959595] text-center">
+                            <p className="text-xs text-[#9A968B] text-center">
                                 This will record the action in your system when you mark the task done.
                             </p>
                         </div>

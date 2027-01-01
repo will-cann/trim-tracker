@@ -162,9 +162,9 @@ export const StrainsList: React.FC<StrainsListProps> = ({
 
     // Each phase gets one milestone date column instead of a generic "Date"
     const milestoneCol: { key: SortKey; label: string; color: string } | null =
-        phase === 'nursery'   ? { key: 'flipDate', label: 'Uppot', color: '#0E82DB' } :
-        phase === 'vegetative' ? { key: 'flipDate', label: 'Flip', color: '#0E82DB' } :
-        phase === 'flowering'  ? { key: 'harvestDate', label: 'Harvest', color: '#E0863A' } :
+        phase === 'nursery'   ? { key: 'flipDate', label: 'Uppot', color: '#2C6FB5' } :
+        phase === 'vegetative' ? { key: 'flipDate', label: 'Flip', color: '#2C6FB5' } :
+        phase === 'flowering'  ? { key: 'harvestDate', label: 'Harvest', color: '#C97A2B' } :
         null;
 
     const columns: { key: SortKey; label: string; align?: 'right'; className?: string }[] = [

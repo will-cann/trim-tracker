@@ -10,10 +10,10 @@ interface BinCureLogProps {
 }
 
 const ACTION_CONFIG: Record<CureAction, { label: string; icon: typeof Droplets; color: string }> = {
-    burp: { label: 'Burp', icon: Wind, color: '#1C9EFF' },
+    burp: { label: 'Burp', icon: Wind, color: '#2C6FB5' },
     aerate: { label: 'Aerate', icon: Droplets, color: '#3BB570' },
-    inspect: { label: 'Inspect', icon: Eye, color: '#FA9E52' },
-    note: { label: 'Note', icon: StickyNote, color: '#959595' },
+    inspect: { label: 'Inspect', icon: Eye, color: '#C97A2B' },
+    note: { label: 'Note', icon: StickyNote, color: '#9A968B' },
 };
 
 const DEFAULT_SCHEDULE_HOURS: Record<number, number> = {
@@ -67,7 +67,7 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: '#959595', letterSpacing: '0.05em' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: '#9A968B', letterSpacing: '0.05em' }}>
                     Cure Log
                 </span>
                 {!showForm && (
@@ -83,7 +83,7 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
 
             {showForm && (
                 <div style={{
-                    background: '#F8F8F8', border: '1px solid #E0E0E0', borderRadius: 8,
+                    background: '#FBFAF7', border: '1px solid #E7E4DC', borderRadius: 10,
                     padding: 12, display: 'flex', flexDirection: 'column', gap: 10,
                 }}>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -98,9 +98,9 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
                                     style={{
                                         display: 'flex', alignItems: 'center', gap: 4,
                                         padding: '4px 10px', borderRadius: 6, fontSize: '0.75rem',
-                                        border: `1px solid ${selected ? cfg.color : '#E0E0E0'}`,
+                                        border: `1px solid ${selected ? cfg.color : '#E7E4DC'}`,
                                         background: selected ? `${cfg.color}15` : 'white',
-                                        color: selected ? cfg.color : '#737373',
+                                        color: selected ? cfg.color : '#6B685F',
                                         cursor: 'pointer', fontWeight: selected ? 600 : 400,
                                     }}
                                 >
@@ -115,14 +115,14 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
                             placeholder="Notes (optional)"
                             value={notes}
                             onChange={e => setNotes(e.target.value)}
-                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, border: '1px solid #E0E0E0', fontSize: '0.813rem' }}
+                            style={{ flex: 1, padding: '6px 10px', borderRadius: 6, border: '1px solid #E7E4DC', fontSize: '0.813rem' }}
                         />
                         <input
                             type="number"
                             placeholder="Moisture %"
                             value={moistureReading}
                             onChange={e => setMoistureReading(e.target.value)}
-                            style={{ width: 90, padding: '6px 10px', borderRadius: 6, border: '1px solid #E0E0E0', fontSize: '0.813rem' }}
+                            style={{ width: 90, padding: '6px 10px', borderRadius: 6, border: '1px solid #E7E4DC', fontSize: '0.813rem' }}
                         />
                     </div>
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -145,11 +145,11 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
                         return (
                             <div key={log.id} style={{
                                 display: 'flex', gap: 10, padding: '6px 0',
-                                borderLeft: `2px solid ${i === 0 ? cfg.color : '#E0E0E0'}`,
+                                borderLeft: `2px solid ${i === 0 ? cfg.color : '#E7E4DC'}`,
                                 marginLeft: 8, paddingLeft: 14,
                             }}>
                                 <div style={{
-                                    width: 22, height: 22, borderRadius: '50%', flexShrink: 0,
+                                    width: 22, height: 22, borderRadius: 'var(--r-pill)', flexShrink: 0,
                                     background: `${cfg.color}20`, display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     marginLeft: -25,
                                 }}>
@@ -158,13 +158,13 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.75rem' }}>
                                         <span style={{ fontWeight: 600, color: cfg.color }}>{cfg.label}</span>
-                                        <span style={{ color: '#959595' }}>{formatTimestamp(log.createdAt)}</span>
+                                        <span style={{ color: '#9A968B' }}>{formatTimestamp(log.createdAt)}</span>
                                         {log.moistureReading != null && (
-                                            <span style={{ color: '#737373' }}>{log.moistureReading}%</span>
+                                            <span style={{ color: '#6B685F' }}>{log.moistureReading}%</span>
                                         )}
                                     </div>
                                     {log.notes && (
-                                        <div style={{ fontSize: '0.75rem', color: '#737373', marginTop: 2 }}>{log.notes}</div>
+                                        <div style={{ fontSize: '0.75rem', color: '#6B685F', marginTop: 2 }}>{log.notes}</div>
                                     )}
                                 </div>
                             </div>
@@ -172,7 +172,7 @@ export const BinCureLog: React.FC<BinCureLogProps> = ({ binId, logs, onLogged })
                     })}
                 </div>
             ) : (
-                <div style={{ fontSize: '0.75rem', color: '#C0C0C0', textAlign: 'center', padding: '8px 0' }}>
+                <div style={{ fontSize: '0.75rem', color: '#CFCAC0', textAlign: 'center', padding: '8px 0' }}>
                     No cure actions logged yet
                 </div>
             )}

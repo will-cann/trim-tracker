@@ -1,4 +1,85 @@
 /** @type {import('tailwindcss').Config} */
+
+// Field Notebook tokens. The same values live in `:root` (src/index.css); change both.
+const PAPER = '#F6F5F0';
+const SURFACE_2 = '#FBFAF7';
+const LINE = '#E7E4DC';
+const LINE_STRONG = '#CFCAC0';
+const INK = '#1C1B18';
+const INK_2 = '#6B685F';
+const INK_3 = '#9A968B';
+const BRAND = '#1F5A3A';
+const ACCENT = '#3BB570';
+const ACCENT_INK = '#2E9A5C';
+const ACCENT_SOFT = '#E4F3EA';
+
+// One warm neutral ramp. Tailwind's `gray` utilities map onto it so nothing
+// in the app reaches for a cool slate.
+const gray = {
+    50: SURFACE_2,
+    100: PAPER,
+    200: LINE,
+    300: LINE_STRONG,
+    400: INK_3,
+    500: INK_2,
+    600: '#57544C',
+    700: '#403E38',
+    800: '#2B2A26',
+    900: INK,
+    950: '#141311',
+};
+
+// The four hues are status only. Emerald is the accent (good), blue info,
+// amber/orange warn, red bad. 50–200 are tints of the 500 step.
+const emerald = {
+    50: ACCENT_SOFT,
+    100: ACCENT_SOFT,
+    200: 'rgba(59, 181, 112, 0.25)',
+    300: '#7ECDA0',
+    400: '#55C184',
+    500: ACCENT,
+    600: ACCENT_INK,
+    700: BRAND,
+    800: '#18472E',
+    900: '#113322',
+};
+const blue = {
+    50: '#E3ECF7',
+    100: '#E3ECF7',
+    200: 'rgba(44, 111, 181, 0.25)',
+    300: '#7FA7D6',
+    400: '#5589C4',
+    500: '#2C6FB5',
+    600: '#1B5EB5',
+    700: '#174D94',
+    800: '#133E77',
+    900: '#0F2F5A',
+};
+const amber = {
+    50: '#F8ECDD',
+    100: '#F8ECDD',
+    200: 'rgba(201, 122, 43, 0.25)',
+    300: '#E2AE7C',
+    400: '#D6944F',
+    500: '#C97A2B',
+    600: '#A96320',
+    700: '#8E4F12',
+    800: '#6F3D0E',
+    900: '#522C0A',
+};
+const red = {
+    50: '#F8E3E2',
+    100: '#F8E3E2',
+    200: 'rgba(196, 68, 66, 0.25)',
+    300: '#E08C8B',
+    400: '#D26765',
+    500: '#C44442',
+    600: '#AD3B39',
+    700: '#9E3533',
+    800: '#7C2A28',
+    900: '#5C1F1E',
+};
+
 export default {
     content: [
         "./index.html",
@@ -8,84 +89,57 @@ export default {
     theme: {
         extend: {
             colors: {
-                // Brand palette — overrides Tailwind defaults
-                emerald: {
-                    50: 'rgba(59, 181, 112, 0.08)',
-                    100: 'rgba(59, 181, 112, 0.15)',
-                    200: 'rgba(59, 181, 112, 0.25)',
-                    300: '#7ECDA0',
-                    400: '#55C184',
-                    500: '#3BB570',
-                    600: '#2E9A5C',
-                    700: '#237A48',
-                    800: '#1A5C36',
-                    900: '#113D24',
-                },
-                teal: {
-                    50: 'rgba(59, 181, 112, 0.08)',
-                    100: 'rgba(59, 181, 112, 0.15)',
-                    200: 'rgba(59, 181, 112, 0.25)',
-                    300: '#7ECDA0',
-                    400: '#55C184',
-                    500: '#3BB570',
-                    600: '#2E9A5C',
-                    700: '#237A48',
-                    800: '#1A5C36',
-                    900: '#113D24',
-                },
-                blue: {
-                    50: 'rgba(28, 158, 255, 0.08)',
-                    100: 'rgba(28, 158, 255, 0.15)',
-                    200: 'rgba(28, 158, 255, 0.25)',
-                    300: '#6DBBFF',
-                    400: '#45ABFF',
-                    500: '#1C9EFF',
-                    600: '#0E82DB',
-                    700: '#0B66AD',
-                },
-                amber: {
-                    50: 'rgba(250, 158, 82, 0.08)',
-                    100: 'rgba(250, 158, 82, 0.15)',
-                    200: 'rgba(250, 158, 82, 0.25)',
-                    300: '#FBBF80',
-                    400: '#FAAE66',
-                    500: '#FA9E52',
-                    600: '#E0863A',
-                    700: '#B86A28',
-                },
-                orange: {
-                    50: 'rgba(250, 158, 82, 0.08)',
-                    100: 'rgba(250, 158, 82, 0.15)',
-                    200: 'rgba(250, 158, 82, 0.25)',
-                    300: '#FBBF80',
-                    400: '#FAAE66',
-                    500: '#FA9E52',
-                    600: '#E0863A',
-                    700: '#B86A28',
-                },
-                red: {
-                    50: 'rgba(223, 91, 89, 0.08)',
-                    100: 'rgba(223, 91, 89, 0.15)',
-                    200: 'rgba(223, 91, 89, 0.25)',
-                    300: '#E8908E',
-                    400: '#E37270',
-                    500: '#DF5B59',
-                    600: '#C44442',
-                    700: '#9E3533',
-                },
-                gray: {
-                    50: '#F8F8F8',
-                    100: '#F1F1F1',  // koala
-                    200: '#E0E0E0',
-                    300: '#C0C0C0',  // dolphin
-                    400: '#959595',  // rhino
-                    500: '#737373',
-                    600: '#5C5C5C',
-                    700: '#404040',
-                    800: '#2A2A2A',
-                    900: '#1A1A1A',  // panther
-                    950: '#111111',
-                },
+                paper: PAPER,
+                surface: { DEFAULT: '#FFFFFF', 2: SURFACE_2 },
+                line: { DEFAULT: LINE, strong: LINE_STRONG },
+                ink: { DEFAULT: INK, 2: INK_2, 3: INK_3 },
+                brand: { DEFAULT: BRAND },
+                accent: { DEFAULT: ACCENT, ink: ACCENT_INK, soft: ACCENT_SOFT, text: BRAND },
+                emerald,
+                teal: emerald,
+                green: emerald,
+                blue,
+                sky: blue,
+                amber,
+                orange: amber,
+                yellow: amber,
+                red,
+                rose: red,
+                gray,
+                slate: gray,
+                zinc: gray,
+                neutral: gray,
+                stone: gray,
+                // Off-palette hues fold onto the accent tint / brand.
+                violet: { 50: ACCENT_SOFT, 100: ACCENT_SOFT, 500: ACCENT, 600: BRAND, 700: BRAND },
+                purple: { 50: ACCENT_SOFT, 100: ACCENT_SOFT, 500: ACCENT, 600: BRAND, 700: BRAND },
+                indigo: { 50: ACCENT_SOFT, 100: ACCENT_SOFT, 500: ACCENT, 600: BRAND, 700: BRAND },
+            },
+            // Three radii (plus pill). `rounded-*` utilities collapse onto them.
+            borderRadius: {
+                none: '0',
+                sm: '6px',
+                DEFAULT: '6px',
+                md: '6px',
+                lg: '10px',
+                xl: '14px',
+                '2xl': '14px',
+                '3xl': '14px',
+                full: '9999px',
+            },
+            // One overlay shadow (modals, menus, popovers, toasts); everything else is flat.
+            boxShadow: {
+                sm: 'none',
+                DEFAULT: 'none',
+                md: 'none',
+                lg: '0 8px 24px rgba(28, 27, 24, 0.12), 0 1px 3px rgba(28, 27, 24, 0.06)',
+                xl: '0 8px 24px rgba(28, 27, 24, 0.12), 0 1px 3px rgba(28, 27, 24, 0.06)',
+                '2xl': '0 8px 24px rgba(28, 27, 24, 0.12), 0 1px 3px rgba(28, 27, 24, 0.06)',
+                overlay: '0 8px 24px rgba(28, 27, 24, 0.12), 0 1px 3px rgba(28, 27, 24, 0.06)',
+                none: 'none',
+            },
+            fontWeight: {
+                black: '800',
             },
             fontFamily: {
                 sans: ['Lato', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
@@ -95,20 +149,18 @@ export default {
                 mono: ['Lato', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
             },
             // ── Type scale ─────────────────────────────────────────────────
-            // Fixed rem-based scale tuned for dense operations UI.
-            // Body = 0.875rem (14px) for dashboards; use `text-prose` (1rem) for
-            // descriptions, empty states, and marketing copy.
-            // Each entry: [fontSize, { lineHeight, letterSpacing?, fontWeight? }].
+            // Nothing under 11px. Body 13–14, page titles 22/800, sections 15–16/800,
+            // eyebrows 11/0.08em uppercase.
             fontSize: {
                 'micro':   ['0.6875rem', { lineHeight: '1.4',  letterSpacing: '0',        fontWeight: '700' }], // 11px — chips
                 'label':   ['0.75rem',   { lineHeight: '1.4',  letterSpacing: '0.02em',   fontWeight: '700' }], // 12px — table headers, axis, form labels
                 'eyebrow': ['0.6875rem', { lineHeight: '1.2',  letterSpacing: '0.08em',   fontWeight: '700' }], // 11px uppercase — section eyebrows
-                'body':    ['0.875rem',  { lineHeight: '1.5',  letterSpacing: '0',        fontWeight: '400' }], // 14px — table body, cards, controls
-                'prose':   ['1rem',      { lineHeight: '1.6',  letterSpacing: '0',        fontWeight: '400' }], // 16px — descriptions, empty state copy
-                'subhead': ['1rem',      { lineHeight: '1.3',  letterSpacing: '-0.005em', fontWeight: '700' }], // 16px — card titles
-                'h2':      ['1.25rem',   { lineHeight: '1.25', letterSpacing: '-0.01em',  fontWeight: '900' }], // 20px — section headings
-                'h1':      ['1.5rem',    { lineHeight: '1.2',  letterSpacing: '-0.01em',  fontWeight: '900' }], // 24px — view headings
-                'display': ['1.875rem',  { lineHeight: '1.15', letterSpacing: '-0.015em', fontWeight: '900' }], // 30px — DashboardHeader
+                'body':    ['0.8125rem', { lineHeight: '1.5',  letterSpacing: '0',        fontWeight: '400' }], // 13px — table body, cards, controls
+                'prose':   ['0.875rem',  { lineHeight: '1.6',  letterSpacing: '0',        fontWeight: '400' }], // 14px — descriptions, empty state copy
+                'subhead': ['0.9375rem', { lineHeight: '1.3',  letterSpacing: '-0.005em', fontWeight: '800' }], // 15px — card titles
+                'h2':      ['1rem',      { lineHeight: '1.25', letterSpacing: '-0.01em',  fontWeight: '800' }], // 16px — section headings
+                'h1':      ['1.375rem',  { lineHeight: '1.2',  letterSpacing: '-0.01em',  fontWeight: '800' }], // 22px — view headings
+                'display': ['1.375rem',  { lineHeight: '1.2',  letterSpacing: '-0.01em',  fontWeight: '800' }], // 22px — page titles (PageHeader)
             },
         },
     },

@@ -62,8 +62,8 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
     return (
         <div
             style={{
-                border: '1px solid #F1F1F1',
-                borderRadius: 8,
+                border: '1px solid #F6F5F0',
+                borderRadius: 10,
                 background: '#fff',
                 overflow: 'hidden',
             }}
@@ -82,14 +82,14 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                     textAlign: 'left',
                 }}
             >
-                {expanded ? <ChevronDown size={14} color="#737373" /> : <ChevronRight size={14} color="#737373" />}
+                {expanded ? <ChevronDown size={14} color="#6B685F" /> : <ChevronRight size={14} color="#6B685F" />}
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span
                             style={{
                                 fontSize: '0.875rem',
                                 fontWeight: 700,
-                                color: '#1A1A1A',
+                                color: '#1C1B18',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap',
@@ -102,7 +102,7 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                                 style={{
                                     fontSize: '0.6875rem',
                                     fontWeight: 700,
-                                    background: '#DC8B47',
+                                    background: '#C97A2B',
                                     color: '#fff',
                                     borderRadius: 6,
                                     padding: '1px 7px',
@@ -112,7 +112,7 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                             </span>
                         )}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: '#737373', marginTop: 2 }}>
+                    <div style={{ fontSize: '0.75rem', color: '#6B685F', marginTop: 2 }}>
                         {thread.messageCount} message{thread.messageCount === 1 ? '' : 's'}
                         <span style={{ margin: '0 6px', color: '#D1D1D1' }}>·</span>
                         {formatRelative(thread.lastActivityAt)}
@@ -121,11 +121,11 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
             </button>
 
             {expanded && (
-                <div style={{ borderTop: '1px solid #F1F1F1', padding: '12px 14px', background: '#FAFAFA' }}>
-                    {loading && <div style={{ fontSize: '0.8125rem', color: '#737373' }}>Loading messages...</div>}
-                    {error && <div style={{ fontSize: '0.8125rem', color: '#DF5B59' }}>{error}</div>}
+                <div style={{ borderTop: '1px solid #F6F5F0', padding: '12px 14px', background: '#FBFAF7' }}>
+                    {loading && <div style={{ fontSize: '0.8125rem', color: '#6B685F' }}>Loading messages...</div>}
+                    {error && <div style={{ fontSize: '0.8125rem', color: '#C44442' }}>{error}</div>}
                     {!loading && !error && messages && messages.length === 0 && (
-                        <div style={{ fontSize: '0.8125rem', color: '#737373' }}>No messages in this thread yet.</div>
+                        <div style={{ fontSize: '0.8125rem', color: '#6B685F' }}>No messages in this thread yet.</div>
                     )}
                     {!loading && !error && messages && messages.length > 0 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -137,7 +137,7 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                                             width: 22,
                                             height: 22,
                                             borderRadius: 11,
-                                            background: m.direction === 'outbound' ? '#3BB570' : '#DC8B47',
+                                            background: m.direction === 'outbound' ? '#3BB570' : '#C97A2B',
                                             color: '#fff',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -149,8 +149,8 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                                         {m.direction === 'outbound' ? <ArrowRight size={12} /> : <ArrowLeft size={12} />}
                                     </div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: '0.75rem', color: '#737373', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                            <span style={{ fontWeight: 700, color: '#1A1A1A' }}>
+                                        <div style={{ fontSize: '0.75rem', color: '#6B685F', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                            <span style={{ fontWeight: 700, color: '#1C1B18' }}>
                                                 {m.fromAddress || (m.direction === 'outbound' ? 'us' : 'unknown')}
                                             </span>
                                             <span>{formatAbsolute(m.createdAt)}</span>
@@ -159,7 +159,7 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                                             style={{
                                                 marginTop: 4,
                                                 fontSize: '0.8125rem',
-                                                color: '#1A1A1A',
+                                                color: '#1C1B18',
                                                 whiteSpace: 'pre-wrap',
                                                 fontFamily: m.direction === 'inbound'
                                                     ? 'ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -170,7 +170,7 @@ const ThreadRow: React.FC<{ thread: ContactThread }> = ({ thread }) => {
                                                 lineHeight: 1.5,
                                             }}
                                         >
-                                            {m.bodyText || <span style={{ color: '#959595' }}>(empty body)</span>}
+                                            {m.bodyText || <span style={{ color: '#9A968B' }}>(empty body)</span>}
                                         </div>
                                     </div>
                                 </div>
@@ -192,13 +192,13 @@ export const ContactThreadTimeline: React.FC<Props> = ({ threads }) => {
                     alignItems: 'center',
                     gap: 10,
                     padding: '16px 14px',
-                    border: '1px dashed #E8E8E8',
-                    borderRadius: 8,
-                    color: '#737373',
+                    border: '1px dashed #E7E4DC',
+                    borderRadius: 10,
+                    color: '#6B685F',
                     fontSize: '0.8125rem',
                 }}
             >
-                <Mail size={15} color="#959595" />
+                <Mail size={15} color="#9A968B" />
                 No email threads yet with this vendor.
             </div>
         );

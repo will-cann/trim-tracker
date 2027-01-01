@@ -7,22 +7,22 @@ const DEFAULT_NURSERY_DAYS = 14;
 const DEFAULT_VEG_DAYS = 28;
 const DEFAULT_FLOWER_WEEKS = 9;
 const PHASE_COLORS: Record<string, string> = {
-    nursery: '#1C9EFF',
+    nursery: '#2C6FB5',
     vegetative: '#3BB570',
-    flowering: '#FA9E52',
-    harvested: '#959595',
+    flowering: '#C97A2B',
+    harvested: '#9A968B',
 };
 
 // Strain-color rotation for distinguishing batches in the same room.
 // Brand palette + deeper tonal variants — no invented hues.
 const STRAIN_COLORS = [
     '#3BB570', // chameleon
-    '#1C9EFF', // macaw
-    '#FA9E52', // lion
-    '#DF5B59', // cardinal
-    '#1A7A42', // chameleon deep
-    '#0E6A8A', // macaw deep
-    '#B06A1F', // lion deep
+    '#2C6FB5', // macaw
+    '#C97A2B', // lion
+    '#C44442', // cardinal
+    '#1F5A3A', // chameleon deep
+    '#1B5EB5', // macaw deep
+    '#8E4F12', // lion deep
 ];
 
 function strainColor(strain: string): string {
@@ -158,7 +158,7 @@ export function buildCultivationSchedule(
             status,
             color: group.phase === 'flowering'
                 ? strainColor(group.strainName)
-                : PHASE_COLORS[group.phase] || '#959595',
+                : PHASE_COLORS[group.phase] || '#9A968B',
             isProjected,
             linkTo: { view: 'plant-map', id: resourceId },
         });

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { Task } from '../types/definitions';
 import { Badge } from './ui';
+import type { Tone } from './ui/tones';
 
 interface TaskItemProps {
     task: Task;
@@ -45,13 +46,13 @@ const FIELD_LABELS: Record<string, string> = {
 
 const HIDDEN_FIELDS = ['entryId', 'profileId', 'harvestId', 'onCompleteAction'];
 
-const STATUS_STYLES: Record<string, { label: string; color: string; bg: string }> = {
-    pending: { label: 'Pending', color: 'text-gray-600', bg: 'bg-gray-100' },
-    edited: { label: 'Edited', color: 'text-blue-600', bg: 'bg-blue-50' },
-    executing: { label: 'Running', color: 'text-amber-600', bg: 'bg-amber-50' },
-    completed: { label: 'Done', color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    failed: { label: 'Failed', color: 'text-red-600', bg: 'bg-red-50' },
-    skipped: { label: 'Skipped', color: 'text-gray-400', bg: 'bg-gray-50' },
+const STATUS_STYLES: Record<string, { label: string; tone: Tone }> = {
+    pending: { label: 'Pending', tone: 'neutral' },
+    edited: { label: 'Edited', tone: 'info' },
+    executing: { label: 'Running', tone: 'warn' },
+    completed: { label: 'Done', tone: 'good' },
+    failed: { label: 'Failed', tone: 'bad' },
+    skipped: { label: 'Skipped', tone: 'neutral' },
 };
 
 // Summarize key data fields into a short string
@@ -100,7 +101,7 @@ export const TaskItem = ({ task, onExecute, onSkip, onRemove, onEditAction }: Ta
                         <span className="text-sm font-medium text-gray-800 truncate">
                             {config.label}
                         </span>
-                        <Badge variant="custom" bg={statusStyle.bg} color={statusStyle.color}>
+                        <Badge tone={statusStyle.tone}>
                             {statusStyle.label}
                         </Badge>
                     </div>

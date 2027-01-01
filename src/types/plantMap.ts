@@ -101,7 +101,7 @@ export const getHealthColor = (health: number): HealthColor => {
 export const HEALTH_COLOR_MAP: Record<HealthColor, string> = {
   green: '#3BB570',
   yellow: '#F0BF00',
-  red: '#DF5B59',
+  red: '#C44442',
 };
 
 /** @deprecated Use CONTAMINANT_MAP instead */

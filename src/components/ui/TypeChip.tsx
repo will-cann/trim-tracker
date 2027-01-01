@@ -1,4 +1,5 @@
 import React from 'react';
+import { TONES } from './tones';
 import {
     TYPE_CHIP_PALETTES,
     normalizeTypeChipKey,
@@ -14,12 +15,12 @@ interface TypeChipProps {
 
 export const TypeChip: React.FC<TypeChipProps> = ({ palette, value, fallback = '--' }) => {
     if (value === null || value === undefined || value === '') {
-        return <span style={{ color: '#959595' }}>{fallback}</span>;
+        return <span style={{ color: 'var(--ink-3)' }}>{fallback}</span>;
     }
     const style = TYPE_CHIP_PALETTES[palette][normalizeTypeChipKey(value)];
     if (!style) {
         const humanized = value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-        return <span style={chipBaseStyle('#F1F1F1', '#1A1A1A')}>{humanized}</span>;
+        return <span style={chipBaseStyle(TONES.neutral.bg, TONES.neutral.color)}>{humanized}</span>;
     }
     return (
         <span style={chipBaseStyle(style.bg, style.color)}>
@@ -34,11 +35,11 @@ const chipBaseStyle = (bg: string, color: string): React.CSSProperties => ({
     alignItems: 'center',
     gap: 4,
     padding: '2px 8px',
-    borderRadius: 6,
+    borderRadius: 999,
     fontSize: '0.6875rem',  // text-micro: 11px
     fontWeight: 700,
     lineHeight: 1.4,
-    letterSpacing: 0,
+    letterSpacing: '0.01em',
     whiteSpace: 'nowrap',
     background: bg,
     color,

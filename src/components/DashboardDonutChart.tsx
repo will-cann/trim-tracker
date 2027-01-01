@@ -45,10 +45,10 @@ export const DashboardDonutChart: React.FC<DashboardDonutChartProps> = ({ sessio
     // Colors matching the app theme
     const colors = {
         flower: '#3BB570', // chameleon
-        shake: '#FA9E52',  // lion
-        waste: '#DF5B59',  // cardinal
-        trim: '#1C9EFF',   // macaw
-        remaining: '#E0E0E0'
+        shake: '#C97A2B',  // lion
+        waste: '#C44442',  // cardinal
+        trim: '#2C6FB5',   // macaw
+        remaining: '#E7E4DC'
     };
 
     let currentOffset = 25; // Start at top (12 o'clock is -90deg, but with dashoffset 25 it works for 100 circ)
@@ -72,7 +72,7 @@ export const DashboardDonutChart: React.FC<DashboardDonutChartProps> = ({ sessio
         <div className="donut-chart-container dashboard-chart">
             <div className="chart-inner">
                 <svg viewBox="0 0 40 40" className="donut-chart">
-                    <circle className="donut-ring" cx="20" cy="20" r="15.9155" fill="transparent" stroke="#E0E0E0" strokeWidth="4" />
+                    <circle className="donut-ring" cx="20" cy="20" r="15.9155" fill="transparent" stroke="#E7E4DC" strokeWidth="4" />
 
                     {/* Remaining (Background for the rest) */}
                     <circle className="donut-segment" cx="20" cy="20" r="15.9155" fill="transparent" strokeWidth="4"

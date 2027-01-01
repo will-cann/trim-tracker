@@ -177,7 +177,7 @@ export const AddBatchModal: React.FC<AddBatchModalProps> = ({ onClose, onSubmit 
                                                     justifyContent: 'space-between',
                                                     alignItems: 'center',
                                                     padding: '12px 14px',
-                                                    borderRadius: '10px',
+                                                    borderRadius: 'var(--r-card)',
                                                     border: isSelected
                                                         ? '2px solid var(--color-chameleon)'
                                                         : '1.5px solid var(--detail-border)',

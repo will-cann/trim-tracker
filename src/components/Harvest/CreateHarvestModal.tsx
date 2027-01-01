@@ -285,7 +285,7 @@ export const CreateHarvestModal: React.FC<CreateHarvestModalProps> = ({ onClose,
                                     {selectedPlantIds.size} plant{selectedPlantIds.size !== 1 ? 's' : ''} will be linked to this harvest for traceability
                                 </p>
                             ) : (
-                                <p className="source-plants-consequence" style={{ color: '#DF5B59' }}>
+                                <p className="source-plants-consequence" style={{ color: '#C44442' }}>
                                     Plant selection is required for harvest traceability
                                 </p>
                             )}

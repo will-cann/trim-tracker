@@ -38,7 +38,7 @@ const PLANT_COLUMNS: Column<any>[] = [
         render: (r) => (
             <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, fontSize: '0.8125rem' }}>
                 {r.label}
-                {r.batchCount && <span style={{ color: '#959595', fontWeight: 400 }}> ({r.batchCount})</span>}
+                {r.batchCount && <span style={{ color: '#9A968B', fontWeight: 400 }}> ({r.batchCount})</span>}
             </span>
         ),
     },
@@ -59,30 +59,30 @@ const PLANT_COLUMNS: Column<any>[] = [
     },
     {
         key: 'phaseDate', label: 'Phase Date', sortable: true, width: 120,
-        render: (r) => <span style={{ color: '#959595' }}>{formatDate(phaseDate(r))}</span>,
+        render: (r) => <span style={{ color: '#9A968B' }}>{formatDate(phaseDate(r))}</span>,
     },
     {
         key: 'targetHarvestDate', label: 'Target Harvest', sortable: true, width: 120,
-        render: (r) => <span style={{ color: '#959595' }}>{formatDate(r.targetHarvestDate)}</span>,
+        render: (r) => <span style={{ color: '#9A968B' }}>{formatDate(r.targetHarvestDate)}</span>,
     },
     // Cohort traits (per strain) — sort by these to see who should share a bench.
     {
         key: 'feedProfile', label: 'Feed', sortable: true, width: 100,
-        render: (r) => r.feedProfile ? <span>{r.feedProfile}</span> : <span style={{ color: '#C0C0C0' }}>—</span>,
+        render: (r) => r.feedProfile ? <span>{r.feedProfile}</span> : <span style={{ color: '#CFCAC0' }}>—</span>,
     },
     {
         key: 'floweringDays', label: 'Flower', sortable: true, width: 80, align: 'center',
-        render: (r) => r.floweringDays ? <span style={{ fontVariantNumeric: 'tabular-nums' }}>{r.floweringDays}d</span> : <span style={{ color: '#C0C0C0' }}>—</span>,
+        render: (r) => r.floweringDays ? <span style={{ fontVariantNumeric: 'tabular-nums' }}>{r.floweringDays}d</span> : <span style={{ color: '#CFCAC0' }}>—</span>,
     },
     {
         key: 'stretchTrait', label: 'Stretch', sortable: true, width: 90,
-        render: (r) => r.stretchTrait ? <span style={{ textTransform: 'capitalize' }}>{r.stretchTrait}</span> : <span style={{ color: '#C0C0C0' }}>—</span>,
+        render: (r) => r.stretchTrait ? <span style={{ textTransform: 'capitalize' }}>{r.stretchTrait}</span> : <span style={{ color: '#CFCAC0' }}>—</span>,
     },
     {
         key: 'cell', label: 'Cell', sortable: true, width: 80, align: 'center',
         render: (r) => r.row != null && r.col != null
             ? <span style={{ fontVariantNumeric: 'tabular-nums' }}>R{r.row + 1}·{r.col + 1}</span>
-            : <span style={{ color: '#C0C0C0' }}>—</span>,
+            : <span style={{ color: '#CFCAC0' }}>—</span>,
     },
 ];
 

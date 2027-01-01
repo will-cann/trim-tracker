@@ -98,7 +98,7 @@ const TerpenePicker = ({
                 <div style={{
                     position: 'absolute', top: '100%', left: 0, marginTop: 4, zIndex: 20,
                     background: '#fff', border: '1px solid var(--border-color)', borderRadius: 6,
-                    boxShadow: '0 6px 18px rgba(0,0,0,0.08)', padding: 4, minWidth: 180,
+                    boxShadow: 'var(--shadow-overlay)', padding: 4, minWidth: 180,
                 }}>
                     {TERPENE_TAGS.map(tag => {
                         const checked = tags.includes(tag);
@@ -108,7 +108,7 @@ const TerpenePicker = ({
                                 key={tag}
                                 style={{
                                     display: 'flex', alignItems: 'center', gap: 6,
-                                    padding: '4px 8px', borderRadius: 4, cursor: disabled ? 'not-allowed' : 'pointer',
+                                    padding: '4px 8px', borderRadius: 6, cursor: disabled ? 'not-allowed' : 'pointer',
                                     opacity: disabled ? 0.45 : 1, fontSize: '0.8125rem',
                                 }}
                                 onMouseEnter={e => { if (!disabled) (e.currentTarget.style.background = 'var(--background-color)'); }}

@@ -164,7 +164,7 @@ const PlantChip: React.FC<{
     const healthHex = HEALTH_COLOR_MAP[getHealthColor(plant.plantHealth)];
     const active = plant.activeIssues;
     const worst = active.reduce((m, i) => Math.max(m, i.severity), 0);
-    const accent = overlay === 'health' ? healthHex : (color ?? (active.length ? '#DF5B59' : undefined));
+    const accent = overlay === 'health' ? healthHex : (color ?? (active.length ? '#C44442' : undefined));
     const classes = ['room-map-plant'];
     if (selected) classes.push('selected');
     if (moving) classes.push('moving');
@@ -182,7 +182,7 @@ const PlantChip: React.FC<{
             <span className="room-map-plant-label">{plant.label}</span>
             <span className="room-map-plant-strain">{plant.strainName}</span>
             {active.length > 0 && (
-                <span className="room-map-plant-issue" style={{ background: worst >= 4 ? '#C53030' : '#E0604A' }}>
+                <span className="room-map-plant-issue" style={{ background: worst >= 4 ? '#C44442' : '#C44442' }}>
                     {[...new Set(active.map(i => contaminantAbbrev(i.contaminant)))].join(' ')}
                 </span>
             )}

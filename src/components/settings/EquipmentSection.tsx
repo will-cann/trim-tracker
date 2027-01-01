@@ -20,9 +20,9 @@ const TYPE_LABEL: Record<string, string> = Object.fromEntries(EQUIPMENT_TYPES.ma
 
 const STATUS_OPTIONS = [
     { value: 'available', label: 'Available', color: '#3BB570' },
-    { value: 'in_use', label: 'In Use', color: '#1C9EFF' },
-    { value: 'maintenance', label: 'Maintenance', color: '#FA9E52' },
-    { value: 'retired', label: 'Retired', color: '#959595' },
+    { value: 'in_use', label: 'In Use', color: '#2C6FB5' },
+    { value: 'maintenance', label: 'Maintenance', color: '#C97A2B' },
+    { value: 'retired', label: 'Retired', color: '#9A968B' },
 ];
 
 const STATUS_COLOR: Record<string, string> = Object.fromEntries(STATUS_OPTIONS.map(s => [s.value, s.color]));
@@ -327,7 +327,7 @@ export const EquipmentSection: React.FC<EquipmentSectionProps> = ({ loading }) =
                                         </td>
                                         <td className="equip-cell">
                                             <div className="equip-status-wrap">
-                                                <span className="equip-status-dot" style={{ background: STATUS_COLOR[eq.status] ?? '#959595' }} />
+                                                <span className="equip-status-dot" style={{ background: STATUS_COLOR[eq.status] ?? '#9A968B' }} />
                                                 <select
                                                     className="settings-inline-input"
                                                     data-flash-key={`status-${eq.id}`}
@@ -374,7 +374,7 @@ export const EquipmentSection: React.FC<EquipmentSectionProps> = ({ loading }) =
                                 ))}
                                 {sorted.length === 0 && (
                                     <tr>
-                                        <td colSpan={6} style={{ padding: '24px 16px', textAlign: 'center', color: '#959595', fontSize: '0.8125rem' }}>
+                                        <td colSpan={6} style={{ padding: '24px 16px', textAlign: 'center', color: '#9A968B', fontSize: '0.8125rem' }}>
                                             No equipment matches "{search}"
                                         </td>
                                     </tr>

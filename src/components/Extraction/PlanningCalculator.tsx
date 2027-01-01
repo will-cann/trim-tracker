@@ -572,7 +572,7 @@ export const PlanningCalculator: React.FC<PlanningCalculatorProps> = ({ onStartR
                         type="button"
                         onClick={loadCatalog}
                         style={{
-                            padding: '4px 10px', borderRadius: 4,
+                            padding: '4px 10px', borderRadius: 6,
                             border: '1px solid rgba(234, 179, 8, 0.45)',
                             background: '#fff', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600,
                         }}

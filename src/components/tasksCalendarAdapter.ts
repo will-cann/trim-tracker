@@ -6,10 +6,10 @@ const MS_PER_DAY = 86_400_000;
 // Brand palette only — categories are disambiguated by label/icon in the UI,
 // not by color. Maps each category to one of five animal-palette anchors.
 const CHAMELEON = '#3BB570';
-const MACAW = '#1C9EFF';
-const LION = '#FA9E52';
-const CARDINAL = '#DF5B59';
-const RHINO = '#959595';
+const MACAW = '#2C6FB5';
+const LION = '#C97A2B';
+const CARDINAL = '#C44442';
+const RHINO = '#9A968B';
 
 const CATEGORY_COLORS: Record<HumanTaskCategory, string> = {
     drying_curing:  LION,
@@ -105,7 +105,7 @@ export function buildTasksSchedule(
             label: task.title,
             sublabel: `${priorityLabel}${task.assignee ? ` · ${task.assignee}` : ''}${isOverdue ? ' · Overdue' : ''}`,
             status,
-            color: CATEGORY_COLORS[task.category] || '#959595',
+            color: CATEGORY_COLORS[task.category] || '#9A968B',
             isProjected: false,
             linkTo: { view: 'tasks', id: task.id },
         });

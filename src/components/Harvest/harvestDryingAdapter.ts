@@ -99,7 +99,7 @@ export function buildDryingSchedule(
             label: `${h.strain} — ${h.name || h.batchId}`,
             sublabel: sublabelParts.join(' · '),
             status,
-            color: '#DF5B59',
+            color: '#C44442',
             isProjected,
             linkTo: { view: 'harvests', id: h.id },
         });

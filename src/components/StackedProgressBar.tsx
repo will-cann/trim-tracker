@@ -17,10 +17,10 @@ interface StackedProgressBarProps {
 
 const CATEGORY_COLORS: Record<string, string> = {
     flower: '#3BB570',
-    shake: '#FA9E52',
-    trim: '#1C9EFF',
-    waste: '#DF5B59',
-    remaining: '#E0E0E0',
+    shake: '#C97A2B',
+    trim: '#2C6FB5',
+    waste: '#C44442',
+    remaining: '#E7E4DC',
 };
 
 export function buildSegments(weights: {

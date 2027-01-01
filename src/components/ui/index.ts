@@ -1,6 +1,8 @@
 export { Button } from './Button';
 export { IconButton } from './IconButton';
-export { Badge } from './Badge';
+export { Badge, Chip, chipStyle } from './Badge';
+export { TONES, TONE_SOLID } from './tones';
+export type { Tone, ToneStyle } from './tones';
 export { Modal } from './Modal';
 export { StatCard } from './StatCard';
 export type { StatCardVariant } from './StatCard';

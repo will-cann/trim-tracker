@@ -32,7 +32,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 gap: 16,
                 rowGap: 12,
                 padding: isCompact ? '16px 0 12px' : '24px 0 20px',
-                borderBottom: '1px solid #F1F1F1',
+                borderBottom: '1px solid #F6F5F0',
                 marginBottom: isCompact ? 16 : 24,
             }}
         >
@@ -40,7 +40,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 {eyebrow && (
                     <div
                         className="text-eyebrow uppercase"
-                        style={{ color: '#959595', marginBottom: isCompact ? 4 : 8 }}
+                        style={{ color: '#9A968B', marginBottom: isCompact ? 4 : 8 }}
                     >
                         {eyebrow}
                     </div>
@@ -48,7 +48,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 <h1
                     className={isCompact ? 'text-h1' : 'text-display'}
                     style={{
-                        color: '#1A1A1A',
+                        color: '#1C1B18',
                         margin: 0,
                         // Long dynamic titles wrap rather than truncate — readable > cryptic.
                         overflowWrap: 'anywhere',
@@ -62,7 +62,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         style={{
                             marginTop: isCompact ? 4 : 8,
                             marginBottom: 0,
-                            color: '#737373',
+                            color: '#6B685F',
                             maxWidth: '60ch',
                         }}
                     >

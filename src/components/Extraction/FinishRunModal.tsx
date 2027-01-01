@@ -381,7 +381,7 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                     {belowParItems.length > 0 && (
                         <div style={{
                             display: 'flex', alignItems: 'flex-start', gap: '8px',
-                            padding: '10px 12px', borderRadius: '8px',
+                            padding: '10px 12px', borderRadius: 'var(--r-card)',
                             background: 'rgba(250, 158, 82, 0.08)', border: '1px solid rgba(250, 158, 82, 0.2)',
                             fontSize: '12px', color: '#8B6914', marginBottom: '12px',
                         }}>

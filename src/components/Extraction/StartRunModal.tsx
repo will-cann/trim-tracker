@@ -7,10 +7,10 @@ import { Modal, Button } from '../ui';
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const PROCESS_COLORS: Record<string, string> = {
-    solventless: '#1C9EFF',
-    bho: '#FA9E52',
+    solventless: '#2C6FB5',
+    bho: '#C97A2B',
     distillate: '#3BB570',
-    custom: '#959595',
+    custom: '#9A968B',
 };
 
 const PROCESS_ICONS: Record<string, typeof Snowflake> = {
@@ -405,7 +405,7 @@ export const StartRunModal: React.FC<StartRunModalProps> = ({ templates, prefill
                 {step === 'template' && (
                     <div className="start-run-templates">
                         {templates.filter(t => t.domain === 'extraction').map(t => {
-                            const color = PROCESS_COLORS[t.processType] || '#959595';
+                            const color = PROCESS_COLORS[t.processType] || '#9A968B';
                             const Icon = PROCESS_ICONS[t.processType] || Wrench;
                             const requiredSteps = t.steps.filter(s => !s.isOptional);
                             const firstInput = t.steps[0]?.inputType;
@@ -425,7 +425,7 @@ export const StartRunModal: React.FC<StartRunModalProps> = ({ templates, prefill
                                             {firstInput && ` · Starts from ${humanize(firstInput)}`}
                                         </span>
                                     </div>
-                                    <ChevronRight size={16} style={{ color: '#C0C0C0' }} />
+                                    <ChevronRight size={16} style={{ color: '#CFCAC0' }} />
                                 </button>
                             );
                         })}

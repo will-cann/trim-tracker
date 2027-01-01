@@ -60,42 +60,42 @@ interface AmbientActionCenterProps {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ACTION_META: Partial<Record<ProposedActionType, { icon: LucideIcon; color: string; label: string }>> = {
-    create_human_task:   { icon: ClipboardList, color: '#959595', label: 'Task captured' },
-    update_human_task:   { icon: ClipboardList, color: '#959595', label: 'Task updated' },
-    delete_human_task:   { icon: ClipboardList, color: '#959595', label: 'Task removed' },
-    create_session:      { icon: Scissors,      color: '#1C9EFF', label: 'Trim session' },
-    add_batch:           { icon: Package,       color: '#1C9EFF', label: 'Batch added' },
-    assign_trimmer:      { icon: Scissors,      color: '#1C9EFF', label: 'Trimmer assigned' },
-    submit_session:      { icon: Scissors,      color: '#1C9EFF', label: 'Session submitted' },
-    create_harvest:      { icon: Sprout,        color: '#FA9E52', label: 'Harvest created' },
-    record_wet_weight:   { icon: Scale,         color: '#FA9E52', label: 'Weight recorded' },
-    record_plant_weight: { icon: Scale,         color: '#FA9E52', label: 'Plants weighed' },
-    allocate_harvest:    { icon: Sprout,        color: '#FA9E52', label: 'Harvest allocated' },
-    record_harvest_waste:{ icon: Sprout,        color: '#DF5B59', label: 'Waste recorded' },
-    move_harvest:        { icon: Sprout,        color: '#FA9E52', label: 'Harvest moved' },
-    record_extraction:   { icon: Thermometer,   color: '#FA9E52', label: 'Extraction run' },
-    start_extraction_run:{ icon: Thermometer,   color: '#FA9E52', label: 'Extraction run' },
-    amend_extraction_run_inputs: { icon: Thermometer, color: '#FA9E52', label: 'Amend run inputs' },
-    cancel_extraction_run: { icon: Thermometer, color: '#959595', label: 'Cancel run' },
+    create_human_task:   { icon: ClipboardList, color: '#9A968B', label: 'Task captured' },
+    update_human_task:   { icon: ClipboardList, color: '#9A968B', label: 'Task updated' },
+    delete_human_task:   { icon: ClipboardList, color: '#9A968B', label: 'Task removed' },
+    create_session:      { icon: Scissors,      color: '#2C6FB5', label: 'Trim session' },
+    add_batch:           { icon: Package,       color: '#2C6FB5', label: 'Batch added' },
+    assign_trimmer:      { icon: Scissors,      color: '#2C6FB5', label: 'Trimmer assigned' },
+    submit_session:      { icon: Scissors,      color: '#2C6FB5', label: 'Session submitted' },
+    create_harvest:      { icon: Sprout,        color: '#C97A2B', label: 'Harvest created' },
+    record_wet_weight:   { icon: Scale,         color: '#C97A2B', label: 'Weight recorded' },
+    record_plant_weight: { icon: Scale,         color: '#C97A2B', label: 'Plants weighed' },
+    allocate_harvest:    { icon: Sprout,        color: '#C97A2B', label: 'Harvest allocated' },
+    record_harvest_waste:{ icon: Sprout,        color: '#C44442', label: 'Waste recorded' },
+    move_harvest:        { icon: Sprout,        color: '#C97A2B', label: 'Harvest moved' },
+    record_extraction:   { icon: Thermometer,   color: '#C97A2B', label: 'Extraction run' },
+    start_extraction_run:{ icon: Thermometer,   color: '#C97A2B', label: 'Extraction run' },
+    amend_extraction_run_inputs: { icon: Thermometer, color: '#C97A2B', label: 'Amend run inputs' },
+    cancel_extraction_run: { icon: Thermometer, color: '#9A968B', label: 'Cancel run' },
     create_planting:     { icon: Leaf,          color: '#3BB570', label: 'Plants added' },
     move_plants:         { icon: Leaf,          color: '#3BB570', label: 'Plants moved' },
     change_plant_phase:  { icon: Leaf,          color: '#3BB570', label: 'Phase changed' },
-    destroy_plants:      { icon: Leaf,          color: '#DF5B59', label: 'Plants destroyed' },
+    destroy_plants:      { icon: Leaf,          color: '#C44442', label: 'Plants destroyed' },
     update_plant_health: { icon: Leaf,          color: '#3BB570', label: 'Health updated' },
-    flag_contamination:  { icon: Leaf,          color: '#DF5B59', label: 'Contamination flagged' },
+    flag_contamination:  { icon: Leaf,          color: '#C44442', label: 'Contamination flagged' },
     create_package:      { icon: Package,       color: '#3BB570', label: 'Package created' },
     finish_package:      { icon: Package,       color: '#3BB570', label: 'Package finished' },
-    create_strain:       { icon: Dna,           color: '#959595', label: 'Strain added' },
-    create_license:      { icon: Shield,        color: '#959595', label: 'License added' },
-    create_room:         { icon: DoorOpen,      color: '#959595', label: 'Room added' },
-    assign_tag:          { icon: Tag,           color: '#959595', label: 'Tag assigned' },
-    auto_assign_tags:    { icon: Tag,           color: '#959595', label: 'Tags assigned' },
-    import_tags:         { icon: Tag,           color: '#959595', label: 'Tags imported' },
+    create_strain:       { icon: Dna,           color: '#9A968B', label: 'Strain added' },
+    create_license:      { icon: Shield,        color: '#9A968B', label: 'License added' },
+    create_room:         { icon: DoorOpen,      color: '#9A968B', label: 'Room added' },
+    assign_tag:          { icon: Tag,           color: '#9A968B', label: 'Tag assigned' },
+    auto_assign_tags:    { icon: Tag,           color: '#9A968B', label: 'Tags assigned' },
+    import_tags:         { icon: Tag,           color: '#9A968B', label: 'Tags imported' },
 };
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function describeAction(action: ProposedAction): { label: string; summary: string; color: string; icon: LucideIcon; kind: 'task' | 'action' | 'review' | 'answer' } {
-    const meta = ACTION_META[action.type] || { icon: ClipboardList, color: '#959595', label: action.type.replace(/_/g, ' ') };
+    const meta = ACTION_META[action.type] || { icon: ClipboardList, color: '#9A968B', label: action.type.replace(/_/g, ' ') };
     const d = action.data || {};
     let summary = '';
     switch (action.type) {
@@ -365,8 +365,8 @@ export const AmbientActionCenter: React.FC<AmbientActionCenterProps> = ({
                     <div className="ambient-log-list">
                         {recentCaptures.map(cap => {
                             const meta = cap.kind === 'answer'
-                                ? { icon: MessageSquare, color: '#6366F1', label: cap.label }
-                                : (cap.actionType ? ACTION_META[cap.actionType] : null) || { icon: ClipboardList, color: '#959595', label: cap.label };
+                                ? { icon: MessageSquare, color: '#1F5A3A', label: cap.label }
+                                : (cap.actionType ? ACTION_META[cap.actionType] : null) || { icon: ClipboardList, color: '#9A968B', label: cap.label };
                             const Icon = meta.icon;
                             const isEditing = editingCaptureId === cap.id;
                             const isEditable = cap.kind === 'task' && !!onUpdateCapture;

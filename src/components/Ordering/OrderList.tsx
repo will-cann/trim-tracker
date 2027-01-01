@@ -10,11 +10,11 @@ interface Props {
 }
 
 const STATUS_COLORS: Record<OrderStatus, string> = {
-    draft: '#959595',
-    submitted: '#1C9EFF',
+    draft: '#9A968B',
+    submitted: '#2C6FB5',
     confirmed: '#3BB570',
     delivered: '#6B46C1',
-    cancelled: '#DF5B59',
+    cancelled: '#C44442',
 };
 
 const formatDate = (d: string | null) =>
@@ -29,7 +29,7 @@ export const OrderList: React.FC<Props> = ({ orders, loading, onEditOrder }) => 
         },
         { key: 'status', label: 'Status', sortable: true, width: 120,
             render: (o) => (
-                <span className="data-table-badge" style={{ background: STATUS_COLORS[o.status] || '#959595' }}>
+                <span className="data-table-badge" style={{ background: STATUS_COLORS[o.status] || '#9A968B' }}>
                     {o.status}
                 </span>
             ),

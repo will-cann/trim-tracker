@@ -96,8 +96,8 @@ export const HarvestCard: React.FC<HarvestCardProps> = ({
                                             fontSize: '0.6875rem',
                                             fontWeight: 700,
                                             lineHeight: 1.4,
-                                            background: '#FDECEC',
-                                            color: '#A8403E',
+                                            background: '#F8E3E2',
+                                            color: '#9E3533',
                                         }}
                                     >
                                         <PauseCircle size={11} />
@@ -153,7 +153,7 @@ export const HarvestCard: React.FC<HarvestCardProps> = ({
                                     className="icon-btn"
                                     onClick={e => { e.stopPropagation(); onClose(); }}
                                     title="Close"
-                                    style={{ color: '#959595' }}
+                                    style={{ color: '#9A968B' }}
                                 >
                                     <X size={20} />
                                 </button>

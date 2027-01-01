@@ -1,6 +1,15 @@
 import React from 'react';
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline' | 'lion';
+/**
+ * Four button variants: `primary` (chameleon, the one call to action),
+ * `brand` (deep moss, emphasis), `secondary` (white, hairline) and `ghost`
+ * (text only). Older names still compile and map onto those four; `danger`
+ * is a secondary button with status-bad text.
+ */
+export type ButtonVariant = 'primary' | 'brand' | 'secondary' | 'ghost'
+    | /** @deprecated use `secondary` */ 'danger'
+    | /** @deprecated use `secondary` */ 'outline'
+    | /** @deprecated use `brand` */ 'lion';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,11 +20,12 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
     primary: 'btn-primary',
-    secondary: 'btn-cancel',
-    danger: 'btn-danger',
-    ghost: 'btn-delete-roster',
-    outline: 'btn-new-batch',
-    lion: 'btn-lion',
+    brand: 'btn-brand',
+    secondary: 'btn-secondary',
+    ghost: 'btn-ghost',
+    danger: 'btn-secondary btn-danger',
+    outline: 'btn-secondary',
+    lion: 'btn-brand',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

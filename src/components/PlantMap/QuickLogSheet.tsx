@@ -442,7 +442,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({
                                                 </span>
                                             </span>
                                             {p.activeIssues.length > 0 && (
-                                                <span className="pm-bench-badge" style={{ background: '#E0604A' }}>
+                                                <span className="pm-bench-badge" style={{ background: '#C44442' }}>
                                                     {contaminantAbbrev(p.activeIssues[0].contaminant)}
                                                 </span>
                                             )}

@@ -132,12 +132,12 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
     // fallback to a generic droplets icon while the card is still filling.
     const headerIcon = InputIcon && OutputIcon ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <InputIcon size={14} style={{ color: '#959595' }} />
-            <ArrowRight size={10} style={{ color: '#C0C0C0' }} />
+            <InputIcon size={14} style={{ color: '#9A968B' }} />
+            <ArrowRight size={10} style={{ color: '#CFCAC0' }} />
             <OutputIcon size={14} style={{ color: '#3BB570' }} />
         </div>
     ) : (
-        <Droplets size={14} style={{ color: '#FA9E52' }} />
+        <Droplets size={14} style={{ color: '#C97A2B' }} />
     );
 
     return (
@@ -151,7 +151,7 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
             onSubmit={() => onSubmit(card.id)}
             submitLabel="Submit Extraction"
             submitDisabled={!isReady}
-            submitColor="#FA9E52"
+            submitColor="#C97A2B"
             errorMessage="Submission failed — try again"
         >
             {/* Field checklist */}
@@ -168,7 +168,7 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                             alignItems: 'center',
                             gap: '8px',
                             padding: '6px 4px',
-                            borderRadius: '6px',
+                            borderRadius: 'var(--r-control)',
                             background: isHighlighted ? 'rgba(59, 181, 112, 0.08)' : 'transparent',
                             transition: 'background 0.3s ease-out',
                         }}
@@ -177,14 +177,14 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                         {isFilled ? (
                             <CheckCircle2 size={14} style={{ color: '#3BB570', flexShrink: 0 }} />
                         ) : (
-                            <Circle size={14} style={{ color: field.required ? '#C0C0C0' : '#E0E0E0', flexShrink: 0 }} />
+                            <Circle size={14} style={{ color: field.required ? '#CFCAC0' : '#E7E4DC', flexShrink: 0 }} />
                         )}
 
                         {/* Label */}
                         <span style={{
                             fontSize: '12px',
                             fontWeight: 500,
-                            color: isFilled ? '#6B6B6B' : (field.required ? '#ABABAB' : '#D0D0D0'),
+                            color: isFilled ? '#6B685F' : (field.required ? '#9A968B' : '#CFCAC0'),
                             width: '80px',
                             flexShrink: 0,
                         }}>
@@ -195,7 +195,7 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                         <span style={{
                             fontSize: '13px',
                             fontWeight: isFilled ? 600 : 400,
-                            color: isFilled ? '#2D2D2D' : '#D0D0D0',
+                            color: isFilled ? '#1C1B18' : '#CFCAC0',
                         }}>
                             {isFilled
                                 ? (field.format ? field.format(value) : String(value))
@@ -214,18 +214,18 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                     gap: '8px',
                     padding: '6px 4px',
                     marginTop: '2px',
-                    borderTop: '1px solid #F0F0F0',
+                    borderTop: '1px solid #F6F5F0',
                 }}>
                     {card.sourcePackageId ? (
                         <CheckCircle2 size={14} style={{ color: '#3BB570', flexShrink: 0 }} />
                     ) : (
-                        <Circle size={14} style={{ color: '#C0C0C0', flexShrink: 0 }} />
+                        <Circle size={14} style={{ color: '#CFCAC0', flexShrink: 0 }} />
                     )}
-                    <span style={{ fontSize: '12px', fontWeight: 500, color: '#6B6B6B', width: '80px', flexShrink: 0 }}>
+                    <span style={{ fontSize: '12px', fontWeight: 500, color: '#6B685F', width: '80px', flexShrink: 0 }}>
                         Source Pkg
                     </span>
                     {loadingPackages ? (
-                        <Loader2 size={12} className="animate-spin" style={{ color: '#C0C0C0' }} />
+                        <Loader2 size={12} className="animate-spin" style={{ color: '#CFCAC0' }} />
                     ) : (
                         <div style={{ position: 'relative', flex: 1 }}>
                             <select
@@ -235,11 +235,11 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                                     width: '100%',
                                     fontSize: '12px',
                                     fontWeight: 500,
-                                    color: card.sourcePackageId ? '#2D2D2D' : '#ABABAB',
+                                    color: card.sourcePackageId ? '#1C1B18' : '#9A968B',
                                     padding: '4px 8px',
                                     paddingRight: '24px',
-                                    borderRadius: '6px',
-                                    border: '1px solid #E5E5E5',
+                                    borderRadius: 'var(--r-control)',
+                                    border: '1px solid #E7E4DC',
                                     background: 'white',
                                     fontFamily: 'inherit',
                                     appearance: 'none',
@@ -258,7 +258,7 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                                 right: '8px',
                                 top: '50%',
                                 transform: 'translateY(-50%)',
-                                color: '#C0C0C0',
+                                color: '#CFCAC0',
                                 pointerEvents: 'none',
                             }} />
                         </div>
@@ -274,11 +274,11 @@ export const ExtractionRunCard: React.FC<ExtractionRunCardProps> = ({ card, onSu
                     gap: '8px',
                     padding: '6px 4px',
                     marginTop: '2px',
-                    borderTop: '1px solid #F0F0F0',
+                    borderTop: '1px solid #F6F5F0',
                 }}>
                     <span style={{ width: '22px' }} />
-                    <span style={{ fontSize: '12px', fontWeight: 500, color: '#959595', width: '80px' }}>Yield</span>
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#FA9E52' }}>{yieldPct}%</span>
+                    <span style={{ fontSize: '12px', fontWeight: 500, color: '#9A968B', width: '80px' }}>Yield</span>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#C97A2B' }}>{yieldPct}%</span>
                 </div>
             )}
         </InterceptiveCard>

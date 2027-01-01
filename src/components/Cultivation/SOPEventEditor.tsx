@@ -123,12 +123,12 @@ export function SOPEventEditor({ step, track, phase, week, phaseDuration, onSave
         onSave(saved);
     }, [step, name, description, taskCategory, estimatedMinutes, isCritical, suppliesStr, phaseDay, hasRecurrence, everyWeeks, isSpan, spanEndWeek, envTargets, track, phase, week, nextKey, onSave]);
 
-    const trackColor = TRACK_COLORS[track] || '#959595';
+    const trackColor = TRACK_COLORS[track] || '#9A968B';
 
     return (
         <Modal
             title={isNew ? `Add ${TRACK_LABELS[track]} Event` : `Edit: ${step?.name}`}
-            titleIcon={<div style={{ width: 12, height: 12, borderRadius: 3, background: trackColor }} />}
+            titleIcon={<div style={{ width: 12, height: 12, borderRadius: 6, background: trackColor }} />}
             onClose={onClose}
             footer={
                 <>

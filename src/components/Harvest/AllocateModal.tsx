@@ -101,7 +101,7 @@ export const AllocateModal: React.FC<AllocateModalProps> = ({ harvest, onClose, 
                 ) : (
                     <>
                         <span style={{ color: 'var(--text-secondary)' }}>Est. wet weight:</span>
-                        <strong style={{ color: '#FA9E52' }}>{formatWeight(wetWeight)}</strong>
+                        <strong style={{ color: '#C97A2B' }}>{formatWeight(wetWeight)}</strong>
                         <span className="text-xs" style={{ color: 'var(--color-dolphin)' }}>
                             ({harvest.plantCount} plants x ~{formatWeight(DEFAULT_WET_PER_PLANT_G)}/plant)
                         </span>
@@ -150,10 +150,10 @@ export const AllocateModal: React.FC<AllocateModalProps> = ({ harvest, onClose, 
 
                 {/* Projections */}
                 <div style={{
-                    background: '#F8F8F8', border: '1px solid #E0E0E0', borderRadius: 8,
+                    background: '#FBFAF7', border: '1px solid #E7E4DC', borderRadius: 10,
                     padding: 14, display: 'flex', flexDirection: 'column', gap: 10,
                 }}>
-                    <div style={{ fontSize: '0.688rem', fontWeight: 600, textTransform: 'uppercase', color: '#959595', letterSpacing: '0.05em' }}>
+                    <div style={{ fontSize: '0.688rem', fontWeight: 600, textTransform: 'uppercase', color: '#9A968B', letterSpacing: '0.05em' }}>
                         {hasWetWeight ? 'Estimated yield' : 'Projected yield'}
                     </div>
 
@@ -169,24 +169,24 @@ export const AllocateModal: React.FC<AllocateModalProps> = ({ harvest, onClose, 
                     {(mode === 'flower' || mode === 'both') && projections.flowerWet > 0 && (
                         <>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.813rem' }}>
-                                <span style={{ color: '#959595' }}>Dry weight ({100 - moisturePct}% of {formatWeight(projections.flowerWet)})</span>
+                                <span style={{ color: '#9A968B' }}>Dry weight ({100 - moisturePct}% of {formatWeight(projections.flowerWet)})</span>
                                 <span style={{ fontWeight: 500 }}>{formatWeight(projections.dryWeight)}</span>
                             </div>
-                            <div style={{ borderTop: '1px solid #E0E0E0', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ borderTop: '1px solid #E7E4DC', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.813rem' }}>
                                     <span style={{ color: '#3BB570', fontWeight: 500 }}>Flower</span>
                                     <strong>{formatWeight(projections.flower)}</strong>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.813rem' }}>
-                                    <span style={{ color: '#1C9EFF', fontWeight: 500 }}>Shake</span>
+                                    <span style={{ color: '#2C6FB5', fontWeight: 500 }}>Shake</span>
                                     <span>{formatWeight(projections.shake)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.813rem' }}>
-                                    <span style={{ color: '#FA9E52', fontWeight: 500 }}>Trim</span>
+                                    <span style={{ color: '#C97A2B', fontWeight: 500 }}>Trim</span>
                                     <span>{formatWeight(projections.trim)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.813rem' }}>
-                                    <span style={{ color: '#DF5B59', fontWeight: 500 }}>Waste</span>
+                                    <span style={{ color: '#C44442', fontWeight: 500 }}>Waste</span>
                                     <span>{formatWeight(projections.waste)}</span>
                                 </div>
                             </div>
@@ -194,7 +194,7 @@ export const AllocateModal: React.FC<AllocateModalProps> = ({ harvest, onClose, 
                     )}
 
                     {!hasWetWeight && (
-                        <p className="text-xs" style={{ color: '#C0C0C0', fontStyle: 'italic', marginTop: 4 }}>
+                        <p className="text-xs" style={{ color: '#CFCAC0', fontStyle: 'italic', marginTop: 4 }}>
                             Based on default estimates. Actuals will be recorded on harvest day.
                         </p>
                     )}

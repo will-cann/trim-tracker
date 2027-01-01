@@ -497,7 +497,7 @@ export const PlantActionModal: React.FC<PlantActionModalProps> = ({
                                                     }`}
                                                 >
                                                     <div>{r.name}</div>
-                                                    <div className="text-[10px] text-gray-400 capitalize">{r.room_type}</div>
+                                                    <div className="text-[11px] text-gray-400 capitalize">{r.room_type}</div>
                                                 </button>
                                             ))}
                                     </div>
@@ -531,7 +531,7 @@ export const PlantActionModal: React.FC<PlantActionModalProps> = ({
                                                 }`}
                                             >
                                                 <div>{r.name}</div>
-                                                <div className="text-[10px] text-gray-400 capitalize">{r.room_type}</div>
+                                                <div className="text-[11px] text-gray-400 capitalize">{r.room_type}</div>
                                             </button>
                                         ))}
                                 </div>
@@ -722,7 +722,7 @@ export const PlantActionModal: React.FC<PlantActionModalProps> = ({
                                     <label className="text-xs font-medium text-gray-700">
                                         Health Score
                                         {health !== healthBand.score && (
-                                            <span className="text-[10px] font-normal text-gray-400 ml-1.5">
+                                            <span className="text-[11px] font-normal text-gray-400 ml-1.5">
                                                 adjusted from {healthBand.score}%
                                             </span>
                                         )}
@@ -741,7 +741,7 @@ export const PlantActionModal: React.FC<PlantActionModalProps> = ({
                                     onChange={e => setHealth(Number(e.target.value))}
                                     className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
                                 />
-                                <div className="flex justify-between text-[10px] text-gray-400 mt-1">
+                                <div className="flex justify-between text-[11px] text-gray-400 mt-1">
                                     <span>{healthBand.min}%</span>
                                     {selectedContaminants.size === 0 && <span>No issues reported</span>}
                                     <span>{healthBand.max}%</span>

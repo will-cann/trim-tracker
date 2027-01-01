@@ -64,12 +64,12 @@ const STATUS_LABEL: Record<SubscriptionStatus, string> = {
 };
 
 const STATUS_COLOR: Record<SubscriptionStatus, string> = {
-    trialing: '#1C9EFF',
+    trialing: '#2C6FB5',
     active: '#3BB570',
-    past_due: '#E0863A',
-    trial_expired: '#DF5B59',
-    canceled: '#959595',
-    unpaid: '#DF5B59',
+    past_due: '#C97A2B',
+    trial_expired: '#C44442',
+    canceled: '#9A968B',
+    unpaid: '#C44442',
 };
 
 const fmtDate = (iso: string | null | undefined) =>
@@ -438,7 +438,7 @@ const INVOICE_KIND: Record<BillingInvoiceDto['kind'], string> = {
 };
 
 const INVOICE_STATUS_COLOR: Record<BillingInvoiceDto['status'], string> = {
-    paid: '#3BB570', open: '#1C9EFF', draft: '#959595', failed: '#DF5B59', void: '#959595', refunded: '#E0863A',
+    paid: '#3BB570', open: '#2C6FB5', draft: '#9A968B', failed: '#C44442', void: '#9A968B', refunded: '#C97A2B',
 };
 
 const InvoiceStatus: React.FC<{ inv: BillingInvoiceDto }> = ({ inv }) => (

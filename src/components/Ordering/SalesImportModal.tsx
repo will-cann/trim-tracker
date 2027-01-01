@@ -172,7 +172,7 @@ export const SalesImportModal: React.FC<Props> = ({ stores, onClose, onImported 
     };
 
     const fieldStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 };
-    const labelStyle: React.CSSProperties = { fontSize: '0.6875rem', color: '#959595', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em' };
+    const labelStyle: React.CSSProperties = { fontSize: '0.6875rem', color: '#9A968B', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em' };
 
     return (
         <Modal
@@ -202,8 +202,8 @@ export const SalesImportModal: React.FC<Props> = ({ stores, onClose, onImported 
                     <div style={fieldStyle}>
                         <label style={labelStyle}>CSV File</label>
                         <label style={{
-                            border: '1.5px dashed #E8E8E8', borderRadius: 8, padding: 16, textAlign: 'center',
-                            cursor: 'pointer', background: '#FAFAFA', fontSize: '0.8125rem', color: '#666',
+                            border: '1.5px dashed #E7E4DC', borderRadius: 10, padding: 16, textAlign: 'center',
+                            cursor: 'pointer', background: '#FBFAF7', fontSize: '0.8125rem', color: '#666',
                         }}>
                             <Upload size={16} style={{ marginRight: 6, verticalAlign: 'middle' }} />
                             {fileName || 'Click to choose a CSV file'}
@@ -243,7 +243,7 @@ export const SalesImportModal: React.FC<Props> = ({ stores, onClose, onImported 
                             <div style={{ marginTop: 10, fontSize: '0.75rem', color: '#666' }}>
                                 {normalizedRows.length} of {rawRows.length} rows ready to import
                                 {normalizedRows.length < rawRows.length && (
-                                    <span style={{ color: '#DC8B47', marginLeft: 6 }}>
+                                    <span style={{ color: '#C97A2B', marginLeft: 6 }}>
                                         ({rawRows.length - normalizedRows.length} skipped — missing required fields)
                                     </span>
                                 )}
@@ -252,7 +252,7 @@ export const SalesImportModal: React.FC<Props> = ({ stores, onClose, onImported 
                     )}
 
                     {error && (
-                        <div style={{ display: 'flex', gap: 8, color: '#C84545', fontSize: '0.8125rem', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 8, color: '#C44442', fontSize: '0.8125rem', alignItems: 'center' }}>
                             <AlertCircle size={14} /> {error}
                         </div>
                     )}

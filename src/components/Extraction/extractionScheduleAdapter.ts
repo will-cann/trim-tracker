@@ -19,10 +19,10 @@ const EQUIP_TYPE_LABELS: Record<string, string> = {
 };
 
 const PROCESS_COLORS: Record<ProcessType, string> = {
-  solventless: '#1C9EFF',
-  bho: '#FA9E52',
+  solventless: '#2C6FB5',
+  bho: '#C97A2B',
   distillate: '#3BB570',
-  custom: '#959595',
+  custom: '#9A968B',
 };
 
 const DEFAULT_STEP_DURATION_MS = 4 * 60 * 60 * 1000; // fallback when step has no estDurationHours

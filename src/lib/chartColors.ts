@@ -13,13 +13,13 @@ import type { CSSProperties } from 'react';
 // ── Categorical palette (ordered by visual discrimination) ───────────────────
 
 const CHAMELEON = '#3BB570';
-const MACAW = '#1C9EFF';
-const LION = '#FA9E52';
-const CARDINAL = '#DF5B59';
-const CHAMELEON_DEEP = '#1A7A42';
-const MACAW_DEEP = '#0E6A8A';
-const LION_DEEP = '#B06A1F';
-const RHINO = '#5C5C5C';
+const MACAW = '#2C6FB5';
+const LION = '#C97A2B';
+const CARDINAL = '#C44442';
+const CHAMELEON_DEEP = '#1F5A3A';
+const MACAW_DEEP = '#1B5EB5';
+const LION_DEEP = '#8E4F12';
+const RHINO = '#6B685F';
 
 export const CHART_PALETTE: readonly string[] = [
     CHAMELEON,
@@ -44,16 +44,16 @@ export const CHART_ACCENT = {
 
 /** Gridlines, axis labels, tooltip surround — keep uniform across every chart. */
 export const CHART_CHROME = {
-    gridline:  '#F1F1F1', // koala
-    axisLabel: '#959595', // rhino
-    axisTick:  { fontSize: 12, fill: '#959595' },
+    gridline:  '#F6F5F0', // koala
+    axisLabel: '#9A968B', // rhino
+    axisTick:  { fontSize: 12, fill: '#9A968B' },
 } as const;
 
 /** Tooltip content style — drop-in for recharts <Tooltip contentStyle={...} />. */
 export const CHART_TOOLTIP_STYLE: CSSProperties = {
-    borderRadius: 8,
+    borderRadius: 10,
     border: 'none',
-    boxShadow: '0 4px 12px -2px rgba(26, 26, 26, 0.12)',
+    boxShadow: 'var(--shadow-overlay)',
     fontSize: 13,
     padding: '8px 12px',
 };

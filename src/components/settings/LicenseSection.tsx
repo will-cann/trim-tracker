@@ -101,7 +101,7 @@ export const LicenseSection: React.FC<LicenseSectionProps> = ({ licenses, loadin
                             {licenses.map(lic => (
                                 <tr key={lic.id} className="strain-row">
                                     <td className="strain-cell-name">
-                                        <span className="tabular-nums font-semibold text-[#1A1A1A]">{lic.licenseNumber}</span>
+                                        <span className="tabular-nums font-semibold text-[#1C1B18]">{lic.licenseNumber}</span>
                                     </td>
                                     <td className="strain-cell-notes">
                                         {editingId === lic.id ? (
@@ -124,15 +124,15 @@ export const LicenseSection: React.FC<LicenseSectionProps> = ({ licenses, loadin
                                                 title="Click to edit"
                                             >
                                                 {lic.label ? (
-                                                    <span className="text-sm text-[#1A1A1A] group-hover/cell:text-[#1A1A1A] transition-colors">{lic.label}</span>
+                                                    <span className="text-sm text-[#1C1B18] group-hover/cell:text-[#1C1B18] transition-colors">{lic.label}</span>
                                                 ) : (
-                                                    <span className="text-sm text-[#C0C0C0] italic group-hover/cell:text-[#959595] transition-colors">Add label</span>
+                                                    <span className="text-sm text-[#CFCAC0] italic group-hover/cell:text-[#9A968B] transition-colors">Add label</span>
                                                 )}
                                             </button>
                                         )}
                                     </td>
                                     <td className="strain-cell-days">
-                                        <span className="text-sm text-[#959595]">
+                                        <span className="text-sm text-[#9A968B]">
                                             {new Date(lic.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                                         </span>
                                     </td>

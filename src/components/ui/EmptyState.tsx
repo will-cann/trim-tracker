@@ -34,13 +34,13 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                     style={{
                         width: isCompact ? 40 : 56,
                         height: isCompact ? 40 : 56,
-                        borderRadius: '50%',
-                        background: '#F1F1F1',
+                        borderRadius: 'var(--r-pill)',
+                        background: '#F6F5F0',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginBottom: isCompact ? 14 : 20,
-                        color: '#959595',
+                        color: '#9A968B',
                     }}
                 >
                     <Icon size={isCompact ? 20 : 26} strokeWidth={1.75} />
@@ -48,7 +48,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             )}
             <h3
                 className={isCompact ? 'text-subhead' : 'text-h2'}
-                style={{ margin: 0, color: '#1A1A1A' }}
+                style={{ margin: 0, color: '#1C1B18' }}
             >
                 {title}
             </h3>
@@ -58,7 +58,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                     style={{
                         marginTop: 8,
                         marginBottom: 0,
-                        color: '#737373',
+                        color: '#6B685F',
                         maxWidth: '44ch',
                     }}
                 >

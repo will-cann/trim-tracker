@@ -37,15 +37,15 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 // Match brand palette from TasksPanel
 const PRIORITY_DOT: Record<string, string> = {
-    urgent: 'bg-[#DF5B59]',
-    high: 'bg-[#FA9E52]',
-    medium: 'bg-[#1C9EFF]',
-    low: 'bg-[#C0C0C0]',
+    urgent: 'bg-[#C44442]',
+    high: 'bg-[#C97A2B]',
+    medium: 'bg-[#2C6FB5]',
+    low: 'bg-[#CFCAC0]',
 };
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
-    pending: <Circle size={16} className="text-[#C0C0C0]" />,
-    in_progress: <PlayCircle size={16} className="text-[#1C9EFF]" />,
+    pending: <Circle size={16} className="text-[#CFCAC0]" />,
+    in_progress: <PlayCircle size={16} className="text-[#2C6FB5]" />,
     completed: <CheckCircle2 size={16} className="text-[#3BB570]" />,
 };
 
@@ -236,7 +236,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                         {/* Header */}
                         <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center gap-2">
-                                <h3 className="text-sm font-semibold text-[#1A1A1A]">Inbox</h3>
+                                <h3 className="text-sm font-semibold text-[#1C1B18]">Inbox</h3>
                                 {pendingCount > 0 && (
                                     <span className="text-xs bg-[#3BB570]/10 text-[#3BB570] px-1.5 py-0.5 rounded-full font-medium">
                                         {pendingCount}
@@ -246,7 +246,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                             {onViewAll && (
                                 <button
                                     onClick={onViewAll}
-                                    className="text-xs text-[#3BB570] hover:text-[#2a8f56] transition-colors font-medium"
+                                    className="text-xs text-[#3BB570] hover:text-[#2E9A5C] transition-colors font-medium"
                                 >
                                     All tasks
                                 </button>
@@ -256,10 +256,10 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                         {/* Task list */}
                         {visible.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-6 px-2">
-                                <ListTodo size={22} className="mb-2 text-[#C0C0C0]" />
-                                <p className="text-xs font-medium text-[#959595] mb-1">No tasks yet</p>
-                                <p className="text-[11px] text-[#C0C0C0] text-center leading-relaxed">
-                                    Tap <Mic size={10} className="inline text-[#959595] -mt-0.5" /> to dictate a command or <Radio size={10} className="inline text-[#959595] -mt-0.5" /> to auto-capture tasks from conversation
+                                <ListTodo size={22} className="mb-2 text-[#CFCAC0]" />
+                                <p className="text-xs font-medium text-[#9A968B] mb-1">No tasks yet</p>
+                                <p className="text-[11px] text-[#CFCAC0] text-center leading-relaxed">
+                                    Tap <Mic size={10} className="inline text-[#9A968B] -mt-0.5" /> to dictate a command or <Radio size={10} className="inline text-[#9A968B] -mt-0.5" /> to auto-capture tasks from conversation
                                 </p>
                             </div>
                         ) : (
@@ -267,7 +267,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                                 {visible.map(task => (
                                     <div
                                         key={task.id}
-                                        className={`group flex items-start gap-2 px-2 py-2 rounded-md transition-colors hover:bg-[#F1F1F1] ${
+                                        className={`group flex items-start gap-2 px-2 py-2 rounded-md transition-colors hover:bg-[#F6F5F0] ${
                                             task.status === 'completed' ? 'opacity-50' : ''
                                         }`}
                                     >
@@ -286,19 +286,19 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                                         {/* Task info */}
                                         <div className="flex-1 min-w-0">
                                             <p className={`text-sm leading-tight truncate ${
-                                                task.status === 'completed' ? 'line-through text-[#C0C0C0]' : 'text-[#1A1A1A]'
+                                                task.status === 'completed' ? 'line-through text-[#CFCAC0]' : 'text-[#1C1B18]'
                                             }`}>
                                                 {task.title}
                                             </p>
                                             <div className="flex items-center gap-1.5 mt-0.5">
                                                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${PRIORITY_DOT[task.priority] || PRIORITY_DOT.medium}`} />
-                                                <span className="text-xs text-[#959595] truncate">
+                                                <span className="text-xs text-[#9A968B] truncate">
                                                     {CATEGORY_LABEL[task.category] || task.category}{task.assignee ? ` · ${task.assignee}` : ''}
                                                 </span>
                                                 {task.dueDate && task.status !== 'completed' && (() => {
                                                     const due = formatSidebarDue(task.dueDate);
                                                     return (
-                                                        <span className={`inline-flex items-center gap-0.5 text-[10px] ml-auto shrink-0 ${due.urgent ? 'text-[#DF5B59] font-medium' : 'text-[#C0C0C0]'}`}>
+                                                        <span className={`inline-flex items-center gap-0.5 text-[11px] ml-auto shrink-0 ${due.urgent ? 'text-[#C44442] font-medium' : 'text-[#CFCAC0]'}`}>
                                                             <CalendarClock size={9} />
                                                             {due.text}
                                                         </span>
@@ -310,7 +310,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                                         {/* Delete */}
                                         <button
                                             onClick={() => onDeleteTask(task.id)}
-                                            className="flex-shrink-0 opacity-0 group-hover:opacity-100 p-0.5 text-[#C0C0C0] hover:text-[#DF5B59] transition-all"
+                                            className="flex-shrink-0 opacity-0 group-hover:opacity-100 p-0.5 text-[#CFCAC0] hover:text-[#C44442] transition-all"
                                             title="Delete task"
                                         >
                                             <Trash2 size={12} />
@@ -323,7 +323,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                                     <div className="pt-2 pb-1 text-center">
                                         <button
                                             onClick={onViewAll}
-                                            className="text-xs text-[#959595] hover:text-[#3BB570] transition-colors"
+                                            className="text-xs text-[#9A968B] hover:text-[#3BB570] transition-colors"
                                         >
                                             +{tasks.length - 20} more tasks
                                         </button>
@@ -334,9 +334,9 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
 
                         {/* Quick-create input */}
                         {onCreateTask && (
-                            <div className="mt-auto pt-2 border-t border-[#F1F1F1]">
+                            <div className="mt-auto pt-2 border-t border-[#F6F5F0]">
                                 <div className="flex items-center gap-1.5">
-                                    <Plus size={13} className="text-[#C0C0C0] shrink-0" />
+                                    <Plus size={13} className="text-[#CFCAC0] shrink-0" />
                                     <input
                                         ref={quickInputRef}
                                         value={quickTitle}
@@ -346,7 +346,7 @@ export const TaskRightPanel: React.FC<TaskRightPanelProps> = ({
                                             if (e.key === 'Escape') { setQuickTitle(''); quickInputRef.current?.blur(); }
                                         }}
                                         placeholder="Add a task..."
-                                        className="flex-1 text-xs text-[#1A1A1A] bg-transparent placeholder:text-[#C0C0C0] focus:outline-none py-1"
+                                        className="flex-1 text-xs text-[#1C1B18] bg-transparent placeholder:text-[#CFCAC0] focus:outline-none py-1"
                                     />
                                 </div>
                             </div>
