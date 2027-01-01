@@ -428,7 +428,7 @@ const PrerollRunSheetInner: React.FC<Omit<PrerollRunSheetProps, 'isOpen'>> = ({ 
                     </div>
 
                     <div className="field">
-                        <label className="field-label">Target count <span style={{ fontWeight: 400, color: '#9ca3af' }}>(optional)</span></label>
+                        <label className="field-label">Target count <span style={{ fontWeight: 400, color: '#9A968B' }}>(optional)</span></label>
                         <div className="field-input-wrap" style={{ maxWidth: 200 }}>
                             <input type="number" className="field-input" value={targetCount} onChange={e => setTargetCount(e.target.value)} min="1" step="1" placeholder="e.g. 200" />
                             <span className="field-input-unit">units</span>
@@ -464,7 +464,7 @@ const PrerollRunSheetInner: React.FC<Omit<PrerollRunSheetProps, 'isOpen'>> = ({ 
                                                 </button>
                                                 {pick ? (
                                                     <div className="field-input-wrap" style={{ width: 120, margin: 0 }}>
-                                                        <input type="number" className="field-input" value={pick.grams} onChange={e => setPickGrams(pkg.id, e.target.value)} min="0.1" step="0.1" max={pkg.quantity} aria-label={`Grams to use from ${pkg.label}`} style={over ? { borderColor: '#dc2626' } : undefined} />
+                                                        <input type="number" className="field-input" value={pick.grams} onChange={e => setPickGrams(pkg.id, e.target.value)} min="0.1" step="0.1" max={pkg.quantity} aria-label={`Grams to use from ${pkg.label}`} style={over ? { borderColor: '#C44442' } : undefined} />
                                                         <span className="field-input-unit">g</span>
                                                     </div>
                                                 ) : (
@@ -476,12 +476,12 @@ const PrerollRunSheetInner: React.FC<Omit<PrerollRunSheetProps, 'isOpen'>> = ({ 
                                 </div>
                             </>
                         )}
-                        {overdrawn && <p className="field-hint" style={{ color: '#dc2626' }}>"{overdrawn.pkg.label}" only has {fmtG(overdrawn.pkg.quantity)}.</p>}
+                        {overdrawn && <p className="field-hint" style={{ color: '#C44442' }}>"{overdrawn.pkg.label}" only has {fmtG(overdrawn.pkg.quantity)}.</p>}
                     </div>
 
                     {product === 'preroll_infused' && (
                         <div className="field">
-                            <label className="field-label">Infusion <span style={{ fontWeight: 400, color: '#9ca3af' }}>(optional)</span></label>
+                            <label className="field-label">Infusion <span style={{ fontWeight: 400, color: '#9A968B' }}>(optional)</span></label>
                             {setup.infusionPackages.length === 0 ? (
                                 <p className="field-hint">No concentrate packages on hand; the run will still be marked infused.</p>
                             ) : (

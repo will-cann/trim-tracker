@@ -81,7 +81,7 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
     if (loading) {
         return (
             <div className="dashboard">
-                <div style={{ padding: '24px 0', color: '#737373', fontSize: '0.875rem' }}>Loading supplier...</div>
+                <div style={{ padding: '24px 0', color: '#6B685F', fontSize: '0.875rem' }}>Loading supplier...</div>
             </div>
         );
     }
@@ -91,11 +91,11 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
             <div className="dashboard">
                 <button
                     onClick={onBack}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#737373', display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, marginBottom: 16 }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6B685F', display: 'inline-flex', alignItems: 'center', gap: 6, padding: 0, marginBottom: 16 }}
                 >
                     <ArrowLeft size={14} /> Back
                 </button>
-                <div style={{ color: '#737373' }}>Vendor not found.</div>
+                <div style={{ color: '#6B685F' }}>Vendor not found.</div>
             </div>
         );
     }
@@ -106,12 +106,12 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
     return (
         <div className="dashboard">
             {/* Header row */}
-            <div style={{ padding: '16px 0 12px', borderBottom: '1px solid #F1F1F1', marginBottom: 24 }}>
+            <div style={{ padding: '16px 0 12px', borderBottom: '1px solid #F6F5F0', marginBottom: 24 }}>
                 <button
                     onClick={onBack}
                     style={{
                         background: 'none', border: 'none', cursor: 'pointer',
-                        color: '#737373', display: 'inline-flex', alignItems: 'center',
+                        color: '#6B685F', display: 'inline-flex', alignItems: 'center',
                         gap: 6, padding: 0, marginBottom: 8, fontSize: '0.8125rem',
                     }}
                 >
@@ -122,8 +122,8 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                         <h1
                             style={{
                                 fontFamily: 'Lato, sans-serif',
-                                fontWeight: 900,
-                                color: '#1A1A1A',
+                                fontWeight: 800,
+                                color: '#1C1B18',
                                 margin: 0,
                                 fontSize: '1.875rem',
                                 lineHeight: 1.15,
@@ -142,8 +142,8 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                                         borderRadius: 6,
                                         fontSize: '0.6875rem',
                                         fontWeight: 700,
-                                        background: vendorType === 'biomass' ? '#E8F4EC' : '#F1F1F1',
-                                        color: vendorType === 'biomass' ? '#2F7E4F' : '#1A1A1A',
+                                        background: vendorType === 'biomass' ? '#E8F4EC' : '#F6F5F0',
+                                        color: vendorType === 'biomass' ? '#2F7E4F' : '#1C1B18',
                                         textTransform: 'capitalize',
                                     }}
                                 >
@@ -151,18 +151,18 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                                 </span>
                             )}
                             {vendor.contactEmail && (
-                                <span style={{ fontSize: '0.8125rem', color: '#737373' }}>{vendor.contactEmail}</span>
+                                <span style={{ fontSize: '0.8125rem', color: '#6B685F' }}>{vendor.contactEmail}</span>
                             )}
                             {vendor.contactPhone && (
-                                <span style={{ fontSize: '0.8125rem', color: '#737373' }}>{vendor.contactPhone}</span>
+                                <span style={{ fontSize: '0.8125rem', color: '#6B685F' }}>{vendor.contactPhone}</span>
                             )}
                         </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <div style={{ fontSize: '0.6875rem', color: '#959595', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        <div style={{ fontSize: '0.6875rem', color: '#9A968B', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                             Last contacted
                         </div>
-                        <div style={{ fontSize: '0.875rem', color: '#1A1A1A', fontWeight: 700, marginTop: 2 }}>
+                        <div style={{ fontSize: '0.875rem', color: '#1C1B18', fontWeight: 700, marginTop: 2 }}>
                             {formatRelative(lastContacted)}
                         </div>
                     </div>
@@ -172,12 +172,12 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
             {/* Strains section */}
             <section style={{ marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#737373', margin: 0, fontWeight: 700 }}>
+                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#6B685F', margin: 0, fontWeight: 700 }}>
                         Strains
                     </h2>
                 </div>
                 {strains.length === 0 ? (
-                    <div style={{ fontSize: '0.8125rem', color: '#737373', marginBottom: 10 }}>
+                    <div style={{ fontSize: '0.8125rem', color: '#6B685F', marginBottom: 10 }}>
                         No strains recorded — add from the vendor form or below.
                     </div>
                 ) : (
@@ -190,8 +190,8 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                                     alignItems: 'center',
                                     gap: 4,
                                     padding: '4px 8px 4px 10px',
-                                    background: '#F1F1F1',
-                                    color: '#1A1A1A',
+                                    background: '#F6F5F0',
+                                    color: '#1C1B18',
                                     borderRadius: 6,
                                     fontSize: '0.8125rem',
                                     fontWeight: 600,
@@ -204,7 +204,7 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                                     style={{
                                         background: 'none', border: 'none', cursor: 'pointer',
                                         padding: 2, display: 'inline-flex', alignItems: 'center',
-                                        color: '#737373',
+                                        color: '#6B685F',
                                     }}
                                 >
                                     <X size={12} />
@@ -236,36 +236,36 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
             {/* Parsed menu products */}
             <section style={{ marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#737373', margin: 0, fontWeight: 700 }}>
+                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#6B685F', margin: 0, fontWeight: 700 }}>
                         Parsed menu products
                     </h2>
-                    <span style={{ fontSize: '0.75rem', color: '#959595' }}>{products.length} total</span>
+                    <span style={{ fontSize: '0.75rem', color: '#9A968B' }}>{products.length} total</span>
                 </div>
                 {products.length === 0 ? (
-                    <div style={{ fontSize: '0.8125rem', color: '#737373' }}>
+                    <div style={{ fontSize: '0.8125rem', color: '#6B685F' }}>
                         No products parsed yet. Upload a menu from the Ordering dashboard.
                     </div>
                 ) : (
-                    <div style={{ border: '1px solid #F1F1F1', borderRadius: 8, overflow: 'hidden' }}>
+                    <div style={{ border: '1px solid #F6F5F0', borderRadius: 10, overflow: 'hidden' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
                             <thead>
-                                <tr style={{ background: '#FAFAFA', textAlign: 'left' }}>
-                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#737373', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Name</th>
-                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#737373', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Unit size</th>
-                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#737373', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5, textAlign: 'right' }}>Unit price</th>
-                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#737373', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Last updated</th>
+                                <tr style={{ background: '#FBFAF7', textAlign: 'left' }}>
+                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#6B685F', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Name</th>
+                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#6B685F', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Unit size</th>
+                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#6B685F', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5, textAlign: 'right' }}>Unit price</th>
+                                    <th style={{ padding: '8px 12px', fontWeight: 700, color: '#6B685F', fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>Last updated</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {products.map(p => (
-                                    <tr key={p.id} style={{ borderTop: '1px solid #F1F1F1' }}>
-                                        <td style={{ padding: '8px 12px', color: '#1A1A1A' }}>
+                                    <tr key={p.id} style={{ borderTop: '1px solid #F6F5F0' }}>
+                                        <td style={{ padding: '8px 12px', color: '#1C1B18' }}>
                                             {p.name}
-                                            {p.brand && <span style={{ color: '#959595', marginLeft: 6 }}>· {p.brand}</span>}
+                                            {p.brand && <span style={{ color: '#9A968B', marginLeft: 6 }}>· {p.brand}</span>}
                                         </td>
-                                        <td style={{ padding: '8px 12px', color: '#737373' }}>{p.unitSize || '--'}</td>
-                                        <td style={{ padding: '8px 12px', color: '#1A1A1A', textAlign: 'right' }}>{formatUnitPrice(p.unitPrice)}</td>
-                                        <td style={{ padding: '8px 12px', color: '#737373' }}>{formatRelative(p.updatedAt)}</td>
+                                        <td style={{ padding: '8px 12px', color: '#6B685F' }}>{p.unitSize || '--'}</td>
+                                        <td style={{ padding: '8px 12px', color: '#1C1B18', textAlign: 'right' }}>{formatUnitPrice(p.unitPrice)}</td>
+                                        <td style={{ padding: '8px 12px', color: '#6B685F' }}>{formatRelative(p.updatedAt)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -277,7 +277,7 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
             {/* Email threads */}
             <section style={{ marginBottom: 32 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#737373', margin: 0, fontWeight: 700 }}>
+                    <h2 style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: 0.5, color: '#6B685F', margin: 0, fontWeight: 700 }}>
                         Email threads
                     </h2>
                     <button className="btn-primary" onClick={handleCompose} style={{ padding: '6px 12px' }}>
@@ -291,17 +291,17 @@ export const SupplierDetail: React.FC<Props> = ({ vendorId, onBack }) => {
                             alignItems: 'center',
                             gap: 10,
                             padding: '16px 14px',
-                            border: '1px dashed #E8E8E8',
-                            borderRadius: 8,
-                            color: '#737373',
+                            border: '1px dashed #E7E4DC',
+                            borderRadius: 10,
+                            color: '#6B685F',
                             fontSize: '0.8125rem',
                         }}
                     >
-                        <Mail size={15} color="#959595" />
+                        <Mail size={15} color="#9A968B" />
                         Threads will appear once messaging is enabled.
                     </div>
                 ) : threadsLoading ? (
-                    <div style={{ fontSize: '0.8125rem', color: '#737373' }}>Loading threads...</div>
+                    <div style={{ fontSize: '0.8125rem', color: '#6B685F' }}>Loading threads...</div>
                 ) : (
                     <ContactThreadTimeline threads={threads} />
                 )}

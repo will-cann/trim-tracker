@@ -134,11 +134,11 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
 
     // Background color for status
     const statusBg = (status: OrderSuggestion['status'], hasQty: boolean) => {
-        if (hasQty) return '#F0FDF4';
+        if (hasQty) return '#E4F3EA';
         switch (status) {
-            case 'red': return '#FEF2F2';
-            case 'yellow': return '#FFFBEB';
-            case 'green': return '#F0FDF4';
+            case 'red': return '#F8E3E2';
+            case 'yellow': return '#F8ECDD';
+            case 'green': return '#E4F3EA';
             case 'gray': default: return '#fff';
         }
     };
@@ -147,7 +147,7 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
             case 'red': return '#FCA5A5';
             case 'yellow': return '#FCD34D';
             case 'green': return '#86EFAC';
-            case 'gray': default: return '#E8E8E8';
+            case 'gray': default: return '#E7E4DC';
         }
     };
 
@@ -200,7 +200,7 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                     <ArrowLeft size={18} />
                 </button>
                 <div style={{ flex: 1 }}>
-                    <h4 style={{ fontSize: '1.125rem', fontWeight: 600, color: '#1A1A1A', margin: 0 }}>
+                    <h4 style={{ fontSize: '1.125rem', fontWeight: 600, color: '#1C1B18', margin: 0 }}>
                         {order ? `Order #${order.id.slice(0, 8)}` : 'New Order'}
                     </h4>
                     {!orderId && (
@@ -215,7 +215,7 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                         </select>
                     )}
                     {vendor && orderId && (
-                        <span style={{ fontSize: '0.8125rem', color: '#959595' }}>{vendor.name}</span>
+                        <span style={{ fontSize: '0.8125rem', color: '#9A968B' }}>{vendor.name}</span>
                     )}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -266,7 +266,7 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                     <table className="data-table" style={{ minWidth: activeStores.length * 100 + 300 }}>
                         <thead>
                             <tr>
-                                <th className="data-table-th" style={{ position: 'sticky', left: 0, background: '#FAFAFA', zIndex: 2, minWidth: 200 }}>
+                                <th className="data-table-th" style={{ position: 'sticky', left: 0, background: '#FBFAF7', zIndex: 2, minWidth: 200 }}>
                                     Product
                                 </th>
                                 {activeStores.map(s => (
@@ -283,10 +283,10 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                                     <td className="data-table-td" style={{ position: 'sticky', left: 0, background: '#fff', zIndex: 1 }}>
                                         <div>
                                             <span style={{ fontWeight: 500, fontSize: '0.8125rem' }}>{p.name}</span>
-                                            {p.brand && <span style={{ color: '#959595', marginLeft: 6, fontSize: '0.6875rem' }}>{p.brand}</span>}
+                                            {p.brand && <span style={{ color: '#9A968B', marginLeft: 6, fontSize: '0.6875rem' }}>{p.brand}</span>}
                                         </div>
                                         {p.unitPrice != null && (
-                                            <span style={{ fontSize: '0.6875rem', color: '#959595' }}>${p.unitPrice.toFixed(2)}/ea</span>
+                                            <span style={{ fontSize: '0.6875rem', color: '#9A968B' }}>${p.unitPrice.toFixed(2)}/ea</span>
                                         )}
                                     </td>
                                     {activeStores.map(s => {
@@ -316,7 +316,7 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                                                     {sug && sug.suggestedQty > 0 && qty !== sug.suggestedQty && (
                                                         <span
                                                             title={sug.reasoning}
-                                                            style={{ fontSize: '0.625rem', color: '#959595', display: 'flex', alignItems: 'center', gap: 2 }}
+                                                            style={{ fontSize: '11px', color: '#9A968B', display: 'flex', alignItems: 'center', gap: 2 }}
                                                         >
                                                             sug {sug.suggestedQty}
                                                             {TrendIcon && <TrendIcon size={9} />}
@@ -333,21 +333,21 @@ export const OrderBuilder: React.FC<Props> = ({ vendorId: initVendorId, orderId,
                             ))}
                         </tbody>
                         <tfoot>
-                            <tr style={{ borderTop: '2px solid #E8E8E8' }}>
-                                <td className="data-table-td" style={{ position: 'sticky', left: 0, background: '#FAFAFA', fontWeight: 600, fontSize: '0.8125rem' }}>
+                            <tr style={{ borderTop: '2px solid #E7E4DC' }}>
+                                <td className="data-table-td" style={{ position: 'sticky', left: 0, background: '#FBFAF7', fontWeight: 600, fontSize: '0.8125rem' }}>
                                     Store Total
                                 </td>
                                 {activeStores.map(s => (
-                                    <td key={s.id} className="data-table-td" style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.8125rem', background: '#FAFAFA' }}>
+                                    <td key={s.id} className="data-table-td" style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.8125rem', background: '#FBFAF7' }}>
                                         <div>{storeTotal(s.id)}</div>
                                         {storeCostTotal(s.id) > 0 && (
-                                            <div style={{ fontSize: '0.6875rem', color: '#959595', fontWeight: 400 }}>
+                                            <div style={{ fontSize: '0.6875rem', color: '#9A968B', fontWeight: 400 }}>
                                                 ${storeCostTotal(s.id).toFixed(2)}
                                             </div>
                                         )}
                                     </td>
                                 ))}
-                                <td className="data-table-td" style={{ textAlign: 'center', fontWeight: 700, fontSize: '0.875rem', background: '#FAFAFA' }}>
+                                <td className="data-table-td" style={{ textAlign: 'center', fontWeight: 700, fontSize: '0.875rem', background: '#FBFAF7' }}>
                                     <div>{grandTotal}</div>
                                     {grandCostTotal > 0 && (
                                         <div style={{ fontSize: '0.6875rem', color: '#3BB570', fontWeight: 600 }}>

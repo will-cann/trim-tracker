@@ -88,7 +88,7 @@ const EditableCell = ({
             onClick={(e) => { e.stopPropagation(); setEditing(true); }}
             style={{
                 background: 'none', border: 'none', cursor: 'text', textAlign: 'left',
-                padding: '4px 8px', margin: '-4px -8px', borderRadius: 4, width: 'calc(100% + 16px)',
+                padding: '4px 8px', margin: '-4px -8px', borderRadius: 6, width: 'calc(100% + 16px)',
                 minHeight: 28, display: 'flex', alignItems: 'center',
                 color: display ? 'var(--text-color)' : 'var(--border-color)',
                 fontSize: '0.8125rem',
@@ -291,7 +291,7 @@ export const VendorList: React.FC<Props> = ({ vendors, loading, onRefresh, onSta
                         <ShoppingCart size={14} />
                     </button>
                     <button className="icon-btn" title="Delete" onClick={(e) => { e.stopPropagation(); handleDelete(v.id); }}>
-                        <Trash2 size={14} color="#DF5B59" />
+                        <Trash2 size={14} color="#C44442" />
                     </button>
                 </div>
             ),
@@ -424,7 +424,7 @@ export const VendorList: React.FC<Props> = ({ vendors, loading, onRefresh, onSta
                     </div>
                     {(editing.vendorType === 'biomass' || editing.vendorType === 'both') && (
                         <fieldset style={{
-                            border: '1px solid var(--border-color)', borderRadius: 8,
+                            border: '1px solid var(--border-color)', borderRadius: 10,
                             padding: 'var(--space-md)', marginTop: 'var(--space-sm)',
                         }}>
                             <legend style={{

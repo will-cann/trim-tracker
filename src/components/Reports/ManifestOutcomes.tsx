@@ -43,12 +43,12 @@ const DELIVERY_LABELS: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-    submitted: { label: 'Submitted', color: '#1A7A42' },
-    emailed: { label: 'Emailed', color: '#1C9EFF' },
-    exported: { label: 'Exported', color: '#1C9EFF' },
+    submitted: { label: 'Submitted', color: '#1F5A3A' },
+    emailed: { label: 'Emailed', color: '#2C6FB5' },
+    exported: { label: 'Exported', color: '#2C6FB5' },
     validated: { label: 'Validated', color: '#3BB570' },
-    checked: { label: 'Checked', color: '#FA9E52' },
-    picking: { label: 'Picking', color: '#737373' },
+    checked: { label: 'Checked', color: '#C97A2B' },
+    picking: { label: 'Picking', color: '#6B685F' },
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -227,7 +227,7 @@ export const ManifestOutcomes: React.FC = () => {
                 <StatTile
                     label="Cases scanned"
                     value={summary!.packagesScanned.toLocaleString()}
-                    accent="#1C9EFF"
+                    accent="#2C6FB5"
                     hint={[
                         `${summary!.unitsScanned.toLocaleString()} units`,
                         summary!.wholesaleValue > 0 ? formatMoney(summary!.wholesaleValue) : null,
@@ -239,7 +239,7 @@ export const ManifestOutcomes: React.FC = () => {
                 <StatTile
                     label="Issues caught"
                     value={summary!.issuesCaughtTotal.toLocaleString()}
-                    accent={summary!.issuesCaughtTotal > 0 ? '#DF5B59' : '#3BB570'}
+                    accent={summary!.issuesCaughtTotal > 0 ? '#C44442' : '#3BB570'}
                     hint={
                         summary!.issuesCaughtTotal > 0
                             ? `${summary!.reconciliationIssuesTotal} Metrc/invoice · ${summary!.ordersWithIssuesResolved}/${summary!.ordersWithIssuesCaught} orders resolved`
@@ -250,7 +250,7 @@ export const ManifestOutcomes: React.FC = () => {
                 <StatTile
                     label="Median pick time"
                     value={formatDuration(summary!.medianPickSeconds)}
-                    accent="#FA9E52"
+                    accent="#C97A2B"
                     hint={[
                         summary!.casesPerMinute != null ? `${summary!.casesPerMinute} cases/min` : null,
                         deliveredCount > 0 ? `${summary!.transfersSubmittedTotal} submitted · ${summary!.exportsTotal + summary!.emailsSentTotal} exported` : null,
@@ -277,7 +277,7 @@ export const ManifestOutcomes: React.FC = () => {
                                     <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                                     <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                                     <Bar dataKey="orders" name="Orders" fill="#3BB570" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                                    <Bar dataKey="issuesCaught" name="Issues caught" fill="#DF5B59" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                                    <Bar dataKey="issuesCaught" name="Issues caught" fill="#C44442" radius={[4, 4, 0, 0]} maxBarSize={32} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -330,12 +330,12 @@ export const ManifestOutcomes: React.FC = () => {
                                                 className="report-bar-fill"
                                                 style={{
                                                     width: `${Math.max(4, (issue.count / max) * 100)}%`,
-                                                    background: issue.severity === 'high' ? '#DF5B59' : '#FA9E52',
+                                                    background: issue.severity === 'high' ? '#C44442' : '#C97A2B',
                                                 }}
                                             />
                                         </span>
                                         <span className="report-bar-value">{issue.count.toLocaleString()}</span>
-                                        <span className="report-bar-delta" style={{ color: '#737373', fontSize: 11 }}>
+                                        <span className="report-bar-delta" style={{ color: '#6B685F', fontSize: 11 }}>
                                             {issue.ordersAffected} ord
                                         </span>
                                     </li>
@@ -368,13 +368,13 @@ export const ManifestOutcomes: React.FC = () => {
                                         key: `dev:${d.layout}`,
                                         label: DEVICE_LABELS[d.layout] ?? d.layout,
                                         count: d.count,
-                                        color: '#1C9EFF',
+                                        color: '#2C6FB5',
                                     })),
                                     ...data.byDelivery.map((d) => ({
                                         key: `del:${d.channel}`,
                                         label: DELIVERY_LABELS[d.channel] ?? d.channel,
                                         count: d.count,
-                                        color: '#FA9E52',
+                                        color: '#C97A2B',
                                     })),
                                 ];
                                 const max = Math.max(...items.map((i) => i.count), 1);
@@ -416,11 +416,11 @@ export const ManifestOutcomes: React.FC = () => {
                                     <span className="report-bar-track">
                                         <span
                                             className="report-bar-fill"
-                                            style={{ width: `${Math.max(4, (ev.total / max) * 100)}%`, background: ev.failed > 0 ? '#FA9E52' : '#5C5C5C' }}
+                                            style={{ width: `${Math.max(4, (ev.total / max) * 100)}%`, background: ev.failed > 0 ? '#C97A2B' : '#6B685F' }}
                                         />
                                     </span>
                                     <span className="report-bar-value">{ev.total.toLocaleString()}</span>
-                                    <span className="report-bar-delta" style={{ color: ev.failed > 0 ? '#A8403E' : '#737373', fontSize: 11 }}>
+                                    <span className="report-bar-delta" style={{ color: ev.failed > 0 ? '#9E3533' : '#6B685F', fontSize: 11 }}>
                                         {ev.failed > 0 ? `${ev.failed} err` : ''}
                                     </span>
                                 </li>
@@ -469,7 +469,7 @@ const PickerTable: React.FC<{ rows: ManifestPickerStat[] }> = ({ rows }) => {
             render: (r) => (
                 <div>
                     <div style={{ fontWeight: 600 }}>{r.name}</div>
-                    {r.email && <div style={{ fontSize: 11, color: '#737373' }}>{r.email}</div>}
+                    {r.email && <div style={{ fontSize: 11, color: '#6B685F' }}>{r.email}</div>}
                 </div>
             ),
         },
@@ -481,7 +481,7 @@ const PickerTable: React.FC<{ rows: ManifestPickerStat[] }> = ({ rows }) => {
             align: 'right',
             render: (r) => (
                 <span className="tabular-nums">
-                    {r.orders} <span style={{ color: '#737373', fontSize: 11 }}>({r.completedOrders} done)</span>
+                    {r.orders} <span style={{ color: '#6B685F', fontSize: 11 }}>({r.completedOrders} done)</span>
                 </span>
             ),
         },
@@ -500,7 +500,7 @@ const PickerTable: React.FC<{ rows: ManifestPickerStat[] }> = ({ rows }) => {
             width: 120,
             align: 'right',
             render: (r) => (
-                <span className="tabular-nums" style={{ color: r.issuesCaught > 0 ? '#A8403E' : undefined, fontWeight: r.issuesCaught > 0 ? 600 : undefined }}>
+                <span className="tabular-nums" style={{ color: r.issuesCaught > 0 ? '#9E3533' : undefined, fontWeight: r.issuesCaught > 0 ? 600 : undefined }}>
                     {r.issuesCaught}
                 </span>
             ),
@@ -518,7 +518,7 @@ const PickerTable: React.FC<{ rows: ManifestPickerStat[] }> = ({ rows }) => {
             label: 'Last active',
             width: 140,
             align: 'right',
-            render: (r) => <span style={{ fontSize: 12, color: '#737373' }}>{new Date(r.lastActiveAt).toLocaleDateString()}</span>,
+            render: (r) => <span style={{ fontSize: 12, color: '#6B685F' }}>{new Date(r.lastActiveAt).toLocaleDateString()}</span>,
         },
     ];
 
@@ -570,9 +570,9 @@ const RecentSessionsTable: React.FC<{ rows: ManifestSessionRow[] }> = ({ rows })
                 <div>
                     <div style={{ fontWeight: 600 }}>
                         {r.orderNumber || 'Untitled order'}
-                        {r.isSample && <span style={{ marginLeft: 6, fontSize: 10, color: '#737373' }}>(sample)</span>}
+                        {r.isSample && <span style={{ marginLeft: 6, fontSize: 11, color: '#6B685F' }}>(sample)</span>}
                     </div>
-                    <div style={{ fontSize: 11, color: '#737373' }}>
+                    <div style={{ fontSize: 11, color: '#6B685F' }}>
                         {[r.buyer, r.buyerLicense, r.pickerName].filter(Boolean).join(' · ')}
                     </div>
                 </div>
@@ -583,12 +583,12 @@ const RecentSessionsTable: React.FC<{ rows: ManifestSessionRow[] }> = ({ rows })
             label: 'Status',
             width: 110,
             render: (r) => {
-                const st = STATUS_LABELS[r.status] ?? { label: r.status, color: '#737373' };
+                const st = STATUS_LABELS[r.status] ?? { label: r.status, color: '#6B685F' };
                 return (
                     <div>
                         <span style={{ fontWeight: 600, fontSize: 12, color: st.color }}>{st.label}</span>
                         {r.manifestNumbers.length > 0 && (
-                            <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#5C5C5C' }}>
+                            <div style={{ fontSize: 11, fontFamily: 'monospace', color: '#6B685F' }}>
                                 #{r.manifestNumbers[0]}
                             </div>
                         )}
@@ -605,7 +605,7 @@ const RecentSessionsTable: React.FC<{ rows: ManifestSessionRow[] }> = ({ rows })
             render: (r) => (
                 <span className="tabular-nums">
                     {r.packagesScanned}
-                    <span style={{ color: '#737373' }}>/{r.packagesExpected}</span>
+                    <span style={{ color: '#6B685F' }}>/{r.packagesExpected}</span>
                 </span>
             ),
         },
@@ -625,12 +625,12 @@ const RecentSessionsTable: React.FC<{ rows: ManifestSessionRow[] }> = ({ rows })
             align: 'right',
             render: (r) =>
                 r.issuesCaughtTotal > 0 ? (
-                    <span className="tabular-nums" style={{ color: r.issuesResolved ? '#1A7A42' : '#A8403E', fontWeight: 600 }}>
+                    <span className="tabular-nums" style={{ color: r.issuesResolved ? '#1F5A3A' : '#9E3533', fontWeight: 600 }}>
                         {r.issuesCaughtTotal}
                         {r.issuesResolved ? ' fixed' : ''}
                     </span>
                 ) : (
-                    <span style={{ color: '#737373' }}>0</span>
+                    <span style={{ color: '#6B685F' }}>0</span>
                 ),
         },
         {
@@ -647,7 +647,7 @@ const RecentSessionsTable: React.FC<{ rows: ManifestSessionRow[] }> = ({ rows })
             sortable: true,
             width: 115,
             align: 'right',
-            render: (r) => <span style={{ fontSize: 12, color: '#737373' }}>{new Date(r.loadedAt).toLocaleDateString()}</span>,
+            render: (r) => <span style={{ fontSize: 12, color: '#6B685F' }}>{new Date(r.loadedAt).toLocaleDateString()}</span>,
         },
     ];
 

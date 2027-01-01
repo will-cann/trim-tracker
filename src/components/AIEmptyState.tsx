@@ -56,8 +56,8 @@ const SetupChecklist: React.FC<{
                     gap: 10,
                     width: '100%',
                     padding: '10px 16px',
-                    background: '#FAFAFA',
-                    border: '1px solid #E8E8E8',
+                    background: '#FBFAF7',
+                    border: '1px solid #E7E4DC',
                     borderRadius: collapsed ? 10 : '10px 10px 0 0',
                     cursor: 'pointer',
                     transition: 'border-radius 0.15s ease',
@@ -65,7 +65,7 @@ const SetupChecklist: React.FC<{
             >
                 {/* Progress ring */}
                 <svg width="24" height="24" viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="#E8E8E8" strokeWidth="2.5" />
+                    <circle cx="12" cy="12" r="10" fill="none" stroke="#E7E4DC" strokeWidth="2.5" />
                     <circle
                         cx="12" cy="12" r="10" fill="none"
                         stroke="#3BB570" strokeWidth="2.5"
@@ -75,14 +75,14 @@ const SetupChecklist: React.FC<{
                         style={{ transition: 'stroke-dasharray 0.3s ease' }}
                     />
                     <text x="12" y="12" textAnchor="middle" dominantBaseline="central"
-                        style={{ fontSize: '8px', fontWeight: 700, fill: '#1A1A1A' }}>
+                        style={{ fontSize: '11px', fontWeight: 700, fill: '#1C1B18' }}>
                         {doneCount}/3
                     </text>
                 </svg>
-                <span style={{ flex: 1, textAlign: 'left', fontSize: '0.8125rem', fontWeight: 600, color: '#1A1A1A' }}>
+                <span style={{ flex: 1, textAlign: 'left', fontSize: '0.8125rem', fontWeight: 600, color: '#1C1B18' }}>
                     Set up your facility
                 </span>
-                <ChevronDown size={14} color="#959595" style={{
+                <ChevronDown size={14} color="#9A968B" style={{
                     transform: collapsed ? 'none' : 'rotate(180deg)',
                     transition: 'transform 0.15s ease',
                 }} />
@@ -90,9 +90,9 @@ const SetupChecklist: React.FC<{
 
             {!collapsed && (
                 <div style={{
-                    border: '1px solid #E8E8E8',
+                    border: '1px solid #E7E4DC',
                     borderTop: 'none',
-                    borderRadius: '0 0 10px 10px',
+                    borderRadius: '0 0 var(--r-card) var(--r-card)',
                     overflow: 'hidden',
                 }}>
                     {steps.map((step, idx) => {
@@ -107,9 +107,9 @@ const SetupChecklist: React.FC<{
                                     gap: 12,
                                     width: '100%',
                                     padding: '12px 16px',
-                                    background: step.done ? '#FAFAFA' : '#fff',
+                                    background: step.done ? '#FBFAF7' : '#fff',
                                     border: 'none',
-                                    borderTop: idx > 0 ? '1px solid #F1F1F1' : 'none',
+                                    borderTop: idx > 0 ? '1px solid #F6F5F0' : 'none',
                                     cursor: step.done ? 'default' : 'pointer',
                                     textAlign: 'left',
                                     transition: 'background 0.1s ease',
@@ -121,35 +121,35 @@ const SetupChecklist: React.FC<{
                                 <div style={{
                                     width: 28,
                                     height: 28,
-                                    borderRadius: 8,
+                                    borderRadius: 10,
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
-                                    background: step.done ? '#E8F8EE' : '#F1F1F1',
+                                    background: step.done ? '#E4F3EA' : '#F6F5F0',
                                     flexShrink: 0,
                                 }}>
                                     {step.done
                                         ? <Check size={14} color="#3BB570" strokeWidth={3} />
-                                        : <Icon size={14} color="#959595" />
+                                        : <Icon size={14} color="#9A968B" />
                                     }
                                 </div>
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{
                                         fontSize: '0.8125rem',
                                         fontWeight: 500,
-                                        color: step.done ? '#959595' : '#1A1A1A',
+                                        color: step.done ? '#9A968B' : '#1C1B18',
                                         textDecoration: step.done ? 'line-through' : 'none',
                                     }}>
                                         {step.label}
                                     </div>
                                     {!step.done && (
-                                        <div style={{ fontSize: '0.6875rem', color: '#959595', marginTop: 1 }}>
+                                        <div style={{ fontSize: '0.6875rem', color: '#9A968B', marginTop: 1 }}>
                                             {step.desc}
                                         </div>
                                     )}
                                 </div>
                                 {!step.done && (
-                                    <ArrowRight size={14} color="#C0C0C0" style={{ flexShrink: 0 }} />
+                                    <ArrowRight size={14} color="#CFCAC0" style={{ flexShrink: 0 }} />
                                 )}
                             </button>
                         );
@@ -161,11 +161,13 @@ const SetupChecklist: React.FC<{
 };
 
 // ── Static suggestions — one per domain, contextually useful ──
+// Suggestions share one accent tint: the four hues are reserved for status.
+const SUGGESTION_COLOR = 'var(--accent-text)';
 const SUGGESTIONS: { text: string; icon: LucideIcon; color: string }[] = [
-    { text: 'Start a trim session', icon: Scissors, color: '#1C9EFF' },
-    { text: 'Plan a harvest', icon: Sprout, color: '#FA9E52' },
-    { text: 'Plant new clones', icon: Leaf, color: '#3BB570' },
-    { text: 'Schedule an IPM task', icon: ClipboardList, color: '#959595' },
+    { text: 'Start a trim session', icon: Scissors, color: SUGGESTION_COLOR },
+    { text: 'Plan a harvest', icon: Sprout, color: SUGGESTION_COLOR },
+    { text: 'Plant new clones', icon: Leaf, color: SUGGESTION_COLOR },
+    { text: 'Schedule an IPM task', icon: ClipboardList, color: SUGGESTION_COLOR },
 ];
 
 // ── Full workflow catalog ──
@@ -175,7 +177,7 @@ interface WorkflowCategory { label: string; color: string; items: WorkflowItem[]
 const WORKFLOW_CATEGORIES: WorkflowCategory[] = [
     {
         label: 'Trim',
-        color: '#1C9EFF',
+        color: 'var(--ink-2)',
         items: [
             { text: 'Start a trim session', icon: Scissors },
             { text: 'Add batches to session', icon: Package },
@@ -185,7 +187,7 @@ const WORKFLOW_CATEGORIES: WorkflowCategory[] = [
     },
     {
         label: 'Harvest & Extraction',
-        color: '#FA9E52',
+        color: 'var(--ink-2)',
         items: [
             { text: 'Harvest for fresh frozen', icon: Sprout },
             { text: 'Record harvest weights', icon: Scale },
@@ -195,7 +197,7 @@ const WORKFLOW_CATEGORIES: WorkflowCategory[] = [
     },
     {
         label: 'Plants',
-        color: '#3BB570',
+        color: 'var(--ink-2)',
         items: [
             { text: 'Plant new clones', icon: Leaf },
             { text: 'Move between rooms', icon: MoveRight },
@@ -205,7 +207,7 @@ const WORKFLOW_CATEGORIES: WorkflowCategory[] = [
     },
     {
         label: 'Operations',
-        color: '#959595',
+        color: 'var(--ink-2)',
         items: [
             { text: 'Schedule an IPM task', icon: ClipboardList },
             { text: 'Weekly trim report', icon: Scale },
@@ -217,11 +219,8 @@ const WORKFLOW_CATEGORIES: WorkflowCategory[] = [
 // ── Derive a category color from conversation title keywords ──
 const getCategoryColor = (title: string): string => {
     const t = title.toLowerCase();
-    if (t.includes('trim') || t.includes('session')) return '#1C9EFF';
-    if (t.includes('harvest') || t.includes('extraction') || t.includes('frozen') || t.includes('rosin')) return '#FA9E52';
-    if (t.includes('plant') || t.includes('clone') || t.includes('veg') || t.includes('flower')) return '#3BB570';
-    if (t.includes('ipm') || t.includes('task') || t.includes('schedule') || t.includes('report')) return '#959595';
-    return '#C0C0C0';
+    const known = ['trim', 'session', 'harvest', 'extraction', 'frozen', 'rosin', 'plant', 'clone', 'veg', 'flower', 'ipm', 'task', 'schedule', 'report'];
+    return known.some(k => t.includes(k)) ? 'var(--accent)' : 'var(--line-strong)';
 };
 
 const formatRelativeTime = (dateStr: string) => {
@@ -363,7 +362,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
         ? recommendationFor(workspace, { session, harvests, plantMapSummary }) : null;
     const suggestions = recommendation ? [] : workspace?.pins.map(view => {
         const { prompt, icon } = workflow(view, workspace.focus);
-        return { text: prompt, icon, color: '#176941' };
+        return { text: prompt, icon, color: SUGGESTION_COLOR };
     }) ?? SUGGESTIONS;
     // A facility with no licence, strain or room can't act on any recommendation yet:
     // keep the setup steps open and directly under the headline instead of folded away.
@@ -527,9 +526,9 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                         className="ai-suggestion-chip"
                         type="button"
                         style={{
-                            '--chip-color': '#B45309',
-                            '--chip-bg': 'rgba(217, 119, 6, 0.1)',
-                            '--chip-bg-hover': 'rgba(217, 119, 6, 0.18)',
+                            '--chip-color': 'var(--status-warn-text)',
+                            '--chip-bg': 'var(--status-warn-soft)',
+                            '--chip-bg-hover': 'rgba(201, 122, 43, 0.22)',
                         } as React.CSSProperties}
                     >
                         <Stethoscope size={14} />
@@ -546,8 +545,8 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                             type="button"
                             style={{
                                 '--chip-color': s.color,
-                                '--chip-bg': `${s.color}0D`,
-                                '--chip-bg-hover': `${s.color}1A`,
+                                '--chip-bg': 'var(--accent-soft)',
+                                '--chip-bg-hover': 'rgba(59, 181, 112, 0.28)',
                             } as React.CSSProperties}
                         >
                             <Icon size={14} />
@@ -565,7 +564,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                         onClick={onStartAmbient}
                         type="button"
                     >
-                        <div className="ai-feature-icon" style={{ background: 'rgba(28,158,255,0.08)', color: '#1C9EFF' }}>
+                        <div className="ai-feature-icon" style={{ background: 'var(--accent-soft)', color: 'var(--accent-text)' }}>
                             <Radio size={16} />
                         </div>
                         <div className="ai-feature-text">

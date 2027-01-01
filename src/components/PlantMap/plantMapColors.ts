@@ -16,16 +16,16 @@ export const RISK_LABEL: Record<RiskLevel, string> = {
 };
 
 export const RISK_TEXT_COLOR: Record<RiskLevel, string> = {
-    none: '#959595',
+    none: '#9A968B',
     low: '#B7791F',
     medium: '#C05621',
-    high: '#C53030',
+    high: '#C44442',
 };
 
 /** Stable categorical palette for cohort overlays (feed / flower length / stretch). */
 const CATEGORY_PALETTE = [
-    '#3BB570', '#4C8EDA', '#F0BF00', '#A66BBE', '#FA9E52',
-    '#2CA8A8', '#DF5B59', '#8C8C3B', '#6B7280', '#D96AA7',
+    '#3BB570', '#4C8EDA', '#F0BF00', '#A66BBE', '#C97A2B',
+    '#2CA8A8', '#C44442', '#8C8C3B', '#6B685F', '#D96AA7',
 ];
 
 export function categoryColor(index: number): string {
@@ -35,7 +35,7 @@ export function categoryColor(index: number): string {
 export const SEVERITY_COLOR: Record<number, string> = {
     1: '#F0BF00',
     2: '#F0A000',
-    3: '#FA9E52',
-    4: '#E0604A',
-    5: '#C53030',
+    3: '#C97A2B',
+    4: '#C44442',
+    5: '#C44442',
 };

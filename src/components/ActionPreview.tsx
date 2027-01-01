@@ -818,7 +818,7 @@ function FieldRow({
             ) : isDisplayOnly ? (
                 // DB / catalog reference — locked. Rendered as plain text so
                 // it reads as a value, not an editable field.
-                <span className="flex-1 text-sm px-2 py-1" style={{ color: '#1A1A1A' }}>
+                <span className="flex-1 text-sm px-2 py-1" style={{ color: '#1C1B18' }}>
                     {humanize(value)}
                 </span>
             ) : isReadonly && isChipArrayField ? (
@@ -928,7 +928,7 @@ function ExtractionExpandedView({
     return (
         <div style={{ padding: '10px 12px 8px' }}>
             {/* Strain */}
-            <div style={{ fontSize: '13px', fontWeight: 600, color: '#2D2D2D', marginBottom: '10px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: '#1C1B18', marginBottom: '10px' }}>
                 {data.strain}
             </div>
 
@@ -937,8 +937,8 @@ function ExtractionExpandedView({
                 display: 'flex',
                 alignItems: 'stretch',
                 gap: '0',
-                background: '#F8F8F8',
-                borderRadius: '10px',
+                background: '#FBFAF7',
+                borderRadius: 'var(--r-card)',
                 overflow: 'hidden',
             }}>
                 {/* Input side */}
@@ -950,12 +950,12 @@ function ExtractionExpandedView({
                     alignItems: 'center',
                     gap: '4px',
                 }}>
-                    <InputIcon size={16} style={{ color: '#959595' }} />
-                    <span style={{ fontSize: '11px', color: '#959595', fontWeight: 500 }}>
+                    <InputIcon size={16} style={{ color: '#9A968B' }} />
+                    <span style={{ fontSize: '11px', color: '#9A968B', fontWeight: 500 }}>
                         {inputLabel}
                     </span>
                     {isReadonly ? (
-                        <span style={{ fontSize: '16px', fontWeight: 700, color: '#2D2D2D' }}>
+                        <span style={{ fontSize: '16px', fontWeight: 700, color: '#1C1B18' }}>
                             {data.inputQuantity ? `${Number(data.inputQuantity).toLocaleString()}g` : '—'}
                         </span>
                     ) : (
@@ -969,16 +969,16 @@ function ExtractionExpandedView({
                                     width: '80px',
                                     fontSize: '16px',
                                     fontWeight: 700,
-                                    color: '#2D2D2D',
+                                    color: '#1C1B18',
                                     textAlign: 'center',
-                                    border: '1px solid #E5E5E5',
-                                    borderRadius: '6px',
+                                    border: '1px solid #E7E4DC',
+                                    borderRadius: 'var(--r-control)',
                                     padding: '2px 4px',
                                     background: 'white',
                                     fontFamily: 'inherit',
                                 }}
                             />
-                            <span style={{ fontSize: '12px', color: '#959595' }}>g</span>
+                            <span style={{ fontSize: '12px', color: '#9A968B' }}>g</span>
                         </div>
                     )}
                 </div>
@@ -989,7 +989,7 @@ function ExtractionExpandedView({
                     alignItems: 'center',
                     padding: '0 4px',
                 }}>
-                    <ArrowRight size={18} style={{ color: '#C0C0C0' }} />
+                    <ArrowRight size={18} style={{ color: '#CFCAC0' }} />
                 </div>
 
                 {/* Output side */}
@@ -1002,15 +1002,15 @@ function ExtractionExpandedView({
                     gap: '4px',
                     background: data.outputQuantity ? 'rgba(59, 181, 112, 0.06)' : 'transparent',
                 }}>
-                    <OutputIcon size={16} style={{ color: data.outputQuantity ? '#3BB570' : '#959595' }} />
-                    <span style={{ fontSize: '11px', color: data.outputQuantity ? '#3BB570' : '#959595', fontWeight: 500 }}>
+                    <OutputIcon size={16} style={{ color: data.outputQuantity ? '#3BB570' : '#9A968B' }} />
+                    <span style={{ fontSize: '11px', color: data.outputQuantity ? '#3BB570' : '#9A968B', fontWeight: 500 }}>
                         {outputLabel}
                     </span>
                     {isReadonly ? (
                         <span style={{
                             fontSize: '16px',
                             fontWeight: 700,
-                            color: data.outputQuantity ? '#3BB570' : '#959595',
+                            color: data.outputQuantity ? '#3BB570' : '#9A968B',
                         }}>
                             {data.outputQuantity ? `${Number(data.outputQuantity).toLocaleString()}g` : 'Pending'}
                         </span>
@@ -1028,14 +1028,14 @@ function ExtractionExpandedView({
                                     fontWeight: 700,
                                     color: '#3BB570',
                                     textAlign: 'center',
-                                    border: '1px solid #E5E5E5',
-                                    borderRadius: '6px',
+                                    border: '1px solid #E7E4DC',
+                                    borderRadius: 'var(--r-control)',
                                     padding: '2px 4px',
                                     background: 'white',
                                     fontFamily: 'inherit',
                                 }}
                             />
-                            <span style={{ fontSize: '12px', color: '#959595' }}>g</span>
+                            <span style={{ fontSize: '12px', color: '#9A968B' }}>g</span>
                         </div>
                     )}
                 </div>
@@ -1050,8 +1050,8 @@ function ExtractionExpandedView({
                     gap: '4px',
                     marginTop: '8px',
                 }}>
-                    <Percent size={11} style={{ color: '#FA9E52' }} />
-                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#FA9E52' }}>
+                    <Percent size={11} style={{ color: '#C97A2B' }} />
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#C97A2B' }}>
                         {yieldPct}% yield
                     </span>
                 </div>
@@ -1062,10 +1062,10 @@ function ExtractionExpandedView({
                 <div style={{
                     marginTop: '8px',
                     fontSize: '11px',
-                    color: '#959595',
+                    color: '#9A968B',
                     textAlign: 'center',
                 }}>
-                    Label: <span style={{ color: '#6B6B6B' }}>{data.outputLabel}</span>
+                    Label: <span style={{ color: '#6B685F' }}>{data.outputLabel}</span>
                 </div>
             )}
 
@@ -1084,10 +1084,10 @@ function ExtractionExpandedView({
                             marginTop: '8px',
                             padding: '4px 0',
                             fontSize: '11px',
-                            color: '#ABABAB',
+                            color: '#9A968B',
                             background: 'none',
                             border: 'none',
-                            borderTop: '1px solid #F0F0F0',
+                            borderTop: '1px solid #F6F5F0',
                             cursor: 'pointer',
                             fontFamily: 'inherit',
                         }}
@@ -1155,7 +1155,7 @@ function SupplierEmailView({
             <div className="flex items-center gap-2">
                 <label htmlFor="supplier-email-subject" className="text-xs text-gray-400 w-24 flex-shrink-0 text-right">Subject</label>
                 {isReadonly ? (
-                    <span className="flex-1 text-sm px-2 py-1" style={{ color: '#1A1A1A' }}>
+                    <span className="flex-1 text-sm px-2 py-1" style={{ color: '#1C1B18' }}>
                         {data.subject || '—'}
                     </span>
                 ) : (
@@ -1176,7 +1176,7 @@ function SupplierEmailView({
             <div className="flex items-start gap-2">
                 <label htmlFor="supplier-email-body" className="text-xs text-gray-400 w-24 flex-shrink-0 text-right pt-1">Body</label>
                 {isReadonly ? (
-                    <pre className="flex-1 text-sm px-2 py-1 whitespace-pre-wrap font-sans" style={{ color: '#1A1A1A' }}>
+                    <pre className="flex-1 text-sm px-2 py-1 whitespace-pre-wrap font-sans" style={{ color: '#1C1B18' }}>
                         {data.bodyText || '—'}
                     </pre>
                 ) : (

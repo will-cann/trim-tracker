@@ -207,7 +207,7 @@ export const MobileBenchList: React.FC<MobileBenchListProps> = ({
                                                         type="button"
                                                         data-plant-id={p.id}
                                                         className={`pm-bench-row${selected ? ' selected' : ''}${isMoving ? ' moving' : ''}${p.activeIssues.length ? ' has-issue' : ''}`}
-                                                        style={p.activeIssues.length ? { borderLeftColor: worst >= 4 ? '#C53030' : '#E0604A' } : undefined}
+                                                        style={p.activeIssues.length ? { borderLeftColor: worst >= 4 ? '#C44442' : '#C44442' } : undefined}
                                                         onClick={() => onPlantTap?.(p)}
                                                     >
                                                         <span className="pm-bench-coord">R{p.row! + 1}·{p.col! + 1}</span>
@@ -221,7 +221,7 @@ export const MobileBenchList: React.FC<MobileBenchListProps> = ({
                                                             </span>
                                                         </span>
                                                         {p.activeIssues.length > 0 ? (
-                                                            <span className="pm-bench-badge" style={{ background: worst >= 4 ? '#C53030' : '#E0604A' }}>
+                                                            <span className="pm-bench-badge" style={{ background: worst >= 4 ? '#C44442' : '#C44442' }}>
                                                                 {[...new Set(p.activeIssues.map(i => contaminantAbbrev(i.contaminant)))].join(' ')}
                                                             </span>
                                                         ) : quickLogMode ? (

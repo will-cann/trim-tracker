@@ -189,7 +189,7 @@ export const TagSection: React.FC<TagSectionProps> = ({ tagSettings, onSaveSetti
                                     { label: 'Voided', value: tagStats.voided, color: 'var(--text-secondary)' },
                                 ].map(s => (
                                     <div key={s.label} className="flex items-center gap-1.5">
-                                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, display: 'inline-block' }} />
+                                        <span style={{ width: 8, height: 8, borderRadius: 'var(--r-pill)', background: s.color, display: 'inline-block' }} />
                                         <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>{s.label}</span>
                                         <span className="text-xs font-medium" style={{ color: 'var(--text-color)' }}>{s.value}</span>
                                     </div>

@@ -61,15 +61,15 @@ const PACKAGE_COLUMNS: Column<PackageType>[] = [
         key: 'licenseNumber', label: 'License', sortable: true, width: 140,
         render: (r) => r.licenseNumber
             ? <span className="license-number">{r.licenseNumber}</span>
-            : <span style={{ color: '#C0C0C0' }}>—</span>,
+            : <span style={{ color: '#CFCAC0' }}>—</span>,
     },
     {
         key: 'location', label: 'Location', sortable: true,
-        render: (r) => <span className="cell-ellipsis" style={{ color: '#959595', maxWidth: '22ch' }} title={r.location || undefined}>{r.location || '—'}</span>,
+        render: (r) => <span className="cell-ellipsis" style={{ color: '#9A968B', maxWidth: '22ch' }} title={r.location || undefined}>{r.location || '—'}</span>,
     },
     {
         key: 'packagedDate', label: 'Packaged', sortable: true, width: 110,
-        render: (r) => <span style={{ color: '#959595', whiteSpace: 'nowrap' }}>{formatDate(r.packagedDate)}</span>,
+        render: (r) => <span style={{ color: '#9A968B', whiteSpace: 'nowrap' }}>{formatDate(r.packagedDate)}</span>,
     },
 ];
 
@@ -152,9 +152,9 @@ export const PackageDashboard: React.FC<PackageDashboardProps> = ({ refreshKey =
         multi: true,
         options: [
             { value: 'active', label: 'Active', dot: 'bg-[#3BB570]' },
-            { value: 'on_hold', label: 'On Hold', dot: 'bg-[#FA9E52]' },
+            { value: 'on_hold', label: 'On Hold', dot: 'bg-[#C97A2B]' },
             { value: 'in_transit', label: 'In Transit', dot: 'bg-[#5B8DEF]' },
-            { value: 'finished', label: 'Finished', dot: 'bg-[#C0C0C0]' },
+            { value: 'finished', label: 'Finished', dot: 'bg-[#CFCAC0]' },
         ],
     };
 

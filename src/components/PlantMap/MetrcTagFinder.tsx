@@ -344,7 +344,7 @@ export const MetrcTagFinder: React.FC<MetrcTagFinderProps> = ({
                                         </span>
                                     </span>
                                     {m.plant.activeIssues.length > 0 && (
-                                        <span className="pm-bench-badge" style={{ background: '#E0604A' }}>
+                                        <span className="pm-bench-badge" style={{ background: '#C44442' }}>
                                             {contaminantAbbrev(m.plant.activeIssues[0].contaminant)}
                                         </span>
                                     )}

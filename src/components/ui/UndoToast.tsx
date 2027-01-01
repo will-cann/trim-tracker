@@ -27,7 +27,7 @@ export const UndoToast = ({ message, duration = 4000, onUndo, onDismiss }: UndoT
 
     return (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] animate-slide-up">
-            <div className="flex items-center gap-3 bg-[#1A1A1A] text-white rounded-lg shadow-lg pl-4 pr-2 py-2.5 min-w-[280px]">
+            <div className="flex items-center gap-3 bg-[#1C1B18] text-white rounded-lg shadow-lg pl-4 pr-2 py-2.5 min-w-[280px]">
                 <span className="text-sm flex-1">{message}</span>
                 <button
                     onClick={onUndo}

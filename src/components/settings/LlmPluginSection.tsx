@@ -163,7 +163,7 @@ export const LlmPluginSection: React.FC = () => {
                 <div>
                     <h3 className="settings-section-title">LLM Plugin</h3>
                     <p className="settings-section-desc">
-                        NeuroCann is available inside ChatGPT, Claude and Cursor as an MCP server at <code className="text-[#1A1A1A]">{mcpUrl()}</code>.
+                        NeuroCann is available inside ChatGPT, Claude and Cursor as an MCP server at <code className="text-[#1C1B18]">{mcpUrl()}</code>.
                         Sign in with your NeuroCann login from ChatGPT or claude.ai — no key needed — to ask about your plants, harvests, inventory and
                         tasks, or create API keys below for tools that connect with a header (Claude Code, Cursor, scripts).
                     </p>
@@ -176,27 +176,27 @@ export const LlmPluginSection: React.FC = () => {
             </div>
 
             <div className="mb-4">
-                <h4 className="text-sm font-semibold text-[#1A1A1A] mb-1">Connect an assistant</h4>
+                <h4 className="text-sm font-semibold text-[#1C1B18] mb-1">Connect an assistant</h4>
                 <div className="flex flex-wrap gap-1 mb-2">
                     {CLIENT_TABS.map(t => (
                         <button
                             key={t.id}
                             onClick={() => setClientTab(t.id)}
-                            className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${clientTab === t.id ? 'bg-[#1A1A1A] text-white border-[#1A1A1A]' : 'bg-white text-[#1A1A1A] border-[#EBEBEB] hover:border-[#959595]'}`}
+                            className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${clientTab === t.id ? 'bg-[#1C1B18] text-white border-[#1C1B18]' : 'bg-white text-[#1C1B18] border-[#E7E4DC] hover:border-[#9A968B]'}`}
                         >
                             {t.label}
                         </button>
                     ))}
                 </div>
                 <div className="relative">
-                    <pre className="settings-add-form !mb-0 text-xs overflow-x-auto whitespace-pre font-mono text-[#1A1A1A]">
+                    <pre className="settings-add-form !mb-0 text-xs overflow-x-auto whitespace-pre font-mono text-[#1C1B18]">
                         {snippetFor(clientTab, created?.key ?? placeholderKey)}
                     </pre>
                     <div className="absolute top-2 right-2">
                         <CopyButton text={snippetFor(clientTab, created?.key ?? placeholderKey)} />
                     </div>
                 </div>
-                <p className="text-xs text-[#959595] mt-2">
+                <p className="text-xs text-[#9A968B] mt-2">
                     {usesKey(clientTab)
                         ? (created ? 'Snippet includes your new key.' : 'Replace nck_YOUR_KEY with a key from the table below.')
                         : 'OAuth clients sign in with your NeuroCann account; no API key is involved.'}
@@ -204,7 +204,7 @@ export const LlmPluginSection: React.FC = () => {
                 </p>
             </div>
 
-            <h4 className="text-sm font-semibold text-[#1A1A1A] mb-1">API keys</h4>
+            <h4 className="text-sm font-semibold text-[#1C1B18] mb-1">API keys</h4>
 
             {!canManage ? (
                 <div className="settings-empty">
@@ -228,7 +228,7 @@ export const LlmPluginSection: React.FC = () => {
                             className="field-input flex-1"
                         />
                     </div>
-                    <label className="flex items-center gap-2 text-sm text-[#1A1A1A] mb-3 cursor-pointer select-none">
+                    <label className="flex items-center gap-2 text-sm text-[#1C1B18] mb-3 cursor-pointer select-none">
                         <input type="checkbox" checked={newWrite} onChange={e => setNewWrite(e.target.checked)} />
                         Allow writes (create and complete tasks). Read-only keys can never change data.
                     </label>
@@ -245,8 +245,8 @@ export const LlmPluginSection: React.FC = () => {
                 <div className="settings-add-form !border-[#3BB570] !bg-[rgba(59,181,112,0.06)]">
                     <div className="flex items-start justify-between gap-2 mb-2">
                         <div>
-                            <div className="text-sm font-semibold text-[#1A1A1A]">Key created: {created.name}</div>
-                            <div className="text-xs text-[#959595]">Copy it now — for security it will not be shown again.</div>
+                            <div className="text-sm font-semibold text-[#1C1B18]">Key created: {created.name}</div>
+                            <div className="text-xs text-[#9A968B]">Copy it now — for security it will not be shown again.</div>
                         </div>
                         <button onClick={() => setCreated(null)} className="btn-cancel text-xs px-2 py-1">Done</button>
                     </div>
@@ -282,8 +282,8 @@ export const LlmPluginSection: React.FC = () => {
                             {activeKeys.map(k => (
                                 <tr key={k.id} className="strain-row">
                                     <td className="strain-cell-name">
-                                        <span className="font-semibold text-[#1A1A1A]">{k.name}</span>
-                                        {k.createdBy && <div className="text-xs text-[#959595]">by {k.createdBy}</div>}
+                                        <span className="font-semibold text-[#1C1B18]">{k.name}</span>
+                                        {k.createdBy && <div className="text-xs text-[#9A968B]">by {k.createdBy}</div>}
                                     </td>
                                     <td className="strain-cell-notes"><code className="text-xs tabular-nums">{k.keyPrefix}…</code></td>
                                     <td className="strain-cell-notes">
@@ -292,7 +292,7 @@ export const LlmPluginSection: React.FC = () => {
                                         </span>
                                     </td>
                                     <td className="strain-cell-days">
-                                        <span className="text-sm text-[#959595]">
+                                        <span className="text-sm text-[#9A968B]">
                                             {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never'}
                                         </span>
                                     </td>
@@ -309,12 +309,12 @@ export const LlmPluginSection: React.FC = () => {
             )}
 
             {revokedKeys.length > 0 && (
-                <p className="mt-2 text-xs text-[#959595]">{revokedKeys.length} revoked key{revokedKeys.length === 1 ? '' : 's'} hidden.</p>
+                <p className="mt-2 text-xs text-[#9A968B]">{revokedKeys.length} revoked key{revokedKeys.length === 1 ? '' : 's'} hidden.</p>
             )}
             </>
             )}
 
-            <p className="text-xs text-[#959595] mt-3">
+            <p className="text-xs text-[#9A968B] mt-3">
                 Tools available: facility overview, rooms, strains, plants, harvests, packages, extraction runs, tasks, and ad-hoc reports.
                 Write access adds <code>create_task</code> and <code>update_task_status</code>.
             </p>

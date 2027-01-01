@@ -9,8 +9,8 @@ import type { Column, FilterDef, SortOption } from '../ui';
 
 const STATUS_COLORS: Record<string, string> = {
     available: '#3BB570',
-    assigned: '#1C9EFF',
-    voided: '#959595',
+    assigned: '#2C6FB5',
+    voided: '#9A968B',
 };
 
 const formatDate = (d: string | null) =>
@@ -38,18 +38,18 @@ const TAG_COLUMNS: Column<Tag>[] = [
     {
         key: 'status', label: 'Status', sortable: true, width: 100,
         render: (r) => (
-            <span className="data-table-badge" style={{ background: STATUS_COLORS[r.status] || '#959595' }}>
+            <span className="data-table-badge" style={{ background: STATUS_COLORS[r.status] || '#9A968B' }}>
                 {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
             </span>
         ),
     },
     {
         key: 'assignedTo', label: 'Assigned To', sortable: true,
-        render: (r) => <span style={{ color: r.assignedTo ? '#1A1A1A' : '#959595' }}>{r.assignedTo || '—'}</span>,
+        render: (r) => <span style={{ color: r.assignedTo ? '#1C1B18' : '#9A968B' }}>{r.assignedTo || '—'}</span>,
     },
     {
         key: 'createdAt', label: 'Created', sortable: true, width: 120,
-        render: (r) => <span style={{ color: '#959595' }}>{formatDate(r.createdAt)}</span>,
+        render: (r) => <span style={{ color: '#9A968B' }}>{formatDate(r.createdAt)}</span>,
     },
 ];
 
@@ -90,8 +90,8 @@ export const TagListView: React.FC<TagListViewProps> = ({ onBack }) => {
         key: 'status', label: 'Status', multi: true,
         options: [
             { value: 'available', label: 'Available', dot: 'bg-[#3BB570]' },
-            { value: 'assigned', label: 'Assigned', dot: 'bg-[#1C9EFF]' },
-            { value: 'voided', label: 'Voided', dot: 'bg-[#959595]' },
+            { value: 'assigned', label: 'Assigned', dot: 'bg-[#2C6FB5]' },
+            { value: 'voided', label: 'Voided', dot: 'bg-[#9A968B]' },
         ],
     };
 

@@ -179,8 +179,8 @@ export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) =
                 <div className="profile-avatar-row">
                     <UserAvatar name={shownName} email={profile.email} picture={currentPicture} size={72} />
                     <div className="min-w-0 flex-1">
-                        <div className="text-base font-bold text-[#1A1A1A] truncate">{shownName}</div>
-                        <div className="text-xs text-[#959595] truncate">
+                        <div className="text-base font-bold text-[#1C1B18] truncate">{shownName}</div>
+                        <div className="text-xs text-[#9A968B] truncate">
                             {profile.email} · {ROLE_LABEL[profile.role] ?? profile.role}
                             {title.trim() ? <> · {title.trim()}</> : null}
                         </div>
@@ -207,7 +207,7 @@ export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) =
                                 <button
                                     type="button"
                                     className="btn-cancel text-sm px-3 py-1.5"
-                                    style={{ color: '#DF5B59' }}
+                                    style={{ color: '#C44442' }}
                                     onClick={() => setPendingAvatar(hasStoredPicture ? 'remove' : null)}
                                     disabled={!editable || saving}
                                 >
@@ -215,7 +215,7 @@ export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) =
                                 </button>
                             ) : null}
                         </div>
-                        <p className="text-xs text-[#959595] mt-1.5">
+                        <p className="text-xs text-[#9A968B] mt-1.5">
                             JPEG, PNG or WebP. Resized to {AVATAR_MAX_EDGE} px and kept under {Math.round(AVATAR_MAX_BYTES / 1000)} KB in your browser before upload.
                             {!hasStoredPicture && user?.picture && pendingAvatar !== 'remove' ? ' Showing the picture from your sign-in provider until you upload one.' : ''}
                         </p>
@@ -274,7 +274,7 @@ export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) =
                     ) : (
                         <>
                             <div id="profile-company" className="profile-readonly flex items-center gap-2">
-                                <Building2 size={14} className="text-[#959595]" /> {profile.company.name}
+                                <Building2 size={14} className="text-[#9A968B]" /> {profile.company.name}
                             </div>
                             <p className="field-hint">Only a director or admin can rename the company.</p>
                         </>
@@ -291,7 +291,7 @@ export const ProfileSection: React.FC<{ onPersonalize?: (profile: UserProfile) =
                 </div>
             </form>
 
-            <p className="text-xs text-[#959595]">
+            <p className="text-xs text-[#9A968B]">
                 You sign in as <span className="font-mono">{profile.email}</span>. Email and password are managed by your sign-in provider.
             </p>
         </div>

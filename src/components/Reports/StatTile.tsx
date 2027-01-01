@@ -28,9 +28,9 @@ interface StatTileProps {
 }
 
 const TONE_COLOR: Record<DeltaTone, string> = {
-    good: '#1A7A42',
-    bad: '#A8403E',
-    neutral: '#737373',
+    good: '#1F5A3A',
+    bad: '#9E3533',
+    neutral: '#6B685F',
 };
 
 export const DeltaChip: React.FC<{ delta: StatDelta }> = ({ delta }) => {

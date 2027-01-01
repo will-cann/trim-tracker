@@ -129,7 +129,7 @@ export const ProductCatalog: React.FC<Props> = ({ products, vendors, loading, on
             render: (p) => (
                 <div>
                     <span style={{ fontWeight: 500 }}>{p.name}</span>
-                    {p.brand && <span style={{ color: '#959595', marginLeft: 6, fontSize: '0.75rem' }}>{p.brand}</span>}
+                    {p.brand && <span style={{ color: '#9A968B', marginLeft: 6, fontSize: '0.75rem' }}>{p.brand}</span>}
                 </div>
             ),
         },

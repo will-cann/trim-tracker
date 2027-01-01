@@ -31,9 +31,9 @@ const ROLE_LABELS: Record<TeamRole, string> = {
 };
 
 const ROLE_COLORS: Record<TeamRole, string> = {
-    admin: 'bg-purple-100 text-purple-700',
-    director: 'bg-blue-100 text-blue-700',
-    department_manager: 'bg-amber-100 text-amber-700',
+    admin: 'bg-accent-soft text-accent-text',
+    director: 'bg-accent-soft text-accent-text',
+    department_manager: 'bg-gray-100 text-gray-600',
     technician: 'bg-gray-100 text-gray-600',
 };
 

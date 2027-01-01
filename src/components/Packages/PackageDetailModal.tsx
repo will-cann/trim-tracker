@@ -383,7 +383,7 @@ export const PackageDetailModal: React.FC<PackageDetailModalProps> = ({
                     <div style={{
                         padding: '10px 12px',
                         marginBottom: '12px',
-                        borderRadius: '8px',
+                        borderRadius: 'var(--r-card)',
                         background: 'var(--detail-bg)',
                         border: '1px solid var(--detail-border)',
                         display: 'flex',
@@ -478,7 +478,7 @@ export const PackageDetailModal: React.FC<PackageDetailModalProps> = ({
                                         </span>
                                         <span style={{
                                             padding: '1px 6px',
-                                            borderRadius: '4px',
+                                            borderRadius: 'var(--r-control)',
                                             background: 'var(--detail-bg-hover)',
                                             fontSize: '11px',
                                         }}>
@@ -606,7 +606,7 @@ export const PackageDetailModal: React.FC<PackageDetailModalProps> = ({
                         <div style={{
                             marginTop: '8px',
                             padding: '8px 10px',
-                            borderRadius: '6px',
+                            borderRadius: 'var(--r-control)',
                             background: 'var(--detail-bg)',
                             border: '1px solid var(--detail-border)',
                             fontSize: '12px',
@@ -630,17 +630,17 @@ export const PackageDetailModal: React.FC<PackageDetailModalProps> = ({
                             {(pkg.isProductionBatch || pkg.isTradeSample || pkg.isDonation) && (
                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                     {pkg.isProductionBatch && (
-                                        <span style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
+                                        <span style={{ padding: '1px 6px', borderRadius: 'var(--r-control)', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
                                             Production Batch
                                         </span>
                                     )}
                                     {pkg.isTradeSample && (
-                                        <span style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
+                                        <span style={{ padding: '1px 6px', borderRadius: 'var(--r-control)', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
                                             Trade Sample
                                         </span>
                                     )}
                                     {pkg.isDonation && (
-                                        <span style={{ padding: '1px 6px', borderRadius: '4px', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
+                                        <span style={{ padding: '1px 6px', borderRadius: 'var(--r-control)', background: 'var(--detail-bg-hover)', color: 'var(--detail-text-strong)' }}>
                                             Donation
                                         </span>
                                     )}

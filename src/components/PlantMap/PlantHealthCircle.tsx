@@ -24,7 +24,7 @@ export const PlantHealthCircle: React.FC<PlantHealthCircleProps> = ({ health, si
                     cy={center}
                     r={radius}
                     fill="none"
-                    stroke="#E0E0E0"
+                    stroke="#E7E4DC"
                     strokeWidth={strokeWidth}
                     strokeDasharray="4 3"
                 />

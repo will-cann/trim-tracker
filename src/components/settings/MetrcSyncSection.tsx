@@ -50,12 +50,12 @@ const RUN_LABEL: Record<MetrcSyncRun['status'], string> = {
 };
 
 const RUN_COLOR: Record<MetrcSyncRun['status'], string> = {
-    queued: '#959595',
-    running: '#1C9EFF',
+    queued: '#9A968B',
+    running: '#2C6FB5',
     succeeded: '#3BB570',
-    partial: '#E0863A',
-    failed: '#DF5B59',
-    skipped: '#959595',
+    partial: '#C97A2B',
+    failed: '#C44442',
+    skipped: '#9A968B',
 };
 
 const POLL_MS = 5000;
@@ -387,7 +387,7 @@ export const MetrcSyncSection: React.FC<Props> = ({ initialStatus }) => {
 
 const Stat: React.FC<{ value: number; label: string }> = ({ value, label }) => (
     <span className="summary-strip-stat">
-        <span className="summary-strip-stat-value tabular-nums" style={value === 0 ? { color: '#959595' } : undefined}>{value.toLocaleString()}</span>
+        <span className="summary-strip-stat-value tabular-nums" style={value === 0 ? { color: '#9A968B' } : undefined}>{value.toLocaleString()}</span>
         <span className="summary-strip-stat-label">{label}</span>
     </span>
 );
@@ -484,7 +484,7 @@ const CursorMatrix: React.FC<{ status: MetrcSyncStatus; licenses: string[] }> = 
                             return (
                                 <td key={license} className="sync-td" title={title}>
                                     <span className="sync-cursor">
-                                        <span className="data-table-dot" style={{ background: errored ? '#DF5B59' : s.lastSuccessAt ? '#3BB570' : '#C0C0C0' }} />
+                                        <span className="data-table-dot" style={{ background: errored ? '#C44442' : s.lastSuccessAt ? '#3BB570' : '#CFCAC0' }} />
                                         <span className={errored ? 'sync-fail' : undefined}>{ago(s.lastSuccessAt)}</span>
                                         {!s.cursor && <span className="sync-tag">full pull</span>}
                                         {errored && <span className="sync-tag sync-tag--error">error</span>}

@@ -51,10 +51,10 @@ function buildGroupedMaterialOptions(productTypes: ProductType[]): { label: stri
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const PROCESS_COLORS: Record<string, string> = {
-    solventless: '#1C9EFF',
-    bho: '#FA9E52',
+    solventless: '#2C6FB5',
+    bho: '#C97A2B',
     distillate: '#3BB570',
-    custom: '#959595',
+    custom: '#9A968B',
 };
 
 const PROCESS_ICONS: Record<string, typeof Snowflake> = {
@@ -219,7 +219,7 @@ const StepFlow: React.FC<StepFlowProps> = ({ steps, color, materialLabels, hasPr
                 {sortedSteps.map((step, i) => {
                     const excluded = excludedStepIds.has(step.id);
                     const active = !excluded && (!step.isOptional || hasProductFilter);
-                    const stepColor = active ? color : '#D0D0D0';
+                    const stepColor = active ? color : '#CFCAC0';
                     const prevStep = i > 0 ? sortedSteps[i - 1] : null;
                     const clickable = hasProductFilter && onToggleStep;
 
@@ -229,9 +229,9 @@ const StepFlow: React.FC<StepFlowProps> = ({ steps, color, materialLabels, hasPr
                                 <div className="sop-flow-connector">
                                     <div
                                         className={`sop-flow-line ${!active ? 'sop-flow-line--dashed' : ''}`}
-                                        style={{ background: excluded ? '#E8E8E8' : (active ? color : '#D0D0D0') }}
+                                        style={{ background: excluded ? '#E7E4DC' : (active ? color : '#CFCAC0') }}
                                     />
-                                    <ArrowRight size={12} style={{ color: excluded ? '#E8E8E8' : (active ? color : '#D0D0D0') }} />
+                                    <ArrowRight size={12} style={{ color: excluded ? '#E7E4DC' : (active ? color : '#CFCAC0') }} />
                                     {step.inputType && step.inputType !== prevStep?.outputType && !excluded && (
                                         <span className="sop-flow-transition">
                                             {displayFor(materialLabels, step.inputType)}
@@ -244,18 +244,18 @@ const StepFlow: React.FC<StepFlowProps> = ({ steps, color, materialLabels, hasPr
                                 onClick={clickable ? () => onToggleStep(step.id) : undefined}
                                 title={clickable ? (excluded ? 'Click to include this step' : 'Click to exclude this step') : undefined}
                             >
-                                <div className="sop-flow-node-header" style={{ borderColor: excluded ? '#E8E8E8' : stepColor }}>
+                                <div className="sop-flow-node-header" style={{ borderColor: excluded ? '#E7E4DC' : stepColor }}>
                                     <div
                                         className="sop-flow-node-num"
                                         style={{
-                                            background: excluded ? '#E8E8E8' : (active ? stepColor : '#E8E8E8'),
-                                            color: active && !excluded ? '#fff' : '#C0C0C0',
+                                            background: excluded ? '#E7E4DC' : (active ? stepColor : '#E7E4DC'),
+                                            color: active && !excluded ? '#fff' : '#CFCAC0',
                                             textDecoration: excluded ? 'line-through' : undefined,
                                         }}
                                     >
                                         {step.stepOrder}
                                     </div>
-                                    <span className="sop-flow-node-name" style={excluded ? { textDecoration: 'line-through', color: '#C0C0C0' } : undefined}>
+                                    <span className="sop-flow-node-name" style={excluded ? { textDecoration: 'line-through', color: '#CFCAC0' } : undefined}>
                                         {step.name}
                                     </span>
                                     {step.isOptional && !excluded && (
@@ -375,7 +375,7 @@ const StepEditorRow: React.FC<{
             onDrop={dragHandleProps?.onDrop}
         >
             <div className="sop-step-editor-grip" title="Drag to reorder">
-                <GripVertical size={14} style={{ color: '#C0C0C0' }} />
+                <GripVertical size={14} style={{ color: '#CFCAC0' }} />
             </div>
 
             <div className="sop-step-editor-num" style={{ background: color, color: '#fff' }}>
@@ -410,7 +410,7 @@ const StepEditorRow: React.FC<{
                         onChange={v => set('equipmentType', v)}
                     />
                     <div className="sop-step-editor-num-field" title="Step duration (hours)">
-                        <Clock size={11} style={{ color: '#C0C0C0' }} />
+                        <Clock size={11} style={{ color: '#CFCAC0' }} />
                         <input
                             className="sop-edit-input sop-edit-input--sm"
                             type="number"
@@ -420,7 +420,7 @@ const StepEditorRow: React.FC<{
                             min="0"
                             step="0.25"
                         />
-                        <span style={{ fontSize: '10px', color: '#C0C0C0', marginLeft: '2px' }}>h</span>
+                        <span style={{ fontSize: '11px', color: '#CFCAC0', marginLeft: '2px' }}>h</span>
                     </div>
                     <label className="sop-step-optional-toggle">
                         <input
@@ -496,7 +496,7 @@ const StepEditorRow: React.FC<{
                                 onChange={v => set('outputType', v)}
                             />
                             <div className="sop-step-editor-num-field" title="Expected yield %">
-                                <Percent size={11} style={{ color: '#C0C0C0' }} />
+                                <Percent size={11} style={{ color: '#CFCAC0' }} />
                                 <input
                                     className="sop-edit-input sop-edit-input--sm"
                                     type="number"
@@ -509,7 +509,7 @@ const StepEditorRow: React.FC<{
                                 />
                             </div>
                             <div className="sop-step-editor-num-field" title="Hands-on time (hours)">
-                                <User size={11} style={{ color: '#C0C0C0' }} />
+                                <User size={11} style={{ color: '#CFCAC0' }} />
                                 <input
                                     className="sop-edit-input sop-edit-input--sm"
                                     type="number"
@@ -533,7 +533,7 @@ const StepEditorRow: React.FC<{
                         {/* ── Supply requirements ─────────────────────────── */}
                         {supplyItems.length > 0 && (
                             <div style={{ marginTop: '8px' }}>
-                                <span style={{ fontSize: '11px', fontWeight: 600, color: '#959595', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                <span style={{ fontSize: '11px', fontWeight: 600, color: '#9A968B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                     Supplies consumed
                                 </span>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
@@ -571,7 +571,7 @@ const StepEditorRow: React.FC<{
                                                     step="1"
                                                     style={{ width: '60px' }}
                                                 />
-                                                <span style={{ fontSize: '10px', color: '#959595' }}>{item?.unit || req.supplyUnit || 'ea'}</span>
+                                                <span style={{ fontSize: '11px', color: '#9A968B' }}>{item?.unit || req.supplyUnit || 'ea'}</span>
                                                 <select
                                                     value={req.scalingMode}
                                                     onChange={e => {
@@ -581,7 +581,7 @@ const StepEditorRow: React.FC<{
                                                         onChange({ ...step, supplyRequirements: updated });
                                                     }}
                                                     title="Fixed: once per run. Per output: × output count (e.g. cart bodies). Per cycle: × equipment cycles (e.g. rosin bags per press)."
-                                                    style={{ fontSize: '10px', padding: '1px 4px', border: '1px solid #E0E0E0', borderRadius: '4px', color: req.scalingMode !== 'fixed' ? '#1C9EFF' : '#959595', background: 'white', cursor: 'pointer' }}
+                                                    style={{ fontSize: '11px', padding: '1px 4px', border: '1px solid #E7E4DC', borderRadius: 'var(--r-control)', color: req.scalingMode !== 'fixed' ? '#2C6FB5' : '#9A968B', background: 'white', cursor: 'pointer' }}
                                                 >
                                                     <option value="fixed">fixed</option>
                                                     <option value="per_output">per output</option>
@@ -589,7 +589,7 @@ const StepEditorRow: React.FC<{
                                                 </select>
                                                 <button
                                                     type="button"
-                                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#C0C0C0', padding: '2px' }}
+                                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#CFCAC0', padding: '2px' }}
                                                     onClick={() => {
                                                         const updated = step.supplyRequirements.filter((_, i) => i !== ri);
                                                         onChange({ ...step, supplyRequirements: updated });
@@ -703,7 +703,7 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({ template, onSave, onCan
         nameRef.current?.focus();
     }, []);
 
-    const color = PROCESS_COLORS[processType] || '#959595';
+    const color = PROCESS_COLORS[processType] || '#9A968B';
 
     const updateStep = (idx: number, updated: EditableStep) => {
         setSteps(prev => prev.map((s, i) => i === idx ? updated : s));
@@ -897,7 +897,7 @@ const TemplateEditor: React.FC<TemplateEditorProps> = ({ template, onSave, onCan
                                 step="500"
                                 style={{ width: '90px' }}
                             />
-                            <span style={{ fontSize: '11px', color: '#959595' }}>g output min</span>
+                            <span style={{ fontSize: '11px', color: '#9A968B' }}>g output min</span>
                         </div>
                     </div>
                 </div>
@@ -954,7 +954,7 @@ const TemplateCard: React.FC<{
     const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
     const [excludedStepIds, setExcludedStepIds] = useState<Set<string>>(new Set());
 
-    const color = PROCESS_COLORS[template.processType] || '#959595';
+    const color = PROCESS_COLORS[template.processType] || '#9A968B';
     const Icon = PROCESS_ICONS[template.processType] || Wrench;
     const requiredSteps = template.steps.filter(s => !s.isOptional);
     const optionalSteps = template.steps.filter(s => s.isOptional);
@@ -1029,7 +1029,7 @@ const TemplateCard: React.FC<{
                 <ChevronRight
                     size={18}
                     style={{
-                        color: '#C0C0C0',
+                        color: '#CFCAC0',
                         transition: 'transform 0.2s',
                         transform: expanded ? 'rotate(90deg)' : 'none',
                     }}

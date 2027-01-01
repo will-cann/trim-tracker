@@ -7,8 +7,8 @@ import { FinishRunModal } from './FinishRunModal';
 // ── Config ───────────────────────────────────────────────────────────────────
 
 const COLUMNS: { status: string; label: string; color: string; icon: typeof Clock }[] = [
-    { status: 'planned', label: 'Planned', color: '#959595', icon: Clock },
-    { status: 'active', label: 'Active', color: '#1C9EFF', icon: Play },
+    { status: 'planned', label: 'Planned', color: '#9A968B', icon: Clock },
+    { status: 'active', label: 'Active', color: '#2C6FB5', icon: Play },
     { status: 'completed', label: 'Completed', color: '#3BB570', icon: CheckCircle2 },
 ];
 

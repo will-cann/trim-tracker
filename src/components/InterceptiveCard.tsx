@@ -19,7 +19,7 @@ import { X, Loader2, Send } from 'lucide-react';
  * - `onSubmit` is optional; omit to render a read-only card (e.g. a
  *   find_packages result that has no "apply" step).
  * - `submitColor` lets each card type tint its primary button — defaults
- *   to extraction orange (#FA9E52).
+ *   to extraction orange (#C97A2B).
  *
  * The body is a children slot, so each card type owns its own layout:
  * ExtractionRunCard puts a field checklist there; PackagesResultCard
@@ -46,7 +46,7 @@ export interface InterceptiveCardProps {
     onSubmit?: () => void;
     submitLabel?: string;         // default "Submit"
     submitDisabled?: boolean;
-    submitColor?: string;         // default '#FA9E52'
+    submitColor?: string;         // default '#C97A2B'
     errorMessage?: string | null;
 }
 
@@ -61,7 +61,7 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
     onSubmit,
     submitLabel = 'Submit',
     submitDisabled = false,
-    submitColor = '#FA9E52',
+    submitColor = '#C97A2B',
     errorMessage,
 }) => {
     const isSubmitted = status === 'submitted';
@@ -74,8 +74,8 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
     return (
         <div style={{
             background: isSubmitted ? 'rgba(59, 181, 112, 0.04)' : 'white',
-            border: isSubmitted ? '1.5px solid rgba(59, 181, 112, 0.3)' : '1.5px solid #E8E8E8',
-            borderRadius: '12px',
+            border: isSubmitted ? '1.5px solid rgba(59, 181, 112, 0.3)' : '1.5px solid #E7E4DC',
+            borderRadius: 'var(--r-card)',
             overflow: 'hidden',
             transition: 'border-color 0.2s, background 0.2s',
         }}>
@@ -85,18 +85,18 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '10px 14px',
-                borderBottom: '1px solid #F0F0F0',
-                background: isSubmitted ? 'rgba(59, 181, 112, 0.06)' : '#FAFAFA',
+                borderBottom: '1px solid #F6F5F0',
+                background: isSubmitted ? 'rgba(59, 181, 112, 0.06)' : '#FBFAF7',
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                     {headerIcon}
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#2D2D2D' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1C1B18' }}>
                         {effectiveTitle}
                     </span>
                     {subtitle && (
                         <span style={{
                             fontSize: '12px',
-                            color: '#959595',
+                            color: '#9A968B',
                             fontWeight: 500,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -116,7 +116,7 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
                             border: 'none',
                             cursor: 'pointer',
                             padding: '2px',
-                            color: '#C0C0C0',
+                            color: '#CFCAC0',
                             display: 'flex',
                             flexShrink: 0,
                         }}
@@ -137,7 +137,7 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
             {showFooter && (
                 <div style={{
                     padding: '8px 14px 12px',
-                    borderTop: '1px solid #F0F0F0',
+                    borderTop: '1px solid #F6F5F0',
                 }}>
                     <button
                         onClick={onSubmit}
@@ -150,14 +150,14 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
                             justifyContent: 'center',
                             gap: '6px',
                             padding: '8px 16px',
-                            borderRadius: '8px',
+                            borderRadius: 'var(--r-card)',
                             border: 'none',
                             fontFamily: 'inherit',
                             fontSize: '13px',
                             fontWeight: 600,
                             cursor: !submitDisabled && !isSubmitting ? 'pointer' : 'default',
-                            background: !submitDisabled ? submitColor : '#F0F0F0',
-                            color: !submitDisabled ? 'white' : '#C0C0C0',
+                            background: !submitDisabled ? submitColor : '#F6F5F0',
+                            color: !submitDisabled ? 'white' : '#CFCAC0',
                             transition: 'background 0.15s, color 0.15s',
                             opacity: isSubmitting ? 0.7 : 1,
                         }}
@@ -177,7 +177,7 @@ export const InterceptiveCard: React.FC<InterceptiveCardProps> = ({
                     {isError && errorMessage && (
                         <p style={{
                             fontSize: '11px',
-                            color: '#DF5B59',
+                            color: '#C44442',
                             textAlign: 'center',
                             marginTop: '6px',
                             margin: '6px 0 0 0',

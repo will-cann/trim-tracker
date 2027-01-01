@@ -57,7 +57,7 @@ export const PackagesSummary: React.FC<PackagesSummaryProps> = ({ packages }) =>
                 <Stat value={active.count} label="active" />
                 {active.grams > 0 && <Stat value={formatPackageQuantity(active.grams, 'g')} label="active weight" />}
                 {active.each > 0 && <Stat value={formatPackageQuantity(active.each, 'each')} label="active units" />}
-                <Stat value={onHold} label="on hold" color={onHold ? '#B06A1F' : undefined} />
+                <Stat value={onHold} label="on hold" color={onHold ? '#8E4F12' : undefined} />
                 {inTransit > 0 && <Stat value={inTransit} label="in transit" color="#1B5EB5" />}
                 <Stat value={finished} label="finished" muted />
             </div>
@@ -70,14 +70,14 @@ export const PackagesSummary: React.FC<PackagesSummaryProps> = ({ packages }) =>
                     <>
                         {labAwaiting > 0 && (
                             <span className="summary-strip-chip">
-                                <span className="data-table-dot" style={{ background: '#1C9EFF' }} />
+                                <span className="data-table-dot" style={{ background: '#2C6FB5' }} />
                                 <span className="font-semibold tabular-nums">{labAwaiting}</span>
                                 <span className="text-gray-500">awaiting results</span>
                             </span>
                         )}
                         {labFailed > 0 && (
                             <span className="summary-strip-chip">
-                                <span className="data-table-dot" style={{ background: '#DF5B59' }} />
+                                <span className="data-table-dot" style={{ background: '#C44442' }} />
                                 <span className="font-semibold tabular-nums">{labFailed}</span>
                                 <span className="text-gray-500">failed</span>
                             </span>
@@ -106,7 +106,7 @@ const Stat: React.FC<{ value: React.ReactNode; label: string; color?: string; mu
     <span className="summary-strip-stat">
         <span
             className="summary-strip-stat-value tabular-nums"
-            style={color ? { color } : muted ? { color: '#737373' } : undefined}
+            style={color ? { color } : muted ? { color: '#6B685F' } : undefined}
         >
             {typeof value === 'number' ? value.toLocaleString() : value}
         </span>

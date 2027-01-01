@@ -150,7 +150,7 @@ export const SchematicImportModal: React.FC<SchematicImportModalProps> = ({ exis
                                         </td>
                                         <td className="strain-cell-name">
                                             <input type="text" value={d.name} onChange={e => update(i, { name: e.target.value })} className="strain-days-input" style={{ width: 160, textAlign: 'left' }} />
-                                            <div className="text-[10px] text-gray-400 mt-0.5">{d.existingId ? 'updates existing room' : 'new room'}</div>
+                                            <div className="text-[11px] text-gray-400 mt-0.5">{d.existingId ? 'updates existing room' : 'new room'}</div>
                                         </td>
                                         <td className="strain-cell-days">
                                             <select value={d.roomType ?? ''} onChange={e => update(i, { roomType: (e.target.value || null) as Draft['roomType'] })} className="strain-days-input" style={{ width: 84, textAlign: 'left' }}>

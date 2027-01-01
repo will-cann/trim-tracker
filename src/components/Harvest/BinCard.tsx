@@ -102,7 +102,7 @@ export const BinCard: React.FC<BinCardProps> = ({ bin, onUpdate, onSendToTrim, c
                             </h3>
                             <div className="trim-card-subtitle">
                                 <span>{bin.strain}</span>
-                                <span style={{ color: '#959595' }}>{formatWeight(bin.weight)}</span>
+                                <span style={{ color: '#9A968B' }}>{formatWeight(bin.weight)}</span>
                             </div>
                         </div>
                         <TypeChip palette="binStatus" value={bin.status} />
@@ -119,7 +119,7 @@ export const BinCard: React.FC<BinCardProps> = ({ bin, onUpdate, onSendToTrim, c
                     <div className="trim-card-title">
                         <h3 style={{ margin: 0 }}>
                             BIN-{String(bin.binNumber).padStart(3, '0')}
-                            <span style={{ fontWeight: 400, color: '#959595', marginLeft: 8 }}>
+                            <span style={{ fontWeight: 400, color: '#9A968B', marginLeft: 8 }}>
                                 {bin.strain}
                             </span>
                         </h3>
@@ -128,12 +128,12 @@ export const BinCard: React.FC<BinCardProps> = ({ bin, onUpdate, onSendToTrim, c
                                 {formatWeight(bin.weight)}
                             </span>
                             {bin.location && (
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#959595' }}>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#9A968B' }}>
                                     <MapPin size={12} /> {bin.location}
                                 </span>
                             )}
                             {bin.status === 'curing' && (
-                                <span style={{ color: '#959595' }}>Day {curingDays}</span>
+                                <span style={{ color: '#9A968B' }}>Day {curingDays}</span>
                             )}
                             {nextAction && (
                                 <span style={{
@@ -158,7 +158,7 @@ export const BinCard: React.FC<BinCardProps> = ({ bin, onUpdate, onSendToTrim, c
                 <div className="trim-card-body">
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                         {/* Info row */}
-                        <div style={{ display: 'flex', gap: 24, fontSize: '0.813rem', color: '#737373' }}>
+                        <div style={{ display: 'flex', gap: 24, fontSize: '0.813rem', color: '#6B685F' }}>
                             <span>Harvest: {bin.harvestBatchId || '—'}</span>
                             {bin.licenseNumber && <span>License: {bin.licenseNumber}</span>}
                             <span>Bucked: {formatRelativeTime(bin.buckedAt)}</span>

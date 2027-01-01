@@ -23,8 +23,8 @@ export const SupplierOverdueBadge: React.FC<{ vendor: Vendor }> = ({ vendor }) =
                 gap: 4,
                 padding: '2px 8px',
                 borderRadius: 999,
-                background: '#FDECEC',
-                color: '#A8403E',
+                background: '#F8E3E2',
+                color: '#9E3533',
                 border: '1px solid #F5C6C6',
                 fontSize: '0.6875rem',
                 fontWeight: 600,
@@ -36,8 +36,8 @@ export const SupplierOverdueBadge: React.FC<{ vendor: Vendor }> = ({ vendor }) =
                 style={{
                     width: 6,
                     height: 6,
-                    borderRadius: '50%',
-                    background: '#DF5B59',
+                    borderRadius: 'var(--r-pill)',
+                    background: '#C44442',
                     display: 'inline-block',
                 }}
             />

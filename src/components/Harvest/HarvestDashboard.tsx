@@ -58,7 +58,7 @@ const buildHarvestColumns = (
     },
     {
         key: 'batchId', label: 'Batch', sortable: true,
-        render: (h) => <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem', color: '#959595' }}>{h.batchId}</span>,
+        render: (h) => <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: '0.75rem', color: '#9A968B' }}>{h.batchId}</span>,
     },
     {
         key: 'status', label: 'Status', sortable: true, width: 120,
@@ -74,15 +74,15 @@ const buildHarvestColumns = (
     },
     {
         key: 'dryWeight', label: 'Dry Weight', sortable: true, width: 110, align: 'right',
-        render: (h) => <span style={{ fontVariantNumeric: 'tabular-nums', color: h.dryWeight ? '#1A1A1A' : '#C0C0C0' }}>{h.dryWeight ? formatWeight(h.dryWeight) : '—'}</span>,
+        render: (h) => <span style={{ fontVariantNumeric: 'tabular-nums', color: h.dryWeight ? '#1C1B18' : '#CFCAC0' }}>{h.dryWeight ? formatWeight(h.dryWeight) : '—'}</span>,
     },
     {
         key: 'harvestStartDate', label: 'Start', sortable: true, width: 90,
-        render: (h) => <span style={{ color: '#959595' }}>{formatDate(h.harvestStartDate)}</span>,
+        render: (h) => <span style={{ color: '#9A968B' }}>{formatDate(h.harvestStartDate)}</span>,
     },
     {
         key: 'createdAt', label: 'Created', sortable: true, width: 90,
-        render: (h) => <span style={{ color: '#959595' }}>{formatDate(h.createdAt)}</span>,
+        render: (h) => <span style={{ color: '#9A968B' }}>{formatDate(h.createdAt)}</span>,
     },
     {
         key: 'advance', label: '', width: 160, sortable: false,
@@ -101,9 +101,9 @@ const buildHarvestColumns = (
                         gap: 4,
                         padding: '4px 10px',
                         borderRadius: 6,
-                        border: '1px solid #E0E0E0',
+                        border: '1px solid #E7E4DC',
                         background: '#FFFFFF',
-                        color: '#1A1A1A',
+                        color: '#1C1B18',
                         fontSize: '0.75rem',
                         fontWeight: 600,
                         cursor: 'pointer',

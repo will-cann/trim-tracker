@@ -12,10 +12,10 @@ import { PHASE_LABELS, PHASE_ORDER } from '../Cultivation/cultivationSOPAdapter'
 
 const DOMAIN_TABS: { domain: SOPDomain; label: string; color: string; available?: boolean }[] = [
     { domain: 'cultivation', label: 'Cultivation', color: '#3BB570', available: true },
-    { domain: 'extraction', label: 'Extraction', color: '#1C9EFF', available: true },
-    { domain: 'processing', label: 'Processing', color: '#FA9E52' },
-    { domain: 'compliance', label: 'Compliance', color: '#DF5B59' },
-    { domain: 'facility', label: 'Facility', color: '#959595' },
+    { domain: 'extraction', label: 'Extraction', color: '#2C6FB5', available: true },
+    { domain: 'processing', label: 'Processing', color: '#C97A2B' },
+    { domain: 'compliance', label: 'Compliance', color: '#C44442' },
+    { domain: 'facility', label: 'Facility', color: '#9A968B' },
 ];
 
 // ── Component ───────────────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ export function SOPsDashboard() {
                             title={disabled ? 'Coming soon' : undefined}
                         >
                             {tab.label}
-                            {disabled && <span style={{ fontSize: '0.6rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#959595', marginLeft: 4 }}>Soon</span>}
+                            {disabled && <span style={{ fontSize: '11px', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#9A968B', marginLeft: 4 }}>Soon</span>}
                         </button>
                     );
                 })}
@@ -117,7 +117,7 @@ export function SOPsDashboard() {
                 <CenteredSpinner />
             ) : templates.length === 0 ? (
                 <div className="sops-empty">
-                    <BookOpen size={32} color="#C0C0C0" />
+                    <BookOpen size={32} color="#CFCAC0" />
                     <p>Define your {domain.toLowerCase()} workflows as reusable templates. SOPs can auto-generate tasks when launched.</p>
                     <button className="btn-primary" onClick={() => setEditing('new')}>
                         <Plus size={14} /> Create {domain} SOP
@@ -152,7 +152,7 @@ export function SOPsDashboard() {
                                 </button>
                                 {!t.isPreset && (
                                     <button className="btn-ghost" onClick={() => handleDelete(t.id)} title="Delete">
-                                        <Trash2 size={14} color="#DF5B59" />
+                                        <Trash2 size={14} color="#C44442" />
                                     </button>
                                 )}
                             </div>

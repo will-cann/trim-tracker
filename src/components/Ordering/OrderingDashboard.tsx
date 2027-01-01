@@ -243,7 +243,7 @@ export const OrderingDashboard = () => {
                             Match SKUs
                             {unmatchedCount > 0 && (
                                 <span style={{
-                                    marginLeft: 6, fontSize: '0.6875rem', background: '#DC8B47', color: '#fff',
+                                    marginLeft: 6, fontSize: '0.6875rem', background: '#C97A2B', color: '#fff',
                                     borderRadius: 10, padding: '1px 7px', fontWeight: 600,
                                 }}>
                                     {unmatchedCount}
@@ -278,8 +278,8 @@ export const OrderingDashboard = () => {
                         {t.label}
                         {t.count != null && t.count > 0 && (
                             <span style={{
-                                marginLeft: 6, fontSize: '0.6875rem', background: tab === t.key ? '#1A1A1A' : '#E8E8E8',
-                                color: tab === t.key ? '#fff' : '#959595', borderRadius: 10, padding: '1px 7px',
+                                marginLeft: 6, fontSize: '0.6875rem', background: tab === t.key ? '#1C1B18' : '#E7E4DC',
+                                color: tab === t.key ? '#fff' : '#9A968B', borderRadius: 10, padding: '1px 7px',
                             }}>
                                 {t.count}
                             </span>
@@ -368,10 +368,10 @@ export const OrderingDashboard = () => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 12,
-                        background: '#1A1A1A',
+                        background: '#1C1B18',
                         color: '#fff',
                         borderRadius: 10,
-                        boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+                        boxShadow: 'var(--shadow-overlay)',
                         padding: '10px 16px',
                         minWidth: 300,
                         fontSize: '0.8125rem',
@@ -428,10 +428,10 @@ export const OrderingDashboard = () => {
                         display: 'flex',
                         alignItems: 'center',
                         gap: 12,
-                        background: '#1A1A1A',
+                        background: '#1C1B18',
                         color: '#fff',
                         borderRadius: 10,
-                        boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+                        boxShadow: 'var(--shadow-overlay)',
                         padding: '10px 16px',
                         minWidth: 300,
                         fontSize: '0.8125rem',

@@ -12,11 +12,11 @@ export type StatCardVariant =
     | 'neutral';  // rhino/koala — muted / remaining / completed
 
 const VARIANT_STYLES: Record<StatCardVariant, React.CSSProperties> = {
-    flower:  { backgroundColor: 'rgba(59, 181, 112, 0.10)', color: '#1A7A42' },
+    flower:  { backgroundColor: 'rgba(59, 181, 112, 0.10)', color: '#1F5A3A' },
     trim:    { backgroundColor: 'rgba(28, 158, 255, 0.10)', color: '#1B5EB5' },
-    shake:   { backgroundColor: 'rgba(250, 158, 82, 0.12)', color: '#B06A1F' },
-    waste:   { backgroundColor: 'rgba(223, 91, 89, 0.10)', color: '#A8403E' },
-    neutral: { backgroundColor: '#F1F1F1',                 color: '#5C5C5C' },
+    shake:   { backgroundColor: 'rgba(250, 158, 82, 0.12)', color: '#8E4F12' },
+    waste:   { backgroundColor: 'rgba(223, 91, 89, 0.10)', color: '#9E3533' },
+    neutral: { backgroundColor: '#F6F5F0',                 color: '#6B685F' },
 };
 
 interface StatCardProps {

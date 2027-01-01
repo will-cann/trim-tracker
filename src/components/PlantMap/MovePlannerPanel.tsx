@@ -13,8 +13,8 @@ interface MovePlannerPanelProps {
 }
 
 const KIND_META: Record<SuggestionKind, { label: string; icon: React.FC<{ size?: number; className?: string }>; color: string }> = {
-    cull:     { label: 'Remove',   icon: Scissors,   color: '#C53030' },
-    isolate:  { label: 'Isolate',  icon: ShieldAlert, color: '#E0604A' },
+    cull:     { label: 'Remove',   icon: Scissors,   color: '#C44442' },
+    isolate:  { label: 'Isolate',  icon: ShieldAlert, color: '#C44442' },
     relocate: { label: 'Relocate', icon: MoveRight,  color: '#C05621' },
     inspect:  { label: 'Inspect',  icon: Eye,        color: '#B7791F' },
 };

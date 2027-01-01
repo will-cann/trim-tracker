@@ -29,7 +29,7 @@ interface SidebarProps {
  */
 const SHOW_MANIFEST_PICKER = Boolean(import.meta.env.VITE_MANIFEST_DEPLOY_NAME);
 
-const LOG_ISSUE_COLOR = '#D97706';
+const LOG_ISSUE_COLOR = '#C97A2B';
 
 export const Sidebar: React.FC<SidebarProps> = ({
     workspace: suggestedWorkspace,
@@ -81,9 +81,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             title={label}
                         >
                             <span className="relative">
-                                <Icon size={18} color={isActive ? '#3BB570' : '#959595'} />
+                                <Icon size={18} color={isActive ? '#3BB570' : '#9A968B'} />
                                 {view === 'tasks' && taskCount > 0 && (
-                                    <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[9px] font-bold min-w-[16px] h-4 flex items-center justify-center rounded-full px-1">
+                                    <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white text-[11px] font-bold min-w-[16px] h-4 flex items-center justify-center rounded-full px-1">
                                         {taskCount > 99 ? '99+' : taskCount}
                                     </span>
                                 )}
@@ -95,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {!logFirst && quickLog}
                 {SHOW_MANIFEST_PICKER && (
                     <a className="sidebar-rail-btn" href="/manifest" title="Manifest picker">
-                        <ScanBarcode size={18} color="#959595" />
+                        <ScanBarcode size={18} color="#9A968B" />
                         <span className="sidebar-label">Manifest</span>
                     </a>
                 )}
@@ -111,7 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         title="Report a bug"
                         aria-label="Report a bug"
                     >
-                        <Bug size={16} color="#959595" />
+                        <Bug size={16} color="#9A968B" />
                         <span className="sidebar-label">Report</span>
                     </button>
                 )}
@@ -120,7 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => onViewChange('settings')}
                     title="Settings"
                 >
-                    <Settings size={16} color={currentView === 'settings' ? '#3BB570' : '#959595'} />
+                    <Settings size={16} color={currentView === 'settings' ? '#3BB570' : '#9A968B'} />
                     <span className="sidebar-label">Settings</span>
                 </button>
                 {user && (
@@ -142,7 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={logout}
                     title="Logout"
                 >
-                    <LogOut size={18} color="#DF5B59" />
+                    <LogOut size={18} color="#C44442" />
                 </button>
             </div>
         </div>

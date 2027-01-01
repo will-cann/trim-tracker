@@ -10,12 +10,12 @@ import { apiService } from '../../services/apiService';
 // ── Config ───────────────────────────────────────────────────────────────────
 
 const COLUMNS: { status: HarvestStatus; label: string; color: string; icon: typeof Clock }[] = [
-    { status: 'planning', label: 'Planning', color: '#1C9EFF', icon: ClipboardList },  // macaw
+    { status: 'planning', label: 'Planning', color: '#2C6FB5', icon: ClipboardList },  // macaw
     { status: 'cutting', label: 'Cutting', color: '#3BB570', icon: Scissors },          // chameleon
-    { status: 'submitted', label: 'Submitted', color: '#FA9E52', icon: Send },          // lion
-    { status: 'hanging', label: 'Hanging', color: '#FA9E52', icon: Clock },             // lion
+    { status: 'submitted', label: 'Submitted', color: '#C97A2B', icon: Send },          // lion
+    { status: 'hanging', label: 'Hanging', color: '#C97A2B', icon: Clock },             // lion
     { status: 'bucking', label: 'Final Prep', color: '#3BB570', icon: Package },        // chameleon — bucking flower to bins OR packaging frozen for extraction
-    { status: 'completed', label: 'Completed', color: '#959595', icon: CheckCircle2 },  // rhino
+    { status: 'completed', label: 'Completed', color: '#9A968B', icon: CheckCircle2 },  // rhino
 ];
 
 // Map statuses to kanban columns. Frozen harvests skip hanging/bucking
@@ -92,7 +92,7 @@ const HarvestKanbanCard: React.FC<{
                 <div className="kanban-card-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {harvest.strain}
                     {pathway === 'frozen' && (
-                        <Snowflake size={12} style={{ color: '#1C9EFF', flexShrink: 0 }} />
+                        <Snowflake size={12} style={{ color: '#2C6FB5', flexShrink: 0 }} />
                     )}
                 </div>
                 <div className="kanban-card-meta">
@@ -108,17 +108,17 @@ const HarvestKanbanCard: React.FC<{
 
                 {/* Context-dependent info */}
                 {harvest.totalWetWeight > 0 && (
-                    <div style={{ fontSize: '0.688rem', color: '#737373', marginTop: 4 }}>
+                    <div style={{ fontSize: '0.688rem', color: '#6B685F', marginTop: 4 }}>
                         {formatWeight(harvest.totalWetWeight)} wet
                         {harvest.dryWeight ? ` · ${formatWeight(harvest.dryWeight)} dry` : ''}
                     </div>
                 )}
 
                 {col === 'hanging' && (
-                    <div style={{ fontSize: '0.688rem', color: '#FA9E52', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ fontSize: '0.688rem', color: '#C97A2B', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
                         <Clock size={10} /> Day {getDryingDays(harvest)} of ~7
                         {harvest.dryingLocation && (
-                            <span style={{ color: '#959595' }}>
+                            <span style={{ color: '#9A968B' }}>
                                 <MapPin size={10} style={{ marginLeft: 4 }} /> {harvest.dryingLocation}
                             </span>
                         )}
@@ -128,13 +128,13 @@ const HarvestKanbanCard: React.FC<{
                 {col === 'bucking' && binCount > 0 && (
                     <div style={{ fontSize: '0.688rem', marginTop: 4, display: 'flex', gap: 8 }}>
                         <span style={{ color: '#3BB570' }}>{binCount} bins</span>
-                        {curingBins > 0 && <span style={{ color: '#FA9E52' }}>{curingBins} curing</span>}
+                        {curingBins > 0 && <span style={{ color: '#C97A2B' }}>{curingBins} curing</span>}
                         {readyBins > 0 && <span style={{ color: '#3BB570' }}>{readyBins} ready</span>}
                     </div>
                 )}
 
                 {pathway === 'frozen' && col === 'submitted' && (
-                    <div style={{ fontSize: '0.688rem', marginTop: 4, color: '#1C9EFF', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div style={{ fontSize: '0.688rem', marginTop: 4, color: '#2C6FB5', display: 'flex', alignItems: 'center', gap: 4 }}>
                         <Snowflake size={10} />
                         Awaiting package
                     </div>
@@ -146,7 +146,7 @@ const HarvestKanbanCard: React.FC<{
                         <span className="kanban-card-date">{formatDate(harvest.createdAt)}</span>
                     )}
                     {harvest.isOnHold && (
-                        <span style={{ color: '#DF5B59', fontSize: '0.625rem', fontWeight: 600 }}>
+                        <span style={{ color: '#C44442', fontSize: '11px', fontWeight: 600 }}>
                             <AlertTriangle size={10} /> HOLD
                         </span>
                     )}

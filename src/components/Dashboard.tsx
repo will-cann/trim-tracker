@@ -134,11 +134,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {readyBins.length > 0 && (
                 <div style={{
                     display: 'flex', flexDirection: 'column', gap: 8,
-                    padding: '12px 16px', background: '#F0FDF4', borderRadius: 8,
+                    padding: '12px 16px', background: '#E4F3EA', borderRadius: 10,
                     border: '1px solid #BBF7D0', marginBottom: 8,
                 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: '#15803D', letterSpacing: '0.05em' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: '#2E9A5C', letterSpacing: '0.05em' }}>
                             Ready Bins ({readyBins.length})
                         </span>
                     </div>
@@ -150,7 +150,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                 disabled={sendingBin === bin.id}
                                 style={{
                                     display: 'flex', alignItems: 'center', gap: 8,
-                                    padding: '8px 12px', borderRadius: 8, border: '1px solid #D1D5DB',
+                                    padding: '8px 12px', borderRadius: 10, border: '1px solid #CFCAC0',
                                     background: 'white', cursor: 'pointer', flexShrink: 0,
                                     opacity: sendingBin === bin.id ? 0.5 : 1,
                                 }}
@@ -159,7 +159,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                     <span style={{ fontSize: '0.813rem', fontWeight: 600 }}>
                                         BIN-{String(bin.binNumber).padStart(3, '0')}
                                     </span>
-                                    <span style={{ fontSize: '0.688rem', color: '#6B7280' }}>
+                                    <span style={{ fontSize: '0.688rem', color: '#6B685F' }}>
                                         {bin.strain} · {bin.weight ? `${bin.weight}g` : '—'}
                                     </span>
                                 </div>

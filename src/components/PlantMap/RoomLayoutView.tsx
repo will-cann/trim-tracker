@@ -677,7 +677,7 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
                                     <>
                                         <span className="room-map-legend-item"><i style={{ background: '#3BB570' }} /> 100</span>
                                         <span className="room-map-legend-item"><i style={{ background: '#F0BF00' }} /> 68–99</span>
-                                        <span className="room-map-legend-item"><i style={{ background: '#DF5B59' }} /> ≤67</span>
+                                        <span className="room-map-legend-item"><i style={{ background: '#C44442' }} /> ≤67</span>
                                     </>
                                 )}
                             </div>
@@ -976,7 +976,7 @@ const TablePanel: React.FC<{
                         {active.map(e => (
                             <li key={e.id} className="text-xs text-gray-800">
                                 <div className="flex items-center gap-2">
-                                    <span className="room-map-event-sev" style={{ background: e.severity >= 4 ? '#C53030' : e.severity >= 2 ? '#E0604A' : '#F0BF00' }}>{e.rotScore ?? e.severity}</span>
+                                    <span className="room-map-event-sev" style={{ background: e.severity >= 4 ? '#C44442' : e.severity >= 2 ? '#C44442' : '#F0BF00' }}>{e.rotScore ?? e.severity}</span>
                                     {e.contaminant === 'botrytis' && e.rotScore != null ? `Bud rot ${e.rotScore} · ${rotScoreLabel(e.rotScore)}` : contaminantLabel(e.contaminant)}
                                     <span className="text-gray-400">{e.observedAt.slice(0, 10)}</span>
                                 </div>
@@ -1066,7 +1066,7 @@ const PlantPanel: React.FC<{
                     <ul className="space-y-1">
                         {p.activeIssues.map(i => (
                             <li key={i.contaminant} className="text-xs text-gray-800 flex items-center gap-2">
-                                <span className="room-map-event-sev" style={{ background: i.severity >= 4 ? '#C53030' : '#E0604A' }}>{i.severity}</span>
+                                <span className="room-map-event-sev" style={{ background: i.severity >= 4 ? '#C44442' : '#C44442' }}>{i.severity}</span>
                                 {contaminantLabel(i.contaminant)}
                                 <span className="text-gray-400">{i.observedAt.slice(0, 10)}</span>
                             </li>

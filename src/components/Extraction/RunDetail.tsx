@@ -135,7 +135,7 @@ const WeightCheckInInput: React.FC<{
 
     return (
         <div className={`run-step-checkin ${filled ? 'run-step-checkin--filled' : 'run-step-checkin--missing'}`}>
-            <Scale size={12} style={{ color: filled ? '#3BB570' : '#FA9E52' }} />
+            <Scale size={12} style={{ color: filled ? '#3BB570' : '#C97A2B' }} />
             <input
                 type="number"
                 className="field-input run-step-checkin-input"

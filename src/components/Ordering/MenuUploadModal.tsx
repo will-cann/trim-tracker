@@ -417,7 +417,7 @@ export const MenuUploadModal: React.FC<Props> = ({
                             {fileStatuses.filter(f => f.status === 'done').map((fs, idx) => (
                                 <span key={idx}>
                                     {fs.name}: {fs.productCount}
-                                    {fs.detectedVendor && <em style={{ color: '#959595' }}> → {fs.detectedVendor}</em>}
+                                    {fs.detectedVendor && <em style={{ color: '#9A968B' }}> → {fs.detectedVendor}</em>}
                                 </span>
                             ))}
                             {fileStatuses.some(f => f.status === 'error') && (
@@ -445,7 +445,7 @@ export const MenuUploadModal: React.FC<Props> = ({
                         const groupProducts = vendorGroups[groupKey];
                         const groupSelectedCount = groupProducts.filter(p => p._selected).length;
                         return (
-                            <div key={groupKey} style={{ marginTop: 16, border: '1px solid #E8E8E8', borderRadius: 8, padding: 12 }}>
+                            <div key={groupKey} style={{ marginTop: 16, border: '1px solid #E7E4DC', borderRadius: 10, padding: 12 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                                     <input
                                         className="field-input"
@@ -454,7 +454,7 @@ export const MenuUploadModal: React.FC<Props> = ({
                                         placeholder="Vendor name"
                                         style={{ flex: 1, fontWeight: 600 }}
                                     />
-                                    <span style={{ fontSize: '0.75rem', color: '#959595', whiteSpace: 'nowrap' }}>
+                                    <span style={{ fontSize: '0.75rem', color: '#9A968B', whiteSpace: 'nowrap' }}>
                                         {groupSelectedCount}/{groupProducts.length} selected
                                     </span>
                                     <button

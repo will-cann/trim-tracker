@@ -13,10 +13,10 @@ import { buildExtractionSchedule } from './extractionScheduleAdapter';
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof Clock }> = {
-    planned: { label: 'Planned', color: '#959595', icon: Clock },
-    active: { label: 'Active', color: '#1C9EFF', icon: Play },
+    planned: { label: 'Planned', color: '#9A968B', icon: Clock },
+    active: { label: 'Active', color: '#2C6FB5', icon: Play },
     completed: { label: 'Completed', color: '#3BB570', icon: CheckCircle2 },
-    cancelled: { label: 'Cancelled', color: '#DF5B59', icon: XCircle },
+    cancelled: { label: 'Cancelled', color: '#C44442', icon: XCircle },
 };
 
 const MATERIAL_LABELS: Record<string, string> = {
@@ -105,7 +105,7 @@ const RunCard: React.FC<{
                     <ChevronRight
                         size={16}
                         style={{
-                            color: '#C0C0C0',
+                            color: '#CFCAC0',
                             transition: 'transform 0.2s',
                             transform: expanded ? 'rotate(90deg)' : 'none',
                         }}

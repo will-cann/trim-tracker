@@ -20,7 +20,7 @@
   font-size: clamp(1.625rem, 7cqi, 2.125rem);
   line-height: 1.14;
   letter-spacing: -.03em;
-  font-weight: 900;
+  font-weight: 800;
   text-wrap: balance;
   /* "performance" is wider than the column beside the rail under Safari page zoom. */
   overflow-wrap: anywhere;

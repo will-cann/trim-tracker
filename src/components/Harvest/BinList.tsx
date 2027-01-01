@@ -16,7 +16,7 @@ export const BinList: React.FC<BinListProps> = ({
     if (bins.length === 0) {
         return (
             <div style={{
-                textAlign: 'center', padding: '16px 0', color: '#C0C0C0',
+                textAlign: 'center', padding: '16px 0', color: '#CFCAC0',
                 fontSize: '0.813rem',
             }}>
                 {emptyMessage || 'No bins'}

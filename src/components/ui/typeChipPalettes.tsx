@@ -1,4 +1,5 @@
 import React from 'react';
+import { TONES } from './tones';
 import {
     Leaf, Flame, Candy, Droplets, Wind, Sparkles, FlaskConical, Package as PackageIcon,
     Scissors, Snowflake, Zap, Cigarette,
@@ -15,27 +16,29 @@ export interface TypeChipStyle {
     label: string;
 }
 
-// ── Brand tint pairs ─────────────────────────────────────────────────────────
-// bg = light tint on white, color = darker brand variant for AA contrast at 11px.
-// All derived from animal palette: Chameleon/Macaw/Lion/Cardinal/Rhino.
+// ── Tint pairs ───────────────────────────────────────────────────────────────
+// Every chip is one of the six tones in `tones.ts`; the four hues mean status,
+// product kinds that used to carry their own hue (pink, lavender, teal) sit on
+// the accent tint and are told apart by their icon.
 const TINT = {
-    chameleon: { bg: '#E8F8EE', color: '#1A7A42' },
-    macaw:     { bg: '#E8F0FE', color: '#1B5EB5' },
-    lion:      { bg: '#FFF3E8', color: '#B06A1F' },
-    cardinal:  { bg: '#FDECEC', color: '#A8403E' },
-    rhino:     { bg: '#F1F1F1', color: '#5C5C5C' },
-    panther:   { bg: '#F1F1F1', color: '#1A1A1A' },
+    chameleon: TONES.good,
+    macaw:     TONES.info,
+    lion:      TONES.warn,
+    cardinal:  TONES.bad,
+    rhino:     TONES.neutral,
+    panther:   { bg: TONES.neutral.bg, color: '#1C1B18' },
+    accent:    TONES.accent,
 } as const;
 
 /** Palette: vendor product categories (ordering module). */
 const PRODUCT_CATEGORY: Record<string, TypeChipStyle> = {
     flower:      { ...TINT.chameleon, icon: <Leaf size={11} />,        label: 'Flower' },
     'pre-roll':  { ...TINT.lion,      icon: <Flame size={11} />,       label: 'Pre-Roll' },
-    edible:      { bg: '#FCE8F0', color: '#A8305C', icon: <Candy size={11} />, label: 'Edible' },
-    concentrate: { bg: '#FEF3E2', color: '#8B5E14', icon: <Droplets size={11} />,    label: 'Concentrate' },
+    edible:      { ...TINT.accent, icon: <Candy size={11} />, label: 'Edible' },
+    concentrate: { ...TINT.lion, icon: <Droplets size={11} />,    label: 'Concentrate' },
     vape:        { ...TINT.macaw,     icon: <Wind size={11} />,        label: 'Vape' },
-    topical:     { bg: '#F0E8FE', color: '#6B3FA0', icon: <Sparkles size={11} />,    label: 'Topical' },
-    tincture:    { bg: '#E8FEFA', color: '#167A6F', icon: <FlaskConical size={11} />, label: 'Tincture' },
+    topical:     { ...TINT.accent, icon: <Sparkles size={11} />,    label: 'Topical' },
+    tincture:    { ...TINT.accent, icon: <FlaskConical size={11} />, label: 'Tincture' },
     accessory:   { ...TINT.panther,   icon: <PackageIcon size={11} />, label: 'Accessory' },
 };
 
@@ -44,17 +47,17 @@ const PACKAGE_TYPE: Record<string, TypeChipStyle> = {
     flower:       { ...TINT.chameleon, icon: <Leaf size={11} />,       label: 'Flower' },
     trim:         { ...TINT.macaw,     icon: <Scissors size={11} />,   label: 'Trim' },
     shake:        { ...TINT.lion,      icon: <Sparkles size={11} />,   label: 'Shake' },
-    fresh_frozen: { bg: '#E8F4F8', color: '#0E6A8A', icon: <Snowflake size={11} />,  label: 'Fresh Frozen' },
-    bubble_hash:  { bg: '#FEF3E2', color: '#8B5E14', icon: <Droplets size={11} />,   label: 'Bubble Hash' },
-    rosin:        { bg: '#FFF8E7', color: '#9A7014', icon: <Flame size={11} />,      label: 'Rosin' },
-    live_rosin:   { bg: '#FFF8E7', color: '#9A7014', icon: <Flame size={11} />,      label: 'Live Rosin' },
-    live_resin:   { bg: '#E8FEFA', color: '#167A6F', icon: <Droplets size={11} />,   label: 'Live Resin' },
-    distillate:   { bg: '#E8FEFA', color: '#167A6F', icon: <FlaskConical size={11} />, label: 'Distillate' },
-    cart:         { bg: '#F0E8FE', color: '#6B3FA0', icon: <Wind size={11} />,       label: 'Cart' },
-    vape:         { bg: '#F0E8FE', color: '#6B3FA0', icon: <Wind size={11} />,       label: 'Vape' },
-    rosin_cart:   { bg: '#F0E8FE', color: '#6B3FA0', icon: <Zap size={11} />,        label: 'Rosin Cart' },
-    preroll:         { bg: '#ECFDF5', color: '#047857', icon: <Cigarette size={11} />, label: 'Pre-Roll' },
-    preroll_infused: { bg: '#FDF2F8', color: '#9D174D', icon: <Cigarette size={11} />, label: 'Infused Pre-Roll' },
+    fresh_frozen: { ...TINT.macaw, icon: <Snowflake size={11} />,  label: 'Fresh Frozen' },
+    bubble_hash:  { ...TINT.lion, icon: <Droplets size={11} />,   label: 'Bubble Hash' },
+    rosin:        { ...TINT.lion, icon: <Flame size={11} />,      label: 'Rosin' },
+    live_rosin:   { ...TINT.lion, icon: <Flame size={11} />,      label: 'Live Rosin' },
+    live_resin:   { ...TINT.accent, icon: <Droplets size={11} />,   label: 'Live Resin' },
+    distillate:   { ...TINT.accent, icon: <FlaskConical size={11} />, label: 'Distillate' },
+    cart:         { ...TINT.accent, icon: <Wind size={11} />,       label: 'Cart' },
+    vape:         { ...TINT.accent, icon: <Wind size={11} />,       label: 'Vape' },
+    rosin_cart:   { ...TINT.accent, icon: <Zap size={11} />,        label: 'Rosin Cart' },
+    preroll:         { ...TINT.chameleon, icon: <Cigarette size={11} />, label: 'Pre-Roll' },
+    preroll_infused: { ...TINT.accent,    icon: <Cigarette size={11} />, label: 'Infused Pre-Roll' },
 };
 
 /** Palette: harvest lifecycle stages. */

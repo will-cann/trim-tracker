@@ -158,11 +158,11 @@ export const SkuMatcherModal: React.FC<Props> = ({
 
     const confidenceColor = (c: number): string => {
         if (c >= 0.85) return '#3BB570';
-        if (c >= 0.6) return '#DC8B47';
-        return '#C84545';
+        if (c >= 0.6) return '#C97A2B';
+        return '#C44442';
     };
 
-    const cellStyle: React.CSSProperties = { padding: '8px 10px', fontSize: '0.8125rem', borderBottom: '1px solid #F0F0F0', verticalAlign: 'middle' };
+    const cellStyle: React.CSSProperties = { padding: '8px 10px', fontSize: '0.8125rem', borderBottom: '1px solid #F6F5F0', verticalAlign: 'middle' };
 
     const aiResultCount = Object.keys(decisions).length;
     const isRunning = progress.status === 'running';
@@ -172,7 +172,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
             title={
                 <span>
                     Match POS SKUs to Vendor Products
-                    <span style={{ display: 'block', fontSize: '0.75rem', color: '#959595', fontWeight: 400 }}>
+                    <span style={{ display: 'block', fontSize: '0.75rem', color: '#9A968B', fontWeight: 400 }}>
                         {unmatched.length} unmatched · {acceptedAliases.length} ready to save
                         {isRunning && ` · matching ${progress.completed}/${progress.total}`}
                     </span>
@@ -191,7 +191,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
                 </>
             }
         >
-            <div style={{ padding: '0 0 12px', borderBottom: '1px solid #F0F0F0', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ padding: '0 0 12px', borderBottom: '1px solid #F6F5F0', marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 {isRunning ? (
                     <button className="btn-cancel" onClick={onCancelMatching}>
                         <Square size={14} style={{ marginRight: 4 }} />
@@ -214,7 +214,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
                     </button>
                 )}
                 {error && (
-                    <span style={{ color: '#C84545', fontSize: '0.8125rem', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ color: '#C44442', fontSize: '0.8125rem', display: 'flex', alignItems: 'center', gap: 4 }}>
                         <AlertCircle size={14} /> {error}
                     </span>
                 )}
@@ -222,15 +222,15 @@ export const SkuMatcherModal: React.FC<Props> = ({
 
             <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
                 {loading ? (
-                    <div style={{ textAlign: 'center', padding: 40, color: '#959595' }}>Loading unmatched SKUs...</div>
+                    <div style={{ textAlign: 'center', padding: 40, color: '#9A968B' }}>Loading unmatched SKUs...</div>
                 ) : unmatched.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: 40, color: '#959595' }}>
+                    <div style={{ textAlign: 'center', padding: 40, color: '#9A968B' }}>
                         All POS SKUs are matched. Import sales data to find new ones.
                     </div>
                 ) : (
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
-                            <tr style={{ background: '#FAFAFA', borderBottom: '2px solid #E8E8E8' }}>
+                            <tr style={{ background: '#FBFAF7', borderBottom: '2px solid #E7E4DC' }}>
                                 <th style={{ ...cellStyle, fontWeight: 600, textAlign: 'left' }}>POS SKU / Product</th>
                                 <th style={{ ...cellStyle, fontWeight: 600, textAlign: 'right', width: 80 }}>60d Units</th>
                                 <th style={{ ...cellStyle, fontWeight: 600, textAlign: 'left', width: 360 }}>Match to Vendor Product</th>
@@ -248,15 +248,15 @@ export const SkuMatcherModal: React.FC<Props> = ({
                                 const isProcessing = isRunning && !decision && idx === progress.completed;
                                 return (
                                     <tr key={u.sku} style={{
-                                        background: isAccepted ? '#F0FDF4' : isRejected ? '#FAFAFA' : isProcessing ? '#FFFBF0' : '#fff',
+                                        background: isAccepted ? '#E4F3EA' : isRejected ? '#FBFAF7' : isProcessing ? '#FFFBF0' : '#fff',
                                         opacity: isRejected ? 0.5 : isWaiting ? 0.4 : 1,
                                     }}>
                                         <td style={cellStyle}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                {isProcessing && <Loader2 size={12} color="#DC8B47" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />}
+                                                {isProcessing && <Loader2 size={12} color="#C97A2B" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />}
                                                 <div>
-                                                    <div style={{ fontWeight: 500 }}>{u.productName || <span style={{ color: '#959595' }}>(no name)</span>}</div>
-                                                    <div style={{ fontSize: '0.6875rem', color: '#959595', fontVariantNumeric: 'tabular-nums' }}>{u.sku}</div>
+                                                    <div style={{ fontWeight: 500 }}>{u.productName || <span style={{ color: '#9A968B' }}>(no name)</span>}</div>
+                                                    <div style={{ fontSize: '0.6875rem', color: '#9A968B', fontVariantNumeric: 'tabular-nums' }}>{u.sku}</div>
                                                 </div>
                                             </div>
                                         </td>
@@ -280,7 +280,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
                                                 })}
                                             </select>
                                             {decision?.reasoning && (
-                                                <div style={{ fontSize: '0.6875rem', color: '#959595', marginTop: 2 }}>
+                                                <div style={{ fontSize: '0.6875rem', color: '#9A968B', marginTop: 2 }}>
                                                     {decision.reasoning}
                                                 </div>
                                             )}
@@ -303,7 +303,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
                                                     onClick={() => setMatch(u.sku, decision?.vendorProductId || null)}
                                                     disabled={!decision?.vendorProductId || isAccepted}
                                                     title="Accept"
-                                                    style={{ color: isAccepted ? '#3BB570' : '#959595' }}
+                                                    style={{ color: isAccepted ? '#3BB570' : '#9A968B' }}
                                                 >
                                                     <Check size={14} />
                                                 </button>
@@ -311,7 +311,7 @@ export const SkuMatcherModal: React.FC<Props> = ({
                                                     className="icon-btn"
                                                     onClick={() => setMatch(u.sku, null)}
                                                     title="Reject"
-                                                    style={{ color: isRejected ? '#C84545' : '#959595' }}
+                                                    style={{ color: isRejected ? '#C44442' : '#9A968B' }}
                                                 >
                                                     <X size={14} />
                                                 </button>

@@ -8,11 +8,11 @@ interface DonutChartProps {
 
 const COLORS = {
     flower: '#3BB570', // chameleon
-    shake: '#FA9E52',  // lion
-    trim: '#1C9EFF',   // macaw
-    waste: '#DF5B59',  // cardinal
-    remaining: '#E0E0E0',
-    empty: '#E0E0E0'   // Grey for empty state
+    shake: '#C97A2B',  // lion
+    trim: '#2C6FB5',   // macaw
+    waste: '#C44442',  // cardinal
+    remaining: '#E7E4DC',
+    empty: '#E7E4DC'   // Grey for empty state
 };
 
 export const DonutChart: React.FC<DonutChartProps & { showLegend?: boolean; height?: number }> = ({
@@ -53,7 +53,7 @@ export const DonutChart: React.FC<DonutChartProps & { showLegend?: boolean; heig
                         <Label
                             value={`${percentComplete}%`}
                             position="center"
-                            fill="#374151"
+                            fill="#1C1B18"
                             style={{
                                 fontSize: '1.2rem',
                                 fontWeight: 'bold',

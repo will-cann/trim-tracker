@@ -144,7 +144,7 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                             gap: '8px',
                             background: 'var(--card-bg)',
                             border: '1px solid var(--border-color)',
-                            borderRadius: '12px',
+                            borderRadius: 'var(--r-card)',
                             padding: '10px',
                         }}>
                             {trimmableHarvests.map(h => {
@@ -170,7 +170,7 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                                 const statusColor: Record<string, string> = {
                                     ready: 'var(--color-chameleon)',
                                     drying: 'var(--color-lion)',
-                                    active: 'var(--color-dolphin, #3b82f6)',
+                                    active: 'var(--color-dolphin, #2C6FB5)',
                                     submitted: 'var(--detail-text-light)',
                                     planning: 'var(--color-dolphin)',
                                 };
@@ -186,7 +186,7 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                                             justifyContent: 'space-between',
                                             alignItems: 'center',
                                             padding: '12px 14px',
-                                            borderRadius: '10px',
+                                            borderRadius: 'var(--r-card)',
                                             border: isSelected
                                                 ? '2px solid var(--color-chameleon)'
                                                 : isReady
@@ -218,12 +218,12 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                                                     {h.batchId}
                                                 </span>
                                                 <span style={{
-                                                    fontSize: '10px',
+                                                    fontSize: '11px',
                                                     fontWeight: 600,
                                                     textTransform: 'uppercase',
                                                     letterSpacing: '0.04em',
                                                     padding: '2px 6px',
-                                                    borderRadius: '4px',
+                                                    borderRadius: 'var(--r-control)',
                                                     background: `${statusColor[h.status] ?? 'var(--color-dolphin)'}20`,
                                                     color: statusColor[h.status] ?? 'var(--detail-text)',
                                                 }}>
@@ -260,8 +260,8 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                                             </div>
                                             {(isDrying || isReady) && moistureLossG > 0 && (
                                                 <div style={{
-                                                    fontSize: '10px',
-                                                    color: 'var(--color-dolphin, #3b82f6)',
+                                                    fontSize: '11px',
+                                                    color: 'var(--color-dolphin, #2C6FB5)',
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     justifyContent: 'flex-end',
@@ -284,7 +284,7 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                         <div style={{
                             marginTop: '8px',
                             padding: '10px 12px',
-                            borderRadius: '8px',
+                            borderRadius: 'var(--r-card)',
                             background: 'var(--detail-bg)',
                             fontSize: '12px',
                             color: 'var(--detail-text)',
@@ -303,7 +303,7 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
                     gap: '16px',
                     background: 'var(--card-bg)',
                     border: '1px solid var(--border-color)',
-                    borderRadius: '12px',
+                    borderRadius: 'var(--r-card)',
                     padding: '16px',
                 }}>
                     <div className="field">

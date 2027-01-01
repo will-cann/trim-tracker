@@ -23,17 +23,17 @@ const ROLE_LABELS: Record<TeamRole, string> = {
 };
 
 const ROLE_BADGE: Record<TeamRole, { bg: string; color: string; border: string }> = {
-    admin: { bg: 'bg-[#3BB570]/8', color: 'text-[#2a8a54]', border: 'border-[#3BB570]/15' },
-    director: { bg: 'bg-[#1C9EFF]/8', color: 'text-[#1680d0]', border: 'border-[#1C9EFF]/15' },
-    department_manager: { bg: 'bg-[#FA9E52]/8', color: 'text-[#c07428]', border: 'border-[#FA9E52]/15' },
-    technician: { bg: 'bg-[#959595]/8', color: 'text-[#6b6b6b]', border: 'border-[#959595]/12' },
+    admin: { bg: 'bg-[#3BB570]/8', color: 'text-[#2E9A5C]', border: 'border-[#3BB570]/15' },
+    director: { bg: 'bg-[#2C6FB5]/8', color: 'text-[#1680d0]', border: 'border-[#2C6FB5]/15' },
+    department_manager: { bg: 'bg-[#C97A2B]/8', color: 'text-[#C97A2B]', border: 'border-[#C97A2B]/15' },
+    technician: { bg: 'bg-[#9A968B]/8', color: 'text-[#6B685F]', border: 'border-[#9A968B]/12' },
 };
 
 const ROLE_DOTS: Record<TeamRole, string> = {
     admin: 'bg-[#3BB570]',
-    director: 'bg-[#1C9EFF]',
-    department_manager: 'bg-[#FA9E52]',
-    technician: 'bg-[#959595]',
+    director: 'bg-[#2C6FB5]',
+    department_manager: 'bg-[#C97A2B]',
+    technician: 'bg-[#9A968B]',
 };
 
 const DEPARTMENT_LABELS: Record<Department, string> = {
@@ -119,7 +119,7 @@ const InlineTextCell = ({
             {value ? (
                 <span className="text-sm text-gray-700 group-hover/cell:text-gray-900 transition-colors">{value}</span>
             ) : (
-                <span className="text-sm text-[#C0C0C0] italic group-hover/cell:text-[#959595] transition-colors">{placeholder}</span>
+                <span className="text-sm text-[#CFCAC0] italic group-hover/cell:text-[#9A968B] transition-colors">{placeholder}</span>
             )}
         </button>
     );
@@ -180,7 +180,7 @@ const InlineDeptCell = ({
     const [open, setOpen] = useState(false);
 
     if (!showDepartments(role)) {
-        return <span className="text-xs text-[#C0C0C0] italic">All</span>;
+        return <span className="text-xs text-[#CFCAC0] italic">All</span>;
     }
 
     const toggle = (dept: Department) => {
@@ -194,10 +194,10 @@ const InlineDeptCell = ({
         <div className="relative">
             <button onClick={() => setOpen(!open)} className="flex flex-wrap gap-1 items-center min-h-[28px]">
                 {departments.length === 0 ? (
-                    <span className="text-xs text-[#C0C0C0] italic">Assign depts</span>
+                    <span className="text-xs text-[#CFCAC0] italic">Assign depts</span>
                 ) : (
                     departments.map(d => (
-                        <span key={d} className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#F1F1F1] text-[#6b6b6b]">
+                        <span key={d} className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#F6F5F0] text-[#6B685F]">
                             {DEPARTMENT_LABELS[d]}
                         </span>
                     ))
@@ -213,7 +213,7 @@ const InlineDeptCell = ({
                                 <button
                                     key={dept}
                                     onClick={() => toggle(dept)}
-                                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${selected ? 'text-[#2a8a54] font-medium' : 'text-gray-700'}`}
+                                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${selected ? 'text-[#2E9A5C] font-medium' : 'text-gray-700'}`}
                                 >
                                     <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${selected ? 'bg-[#3BB570] border-[#3BB570]' : 'border-gray-300'}`}>
                                         {selected && <Check size={10} className="text-white" />}
@@ -274,11 +274,11 @@ const InlineLicenseScopeCell = ({
     };
 
     const summary = all
-        ? <span className="text-xs text-[#959595]">All licences</span>
+        ? <span className="text-xs text-[#9A968B]">All licences</span>
         : scope.length === 0
-            ? <span className="text-xs text-[#DF5B59]">No licences</span>
+            ? <span className="text-xs text-[#C44442]">No licences</span>
             : scope.map(n => (
-                <span key={n} className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#1C9EFF]/8 text-[#1680d0] max-w-[120px] truncate" title={n}>
+                <span key={n} className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#2C6FB5]/8 text-[#1680d0] max-w-[120px] truncate" title={n}>
                     {labelFor(n)}
                 </span>
             ));
@@ -299,7 +299,7 @@ const InlineLicenseScopeCell = ({
                         <button
                             type="button"
                             onClick={() => { onSave(null); setOpen(false); }}
-                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${all ? 'text-[#2a8a54] font-medium' : 'text-gray-700'}`}
+                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${all ? 'text-[#2E9A5C] font-medium' : 'text-gray-700'}`}
                         >
                             <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${all ? 'bg-[#3BB570] border-[#3BB570]' : 'border-gray-300'}`}>
                                 {all && <Check size={10} className="text-white" />}
@@ -314,13 +314,13 @@ const InlineLicenseScopeCell = ({
                                     key={l.id}
                                     type="button"
                                     onClick={() => toggle(l.licenseNumber)}
-                                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${selected ? 'text-[#2a8a54] font-medium' : 'text-gray-700'}`}
+                                    className={`w-full flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-gray-50 ${selected ? 'text-[#2E9A5C] font-medium' : 'text-gray-700'}`}
                                 >
                                     <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${selected ? 'bg-[#3BB570] border-[#3BB570]' : 'border-gray-300'}`}>
                                         {selected && <Check size={10} className="text-white" />}
                                     </span>
                                     <span className="truncate">{l.label || l.licenseNumber}</span>
-                                    {l.label && <span className="ml-auto text-[10px] text-gray-400 font-mono">{l.licenseNumber.slice(-6)}</span>}
+                                    {l.label && <span className="ml-auto text-[11px] text-gray-400 font-mono">{l.licenseNumber.slice(-6)}</span>}
                                 </button>
                             );
                         })}
@@ -382,7 +382,7 @@ const SeatChangeModal = ({ change, seatPriceCents, busy, error, onConfirm, onClo
                                 <dd className="text-right text-gray-800">{formatSeatPrice(preview.nextInvoiceCents)}</dd>
                             </dl>
                         ) : (
-                            <p className="text-sm text-[#2a8a54] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5">
+                            <p className="text-sm text-[#2E9A5C] bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5">
                                 You already pay for an unassigned seat, so this costs nothing extra.
                             </p>
                         )}
@@ -396,7 +396,7 @@ const SeatChangeModal = ({ change, seatPriceCents, busy, error, onConfirm, onClo
                         <p className="text-xs text-gray-500">The paid seat stays on the subscription until the end of the billing period and can be given to someone else.</p>
                     </>
                 )}
-                {error && <p className="text-sm text-[#DF5B59] bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">{error}</p>}
+                {error && <p className="text-sm text-[#C44442] bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">{error}</p>}
             </div>
         </Modal>
     );
@@ -470,27 +470,27 @@ const MemberRow = ({
 
     const inviteStatusBadge = () => {
         if (inviteError) {
-            return <span className="text-xs text-[#DF5B59]">{inviteError}</span>;
+            return <span className="text-xs text-[#C44442]">{inviteError}</span>;
         }
         switch (profile.inviteStatus) {
             case 'pending':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#c07428]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#FA9E52]" />
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#C97A2B]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#C97A2B]" />
                         Pending{profile.invitedAt && <span className="text-gray-400">&middot; {formatRelativeTime(profile.invitedAt)}</span>}
                     </span>
                 );
             case 'accepted':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#2a8a54]">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-[#2E9A5C]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#3BB570]" />
                         Accepted
                     </span>
                 );
             default:
                 return profile.email
-                    ? <span className="text-xs text-[#C0C0C0]">Not invited</span>
-                    : <span className="text-xs text-[#C0C0C0]">&mdash;</span>;
+                    ? <span className="text-xs text-[#CFCAC0]">Not invited</span>
+                    : <span className="text-xs text-[#CFCAC0]">&mdash;</span>;
         }
     };
 
@@ -578,7 +578,7 @@ const MemberRow = ({
                             disabled={!profile.email || inviting}
                             title={inviteError || (!profile.email ? 'Add an email to send invite' : profile.inviteStatus === 'pending' ? 'Resend invite' : 'Send invite')}
                             className={`p-1.5 rounded-md transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
-                                inviteError ? 'text-[#DF5B59] bg-red-50' : inviting ? 'text-blue-400 animate-pulse' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'
+                                inviteError ? 'text-[#C44442] bg-red-50' : inviting ? 'text-blue-400 animate-pulse' : 'text-gray-400 hover:text-blue-600 hover:bg-blue-50'
                             }`}
                         >
                             <Send size={14} />
@@ -702,13 +702,13 @@ const MetrcAccessCell = ({ profile, permissions }: { profile: TrimmerProfile; pe
                     onChange={() => onSeatToggle(profile, !(seated || requested))}
                 />
                 {seated ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2a8a54]" title={profile.metrcSeatGrantedAt ? `Seat since ${formatDate(profile.metrcSeatGrantedAt)}` : undefined}>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E9A5C]" title={profile.metrcSeatGrantedAt ? `Seat since ${formatDate(profile.metrcSeatGrantedAt)}` : undefined}>
                         <ShieldCheck size={12} /> Metrc Writer <span className="font-normal text-gray-400">{formatSeatPrice(seatPriceCents)}/mo</span>
                     </span>
                 ) : requested ? (
-                    <span className="text-[11px] font-medium text-[#c07428]" title="The seat is assigned, and billed, once they accept their invite">Writer on sign-in</span>
+                    <span className="text-[11px] font-medium text-[#C97A2B]" title="The seat is assigned, and billed, once they accept their invite">Writer on sign-in</span>
                 ) : (
-                    <span className="text-[11px] text-[#959595]" title="Reading the Metrc mirror, tasks and floor work cost nothing">
+                    <span className="text-[11px] text-[#9A968B]" title="Reading the Metrc mirror, tasks and floor work cost nothing">
                         {role === 'technician' ? 'Floor / task user · Free' : 'Read-only · Free'}
                     </span>
                 )}
@@ -721,7 +721,7 @@ const MetrcAccessCell = ({ profile, permissions }: { profile: TrimmerProfile; pe
                     label={alwaysSeesFinancials(role) ? `${ROLE_LABELS[role]}s always see financials` : financials ? 'Can see prices and invoices' : 'Prices and invoices hidden'}
                     onChange={toggleFinancials}
                 />
-                <span className={`inline-flex items-center gap-1 text-[11px] ${financials ? 'text-gray-600' : 'text-[#959595]'}`}>
+                <span className={`inline-flex items-center gap-1 text-[11px] ${financials ? 'text-gray-600' : 'text-[#9A968B]'}`}>
                     <DollarSign size={11} /> Financials
                 </span>
             </div>
@@ -746,9 +746,9 @@ interface InviteOutcome {
 /** What happened to the invite email, for the link dialogs. */
 const InviteDeliveryNote = ({ email, emailed, emailError }: { email?: string | null; emailed?: boolean; emailError?: string }) =>
     emailed ? (
-        <p className="text-sm text-[#2a8a54]">Invite emailed to <strong>{email}</strong>. You can also share the link below.</p>
+        <p className="text-sm text-[#2E9A5C]">Invite emailed to <strong>{email}</strong>. You can also share the link below.</p>
     ) : (
-        <p className="text-sm text-[#c07428]">
+        <p className="text-sm text-[#C97A2B]">
             The invite email was not sent{emailError ? ` (${emailError})` : ''}. Share the link below with them yourself.
         </p>
     );
@@ -821,7 +821,7 @@ const AddMemberModal = ({
                     <p className="text-sm text-gray-600">
                         <strong>{name}</strong> was added as <strong>{ROLE_LABELS[role]}</strong>, but the invite to <strong>{email}</strong> could not be sent:
                     </p>
-                    <p className="text-sm text-[#DF5B59] bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">{inviteError}</p>
+                    <p className="text-sm text-[#C44442] bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">{inviteError}</p>
                     <p className="text-xs text-gray-500">They can still sign in with this email and will join the team. Use the send-invite button on their row to retry.</p>
                 </div>
             </Modal>
@@ -891,7 +891,7 @@ const AddMemberModal = ({
                         placeholder="Full name"
                         className="field-input"
                     />
-                    {nameLooksLikeEmail && <p className="field-hint text-[#c07428]">That looks like an email address. Put the person's name here and the email below.</p>}
+                    {nameLooksLikeEmail && <p className="field-hint text-[#C97A2B]">That looks like an email address. Put the person's name here and the email below.</p>}
                 </div>
                 <div className="field">
                     <label className="field-label">Role</label>
@@ -918,8 +918,8 @@ const AddMemberModal = ({
                                         onClick={() => setDepartments(selected ? departments.filter(d => d !== dept) : [...departments, dept])}
                                         className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
                                             selected
-                                                ? 'bg-[#3BB570]/8 text-[#2a8a54] border-[#3BB570]/20'
-                                                : 'bg-white text-[#959595] border-[#EBEBEB] hover:border-[#C0C0C0]'
+                                                ? 'bg-[#3BB570]/8 text-[#2E9A5C] border-[#3BB570]/20'
+                                                : 'bg-white text-[#9A968B] border-[#E7E4DC] hover:border-[#CFCAC0]'
                                         }`}
                                     >
                                         {DEPARTMENT_LABELS[dept]}
@@ -939,7 +939,7 @@ const AddMemberModal = ({
                         type="email"
                         className="field-input"
                     />
-                    <p className={`field-hint ${emailInvalid ? 'text-[#DF5B59]' : ''}`}>
+                    <p className={`field-hint ${emailInvalid ? 'text-[#C44442]' : ''}`}>
                         {emailInvalid ? 'Not a valid email address' : email.trim() ? 'An invite link will be generated for this user' : 'Add email to generate an invite link'}
                     </p>
                 </div>
@@ -1112,7 +1112,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
         multi: true,
         options: [
             { value: 'none', label: 'Not Invited', dot: 'bg-gray-300' },
-            { value: 'pending', label: 'Pending', dot: 'bg-[#FA9E52]' },
+            { value: 'pending', label: 'Pending', dot: 'bg-[#C97A2B]' },
             { value: 'accepted', label: 'Accepted', dot: 'bg-[#3BB570]' },
         ],
     };
@@ -1221,7 +1221,7 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
             {/* Seats strip */}
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-gray-700">
-                    <ShieldCheck size={14} className="text-[#2a8a54]" />
+                    <ShieldCheck size={14} className="text-[#2E9A5C]" />
                     Metrc Writer seats
                 </span>
                 <span className="text-gray-600">
@@ -1229,16 +1229,16 @@ export const TeamDashboard: React.FC<TeamDashboardProps> = ({ profiles, onReload
                     <span className="text-gray-400"> · {formatSeatPrice(seatPriceCents)}/mo each</span>
                 </span>
                 {seats && seats.paidSeats > seats.assignedSeats && (
-                    <span className="text-[#c07428]">{seats.paidSeats - seats.assignedSeats} paid seat{seats.paidSeats - seats.assignedSeats === 1 ? '' : 's'} unassigned</span>
+                    <span className="text-[#C97A2B]">{seats.paidSeats - seats.assignedSeats} paid seat{seats.paidSeats - seats.assignedSeats === 1 ? '' : 's'} unassigned</span>
                 )}
                 {seats && !seats.syncBillable && (
-                    <span className="text-[#DF5B59]" title={seats.syncBillableReason}>Metrc sync paused until a seat is added</span>
+                    <span className="text-[#C44442]" title={seats.syncBillableReason}>Metrc sync paused until a seat is added</span>
                 )}
-                <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#3BB570]/20 bg-[#3BB570]/8 px-2.5 py-0.5 font-semibold text-[#2a8a54]" title="Anyone can read the Metrc mirror, run tasks and work the floor without a seat">
+                <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#3BB570]/20 bg-[#3BB570]/8 px-2.5 py-0.5 font-semibold text-[#2E9A5C]" title="Anyone can read the Metrc mirror, run tasks and work the floor without a seat">
                     Floor / task users: Free
                 </span>
                 {!canManage && <span className="basis-full text-gray-400">Only a director or admin can change seats, financials or licence scope.</span>}
-                {rowError && <span className="basis-full text-[#DF5B59]">{rowError}</span>}
+                {rowError && <span className="basis-full text-[#C44442]">{rowError}</span>}
             </div>
 
             {/* Filters */}

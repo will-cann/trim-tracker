@@ -208,10 +208,10 @@ const PersonalCard: React.FC<{
                     <div className="metrc-conn-grid mt-3">
                         <div>
                             <div className="metrc-conn-label">Login</div>
-                            <div className="text-sm text-[#1A1A1A]">
+                            <div className="text-sm text-[#1C1B18]">
                                 {p.username ? <><span className="font-bold">{p.username}</span>{p.hostname ? <> on <span className="font-mono">{p.hostname}</span></> : null}</> : 'Key accepted'}
                             </div>
-                            <p className="text-xs text-[#959595] mt-1">
+                            <p className="text-xs text-[#9A968B] mt-1">
                                 key <span className="font-mono">…{p.keyHint}</span> · added {ago(p.createdAt)} · <span title={fmtExact(p.lastVerifiedAt)}>checked {ago(p.lastVerifiedAt)}</span>
                             </p>
                         </div>
@@ -228,7 +228,7 @@ const PersonalCard: React.FC<{
                                 <option value="live">{MODE_LABEL.live}</option>
                                 {p.mode === 'sandbox' && <option value="sandbox">{MODE_LABEL.sandbox}</option>}
                             </select>
-                            {p.mode === 'read-only' && <p className="text-xs text-[#c07428] mt-1">Read-only: your writes will be refused until you allow transfers here.</p>}
+                            {p.mode === 'read-only' && <p className="text-xs text-[#C97A2B] mt-1">Read-only: your writes will be refused until you allow transfers here.</p>}
                         </div>
                     </div>
                     {p.lastError && <Message tone="error"><span title={fmtExact(p.lastErrorAt)}>{p.lastError}</span></Message>}
@@ -247,7 +247,7 @@ const PersonalCard: React.FC<{
                             }}
                             className="btn-cancel text-sm px-3 py-1.5 ml-auto"
                             disabled={anyBusy}
-                            style={{ color: '#DF5B59' }}
+                            style={{ color: '#C44442' }}
                         >
                             {busy === 'personal-disconnect' ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />} Remove
                         </button>
@@ -268,7 +268,7 @@ const PersonalCard: React.FC<{
                     <button type="button" className="btn-primary text-sm px-3 py-1.5" onClick={() => setOpen(true)} disabled={anyBusy}>
                         <LogIn size={14} /> Connect my Metrc login
                     </button>
-                    {!seat && <p className="text-xs text-[#959595] mt-2">Optional for your account: without a personal login your writes go out under the company key.</p>}
+                    {!seat && <p className="text-xs text-[#9A968B] mt-2">Optional for your account: without a personal login your writes go out under the company key.</p>}
                 </div>
             ) : (
                 <div className="mt-3">
@@ -387,7 +387,7 @@ const ConnectForm: React.FC<{
     };
 
     const toggle = status.metrcLoginAvailable && (
-        <button type="button" className="text-xs underline text-[#595959]" onClick={() => setMethod(m => (m === 'login' ? 'key' : 'login'))} disabled={busy}>
+        <button type="button" className="text-xs underline text-[#6B685F]" onClick={() => setMethod(m => (m === 'login' ? 'key' : 'login'))} disabled={busy}>
             {method === 'login' ? 'Have a T3 secret key already? Paste it instead' : 'Sign in with your Metrc login instead'}
         </button>
     );
@@ -399,7 +399,7 @@ const ConnectForm: React.FC<{
     return (
         <>
             {personal && method === 'login' && (
-                <p className="text-sm text-[#595959] leading-relaxed mb-3">
+                <p className="text-sm text-[#6B685F] leading-relaxed mb-3">
                     <LogIn size={14} className="inline-block mr-1 -mt-0.5" />
                     Sign in with <strong>your own</strong> Metrc employee login — the one Metrc should show on the transfers you submit. It goes straight to
                     Track &amp; Trace Tools over TLS; NeuroCann never stores the password. Your T3 access is covered by your Metrc Writer seat.
@@ -411,15 +411,15 @@ const ConnectForm: React.FC<{
                         <li key={s.title} className="metrc-step">
                             <span className="metrc-step-num">{i + 1}</span>
                             <div>
-                                <div className="text-sm font-semibold text-[#1A1A1A]">{s.title}</div>
-                                <p className="text-xs text-[#595959] leading-relaxed mt-0.5">{s.body}</p>
+                                <div className="text-sm font-semibold text-[#1C1B18]">{s.title}</div>
+                                <p className="text-xs text-[#6B685F] leading-relaxed mt-0.5">{s.body}</p>
                             </div>
                         </li>
                     ))}
                 </ol>
             )}
             {!personal && method === 'login' && (
-                <p className="text-sm text-[#595959] leading-relaxed mb-3">
+                <p className="text-sm text-[#6B685F] leading-relaxed mb-3">
                     <LogIn size={14} className="inline-block mr-1 -mt-0.5" />
                     Sign in with the Metrc login for your facility (a view-only employee if you can). It goes straight to Track &amp; Trace Tools over TLS, the
                     same as signing in at dash.trackandtrace.tools; T3 keeps it encrypted and hands NeuroCann a key. NeuroCann never stores the password.
@@ -431,7 +431,7 @@ const ConnectForm: React.FC<{
                 {method === 'login' ? (
                     <div className="mb-3 grid gap-2 sm:grid-cols-2">
                         <div className="sm:col-span-2">
-                            <label htmlFor={id('metrc-host')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc state</label>
+                            <label htmlFor={id('metrc-host')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Metrc state</label>
                             <select id={id('metrc-host')} value={hostChoice} onChange={e => setHostChoice(e.target.value)} className="field-input" disabled={busy}>
                                 <option value="">Choose your state…</option>
                                 {METRC_HOSTS.map(h => (
@@ -442,16 +442,16 @@ const ConnectForm: React.FC<{
                         </div>
                         {hostChoice === OTHER_HOST && (
                             <div className="sm:col-span-2">
-                                <label htmlFor={id('metrc-host-custom')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc hostname</label>
+                                <label htmlFor={id('metrc-host-custom')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Metrc hostname</label>
                                 <input id={id('metrc-host-custom')} value={customHost} onChange={e => setCustomHost(e.target.value)} placeholder="xx.metrc.com" className="field-input font-mono" spellCheck={false} disabled={busy} />
                             </div>
                         )}
                         <div>
-                            <label htmlFor={id('metrc-username')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc username</label>
+                            <label htmlFor={id('metrc-username')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Metrc username</label>
                             <input id={id('metrc-username')} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" spellCheck={false} className="field-input" disabled={busy} />
                         </div>
                         <div>
-                            <label htmlFor={id('metrc-password')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc password</label>
+                            <label htmlFor={id('metrc-password')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Metrc password</label>
                             <div className="flex gap-2">
                                 <input id={id('metrc-password')} type={show ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" className="field-input flex-1" disabled={busy} />
                                 <button type="button" onClick={() => setShow(v => !v)} className="btn-cancel text-sm px-3 py-1.5" title={show ? 'Hide password' : 'Show password'} aria-label={show ? 'Hide password' : 'Show password'}>
@@ -461,22 +461,22 @@ const ConnectForm: React.FC<{
                         </div>
                         {hostNeedsEmail(hostname) && (
                             <div>
-                                <label htmlFor={id('metrc-email')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Metrc login email</label>
+                                <label htmlFor={id('metrc-email')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Metrc login email</label>
                                 <input id={id('metrc-email')} type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" className="field-input" disabled={busy} />
-                                <p className="text-xs text-[#959595] mt-1">Colorado asks for this as well.</p>
+                                <p className="text-xs text-[#9A968B] mt-1">Colorado asks for this as well.</p>
                             </div>
                         )}
                         {hostNeedsOtpSeed(hostname) && (
                             <div>
-                                <label htmlFor={id('metrc-otp')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">Authenticator seed</label>
+                                <label htmlFor={id('metrc-otp')} className="block text-sm font-semibold text-[#1C1B18] mb-1">Authenticator seed</label>
                                 <input id={id('metrc-otp')} value={otpSeed} onChange={e => setOtpSeed(e.target.value)} autoComplete="off" spellCheck={false} className="field-input font-mono" disabled={busy} />
-                                <p className="text-xs text-[#959595] mt-1">Michigan: the secret your authenticator app was set up with, not today&apos;s 6-digit code.</p>
+                                <p className="text-xs text-[#9A968B] mt-1">Michigan: the secret your authenticator app was set up with, not today&apos;s 6-digit code.</p>
                             </div>
                         )}
                     </div>
                 ) : (
                     <>
-                        <label htmlFor={id('metrc-key')} className="block text-sm font-semibold text-[#1A1A1A] mb-1">
+                        <label htmlFor={id('metrc-key')} className="block text-sm font-semibold text-[#1C1B18] mb-1">
                             {replacing ? 'New T3 secret key' : 'T3 secret key'}
                         </label>
                         <div className="flex gap-2 mb-1">
@@ -495,18 +495,18 @@ const ConnectForm: React.FC<{
                                 {show ? <EyeOff size={14} /> : <Eye size={14} />}
                             </button>
                         </div>
-                        <p className="text-xs text-[#959595] mb-3">Sent once over TLS and stored encrypted. It is never shown again, and it never reaches the browser after this.</p>
+                        <p className="text-xs text-[#9A968B] mb-3">Sent once over TLS and stored encrypted. It is never shown again, and it never reaches the browser after this.</p>
                     </>
                 )}
 
                 <fieldset className="mb-3">
-                    <legend className="text-sm font-semibold text-[#1A1A1A] mb-1">What NeuroCann may do with it</legend>
+                    <legend className="text-sm font-semibold text-[#1C1B18] mb-1">What NeuroCann may do with it</legend>
                     {(['read-only', 'live'] as T3Mode[]).map(m => (
-                        <label key={m} className="flex items-start gap-2 text-sm text-[#1A1A1A] mb-1.5 cursor-pointer select-none">
+                        <label key={m} className="flex items-start gap-2 text-sm text-[#1C1B18] mb-1.5 cursor-pointer select-none">
                             <input type="radio" name={id('metrc-mode')} value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-0.5" disabled={busy} />
                             <span>
                                 <span className="font-medium">{MODE_LABEL[m]}</span>
-                                <span className="block text-xs text-[#595959]">{MODE_HELP[m]}</span>
+                                <span className="block text-xs text-[#6B685F]">{MODE_HELP[m]}</span>
                             </span>
                         </label>
                     ))}
@@ -520,7 +520,7 @@ const ConnectForm: React.FC<{
                     </button>
                     {(replacing || personal) && <button type="button" onClick={onCancel} className="btn-cancel text-sm px-3 py-1.5" disabled={busy}>Cancel</button>}
                     {!busy && !replacing && method === 'key' && (
-                        <span className="text-xs text-[#959595]">We check the key with T3 before saving. Nothing syncs until you run it.</span>
+                        <span className="text-xs text-[#9A968B]">We check the key with T3 before saving. Nothing syncs until you run it.</span>
                     )}
                     {toggle && <span className="ml-auto">{toggle}</span>}
                 </div>
@@ -559,7 +559,7 @@ const ConnectedCard: React.FC<{
         <section className="sync-panel">
             <div className="sync-panel-head">
                 <h4 className="sync-panel-title">
-                    {stale ? <AlertTriangle size={14} className="inline-block mr-1 -mt-0.5" style={{ color: '#DF5B59' }} /> : <KeyRound size={14} className="inline-block mr-1 -mt-0.5" />}
+                    {stale ? <AlertTriangle size={14} className="inline-block mr-1 -mt-0.5" style={{ color: '#C44442' }} /> : <KeyRound size={14} className="inline-block mr-1 -mt-0.5" />}
                     {c.username ? <><span className="font-bold">{c.username}</span>{c.hostname ? <> on <span className="font-mono">{c.hostname}</span></> : null}</> : 'Metrc connection'}
                 </h4>
                 <span className="sync-panel-meta">
@@ -584,9 +584,9 @@ const ConnectedCard: React.FC<{
             <div className="metrc-conn-grid">
                 <div>
                     <div className="metrc-conn-label">Subscription</div>
-                    <div className="text-sm text-[#1A1A1A]">
+                    <div className="text-sm text-[#1C1B18]">
                         {c.hasT3plus === null ? 'Unknown' : c.hasT3plus ? `T3+ active${c.subscriptionTier ? ` (${c.subscriptionTier})` : ''}` : 'T3+ missing'}
-                        {c.apiAccessLevel ? <span className="text-[#959595]"> · API access {c.apiAccessLevel}</span> : null}
+                        {c.apiAccessLevel ? <span className="text-[#9A968B]"> · API access {c.apiAccessLevel}</span> : null}
                     </div>
                 </div>
                 <div>
@@ -604,16 +604,16 @@ const ConnectedCard: React.FC<{
                             {c.mode === 'sandbox' && <option value="sandbox">{MODE_LABEL.sandbox}</option>}
                         </select>
                     ) : (
-                        <div className="text-sm text-[#1A1A1A]">{MODE_LABEL[c.mode]}</div>
+                        <div className="text-sm text-[#1C1B18]">{MODE_LABEL[c.mode]}</div>
                     )}
-                    <p className="text-xs text-[#959595] mt-1">{MODE_HELP[c.mode]}</p>
+                    <p className="text-xs text-[#9A968B] mt-1">{MODE_HELP[c.mode]}</p>
                 </div>
             </div>
 
             <div className="mt-3">
                 <div className="metrc-conn-label">Licenses {c.licenses.length ? `(${c.licenses.length})` : ''}</div>
                 {c.licenses.length === 0 ? (
-                    <p className="text-sm text-[#959595]">The Metrc login sees no licenses. Check it is an employee on the facility in Metrc, then re-check.</p>
+                    <p className="text-sm text-[#9A968B]">The Metrc login sees no licenses. Check it is an employee on the facility in Metrc, then re-check.</p>
                 ) : (
                     <ul className="metrc-license-list">
                         {c.licenses.map(l => {
@@ -629,7 +629,7 @@ const ConnectedCard: React.FC<{
                                             aria-label={`Sync ${l.licenseNumber}`}
                                         />
                                         <span className="license-number">{l.licenseNumber}</span>
-                                        <span className="text-sm text-[#1A1A1A]">{l.licenseName}</span>
+                                        <span className="text-sm text-[#1C1B18]">{l.licenseName}</span>
                                     </label>
                                 </li>
                             );
@@ -637,7 +637,7 @@ const ConnectedCard: React.FC<{
                     </ul>
                 )}
                 {c.licenses.length > 1 && canManage && (
-                    <p className="text-xs text-[#959595] mt-1">Untick a license to leave it out of the sync.</p>
+                    <p className="text-xs text-[#9A968B] mt-1">Untick a license to leave it out of the sync.</p>
                 )}
             </div>
 
@@ -653,7 +653,7 @@ const ConnectedCard: React.FC<{
                     <button onClick={onReplace} className="btn-cancel text-sm px-3 py-1.5" disabled={anyBusy}>
                         <KeyRound size={14} /> Replace key
                     </button>
-                    <button onClick={onDisconnect} className="btn-cancel text-sm px-3 py-1.5 ml-auto" disabled={anyBusy} style={{ color: '#DF5B59' }}>
+                    <button onClick={onDisconnect} className="btn-cancel text-sm px-3 py-1.5 ml-auto" disabled={anyBusy} style={{ color: '#C44442' }}>
                         {busy === 'disconnect' ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />} Disconnect
                     </button>
                 </div>

@@ -286,10 +286,10 @@ export const TrimCard: React.FC<TrimCardProps> = ({
                                     {hasWetWeight && (
                                         <div className="summary-item">
                                             <span className="label" style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                                <Droplets size={11} style={{ color: 'var(--color-dolphin, #3b82f6)' }} />
+                                                <Droplets size={11} style={{ color: 'var(--color-dolphin, #2C6FB5)' }} />
                                                 Moisture
                                             </span>
-                                            <span className="value" style={{ color: 'var(--color-dolphin, #3b82f6)' }}>
+                                            <span className="value" style={{ color: 'var(--color-dolphin, #2C6FB5)' }}>
                                                 -{fmtWeight(entry.wetWeight! - entry.startWeight)}
                                             </span>
                                         </div>
@@ -310,10 +310,10 @@ export const TrimCard: React.FC<TrimCardProps> = ({
                                     {hasWetWeight && (
                                         <div className="summary-item">
                                             <span className="label" style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                                <Droplets size={11} style={{ color: 'var(--color-dolphin, #3b82f6)' }} />
+                                                <Droplets size={11} style={{ color: 'var(--color-dolphin, #2C6FB5)' }} />
                                                 Moisture
                                             </span>
-                                            <span className="value" style={{ color: 'var(--color-dolphin, #3b82f6)' }}>
+                                            <span className="value" style={{ color: 'var(--color-dolphin, #2C6FB5)' }}>
                                                 -{fmtWeight(entry.wetWeight! - entry.startWeight)}
                                             </span>
                                         </div>
@@ -377,11 +377,11 @@ export const TrimCard: React.FC<TrimCardProps> = ({
                                 </div>
                                 {hasWetWeight && (
                                     <div className="weight-stat">
-                                        <span className="label" style={{ display: 'flex', alignItems: 'center', gap: '3px', color: 'var(--color-dolphin, #3b82f6)' }}>
+                                        <span className="label" style={{ display: 'flex', alignItems: 'center', gap: '3px', color: 'var(--color-dolphin, #2C6FB5)' }}>
                                             <Droplets size={11} />
                                             Moisture
                                         </span>
-                                        <span className="value" style={{ color: 'var(--color-dolphin, #3b82f6)' }}>
+                                        <span className="value" style={{ color: 'var(--color-dolphin, #2C6FB5)' }}>
                                             {Math.round(entry.wetWeight! - entry.startWeight).toLocaleString()}g
                                         </span>
                                     </div>

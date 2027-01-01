@@ -25,8 +25,8 @@ function parStatus(item: SupplyItem): 'ok' | 'low' | 'out' {
 
 const PAR_COLORS: Record<string, { bg: string; text: string; label: string }> = {
     ok: { bg: '#E8F5E9', text: '#3BB570', label: 'In Stock' },
-    low: { bg: '#FFF3E0', text: '#FA9E52', label: 'Low' },
-    out: { bg: '#FFEBEE', text: '#DF5B59', label: 'Out' },
+    low: { bg: '#FFF3E0', text: '#C97A2B', label: 'Low' },
+    out: { bg: '#FFEBEE', text: '#C44442', label: 'Out' },
 };
 
 export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: Tab }) => {
@@ -168,13 +168,13 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
             {(lowCount > 0 || outCount > 0) && (
                 <div style={{
                     display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', marginBottom: '1rem',
-                    background: outCount > 0 ? '#FFEBEE' : '#FFF3E0', borderRadius: 8, fontSize: '0.8125rem',
+                    background: outCount > 0 ? '#FFEBEE' : '#FFF3E0', borderRadius: 10, fontSize: '0.8125rem',
                 }}>
-                    <AlertTriangle size={15} color={outCount > 0 ? '#DF5B59' : '#FA9E52'} />
-                    <span style={{ color: '#1A1A1A' }}>
-                        {outCount > 0 && <strong style={{ color: '#DF5B59' }}>{outCount} out of stock</strong>}
+                    <AlertTriangle size={15} color={outCount > 0 ? '#C44442' : '#C97A2B'} />
+                    <span style={{ color: '#1C1B18' }}>
+                        {outCount > 0 && <strong style={{ color: '#C44442' }}>{outCount} out of stock</strong>}
                         {outCount > 0 && lowCount > 0 && ', '}
-                        {lowCount > 0 && <strong style={{ color: '#FA9E52' }}>{lowCount} low</strong>}
+                        {lowCount > 0 && <strong style={{ color: '#C97A2B' }}>{lowCount} low</strong>}
                     </span>
                 </div>
             )}
@@ -197,16 +197,16 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
 
             {/* Table */}
             {loading ? (
-                <div style={{ padding: '3rem', textAlign: 'center', color: '#959595' }}>Loading supplies...</div>
+                <div style={{ padding: '3rem', textAlign: 'center', color: '#9A968B' }}>Loading supplies...</div>
             ) : filtered.length === 0 ? (
-                <div style={{ padding: '3rem', textAlign: 'center', color: '#959595' }}>
+                <div style={{ padding: '3rem', textAlign: 'center', color: '#9A968B' }}>
                     {items.length === 0 ? 'No supply items yet. Add one to get started.' : 'No items match your filters.'}
                 </div>
             ) : (
                 <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
                         <thead>
-                            <tr style={{ borderBottom: '2px solid #E8E8E8' }}>
+                            <tr style={{ borderBottom: '2px solid #E7E4DC' }}>
                                 <th style={thStyle}>Name</th>
                                 <th style={thStyle}>Category</th>
                                 <th style={{ ...thStyle, textAlign: 'right' }}>On Hand</th>
@@ -221,15 +221,15 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
                             {filtered.map((item, idx) => {
                                 const status = parStatus(item);
                                 const statusCfg = PAR_COLORS[status];
-                                const rowBg = idx % 2 === 1 ? '#FAFAFA' : 'transparent';
+                                const rowBg = idx % 2 === 1 ? '#FBFAF7' : 'transparent';
                                 return (
-                                    <tr key={item.id} style={{ borderBottom: '1px solid #E8E8E8', background: rowBg }}>
-                                        <td style={{ ...tdStyle, fontWeight: 600, color: '#1A1A1A' }}>{item.name}</td>
-                                        <td style={{ ...tdStyle, color: '#6B7280', textTransform: 'capitalize' }}>{item.category?.replace(/_/g, ' ') || '\u2014'}</td>
-                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: '#1A1A1A' }}>
-                                            {item.quantityOnHand} <span style={{ color: '#6B7280', fontWeight: 400 }}>{item.unit}</span>
+                                    <tr key={item.id} style={{ borderBottom: '1px solid #E7E4DC', background: rowBg }}>
+                                        <td style={{ ...tdStyle, fontWeight: 600, color: '#1C1B18' }}>{item.name}</td>
+                                        <td style={{ ...tdStyle, color: '#6B685F', textTransform: 'capitalize' }}>{item.category?.replace(/_/g, ' ') || '\u2014'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: '#1C1B18' }}>
+                                            {item.quantityOnHand} <span style={{ color: '#6B685F', fontWeight: 400 }}>{item.unit}</span>
                                         </td>
-                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#6B7280' }}>
+                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#6B685F' }}>
                                             {item.parLevel != null ? `${item.parLevel} ${item.unit}` : '\u2014'}
                                         </td>
                                         <td style={tdStyle}>
@@ -241,17 +241,17 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
                                                 {statusCfg.label}
                                             </span>
                                         </td>
-                                        <td style={{ ...tdStyle, color: '#6B7280' }}>{item.vendorName || '\u2014'}</td>
-                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#1A1A1A' }}>
-                                            {item.unitCost != null ? `$${item.unitCost.toFixed(2)}` : <span style={{ color: '#C0C0C0' }}>{'\u2014'}</span>}
+                                        <td style={{ ...tdStyle, color: '#6B685F' }}>{item.vendorName || '\u2014'}</td>
+                                        <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#1C1B18' }}>
+                                            {item.unitCost != null ? `$${item.unitCost.toFixed(2)}` : <span style={{ color: '#CFCAC0' }}>{'\u2014'}</span>}
                                         </td>
                                         <td style={{ ...tdStyle, textAlign: 'center' }}>
                                             <div style={{ display: 'flex', gap: 2, justifyContent: 'center' }}>
                                                 <ActionBtn title="Receive" onClick={() => handleReceive(item, 'receive')}><PackagePlus size={14} color="#3BB570" /></ActionBtn>
-                                                <ActionBtn title="Use" onClick={() => handleReceive(item, 'consume')}><PackageMinus size={14} color="#DF5B59" /></ActionBtn>
-                                                <ActionBtn title="History" onClick={() => handleOpenLedger(item)}><History size={14} color="#6B7280" /></ActionBtn>
-                                                <ActionBtn title="Edit" onClick={() => handleEdit(item)}><Pencil size={14} color="#6B7280" /></ActionBtn>
-                                                <ActionBtn title="Delete" onClick={() => handleDelete(item)}><Trash2 size={14} color="#6B7280" /></ActionBtn>
+                                                <ActionBtn title="Use" onClick={() => handleReceive(item, 'consume')}><PackageMinus size={14} color="#C44442" /></ActionBtn>
+                                                <ActionBtn title="History" onClick={() => handleOpenLedger(item)}><History size={14} color="#6B685F" /></ActionBtn>
+                                                <ActionBtn title="Edit" onClick={() => handleEdit(item)}><Pencil size={14} color="#6B685F" /></ActionBtn>
+                                                <ActionBtn title="Delete" onClick={() => handleDelete(item)}><Trash2 size={14} color="#6B685F" /></ActionBtn>
                                             </div>
                                         </td>
                                     </tr>
@@ -294,7 +294,7 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
 const thStyle: React.CSSProperties = {
-    textAlign: 'left', padding: '8px 10px', color: '#959595', fontWeight: 600, fontSize: '0.75rem',
+    textAlign: 'left', padding: '8px 10px', color: '#9A968B', fontWeight: 600, fontSize: '0.75rem',
     textTransform: 'uppercase', letterSpacing: '0.03em', whiteSpace: 'nowrap',
 };
 
@@ -308,10 +308,10 @@ const ActionBtn = ({ title, onClick, children }: { title: string; onClick: () =>
         title={title}
         onClick={onClick}
         style={{
-            background: 'none', border: 'none', cursor: 'pointer', padding: 4, borderRadius: 4,
+            background: 'none', border: 'none', cursor: 'pointer', padding: 4, borderRadius: 6,
             display: 'inline-flex', alignItems: 'center',
         }}
-        onMouseEnter={e => (e.currentTarget.style.background = '#F1F1F1')}
+        onMouseEnter={e => (e.currentTarget.style.background = '#F6F5F0')}
         onMouseLeave={e => (e.currentTarget.style.background = 'none')}
     >
         {children}

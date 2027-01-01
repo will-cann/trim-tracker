@@ -47,11 +47,11 @@ interface CellState {
 
 const SCORE_STEPS = [3, 2, 1, 0.5] as const;
 const SCORE_TINT: Record<number, { bg: string; fg: string }> = {
-    0.5: { bg: '#FBE9E8', fg: '#1A1A1A' },
-    1:   { bg: '#F5C3C1', fg: '#1A1A1A' },
-    1.5: { bg: '#F0A9A7', fg: '#1A1A1A' },
-    2:   { bg: '#EA8E8C', fg: '#1A1A1A' },
-    3:   { bg: '#C8403E', fg: '#FFFFFF' },
+    0.5: { bg: '#FBE9E8', fg: '#1C1B18' },
+    1:   { bg: '#F5C3C1', fg: '#1C1B18' },
+    1.5: { bg: '#F0A9A7', fg: '#1C1B18' },
+    2:   { bg: '#EA8E8C', fg: '#1C1B18' },
+    3:   { bg: '#C44442', fg: '#FFFFFF' },
 };
 const tint = (score: number | null | undefined) => (score == null ? null : SCORE_TINT[score] ?? SCORE_TINT[score >= 3 ? 3 : score >= 2 ? 2 : score >= 1 ? 1 : 0.5]);
 
@@ -128,7 +128,7 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
         if (mode === 'change') {
             const d = deltaOf(c);
             if (!d || d.kind === 'same') return {};
-            if (d.kind === 'worse' || d.kind === 'new') return { background: SCORE_TINT[Math.abs(d.delta) >= 1.5 ? 2 : 1].bg, boxShadow: d.kind === 'worse' ? 'inset 0 0 0 2px #C8403E' : undefined };
+            if (d.kind === 'worse' || d.kind === 'new') return { background: SCORE_TINT[Math.abs(d.delta) >= 1.5 ? 2 : 1].bg, boxShadow: d.kind === 'worse' ? 'inset 0 0 0 2px #C44442' : undefined };
             return { background: '#E3F4EA' };
         }
         const t = tint(c.current?.rotScore);
@@ -276,15 +276,15 @@ export const TableRoomMap: React.FC<TableRoomMapProps> = ({ room, tables, events
                     <div className="trm-legend">
                         {mode === 'score' ? (
                             <>
-                                <span className="trm-legend-item"><i style={{ background: '#fff', border: '1px solid #E0E0E0' }} /> Not scored</span>
+                                <span className="trm-legend-item"><i style={{ background: '#fff', border: '1px solid #E7E4DC' }} /> Not scored</span>
                                 {[0.5, 1, 2, 3].map(s => <span key={s} className="trm-legend-item"><i style={{ background: SCORE_TINT[s].bg }} /> {s} {rotScoreLabel(s)}</span>)}
                             </>
                         ) : (
                             <>
-                                <span className="trm-legend-item"><i style={{ background: SCORE_TINT[1].bg, boxShadow: 'inset 0 0 0 2px #C8403E' }} /> Worse</span>
+                                <span className="trm-legend-item"><i style={{ background: SCORE_TINT[1].bg, boxShadow: 'inset 0 0 0 2px #C44442' }} /> Worse</span>
                                 <span className="trm-legend-item"><i style={{ background: SCORE_TINT[1].bg }} /> New score</span>
                                 <span className="trm-legend-item"><i style={{ background: '#E3F4EA' }} /> Better or cleared</span>
-                                <span className="trm-legend-item"><i style={{ background: '#fff', border: '1px solid #E0E0E0' }} /> Unchanged</span>
+                                <span className="trm-legend-item"><i style={{ background: '#fff', border: '1px solid #E7E4DC' }} /> Unchanged</span>
                             </>
                         )}
                     </div>
@@ -457,7 +457,7 @@ const RoomSummary: React.FC<{
                 <li className="trm-dist-row">
                     <span className="trm-pill trm-pill--none">–</span>
                     <span className="trm-dist-label">Not scored</span>
-                    <span className="trm-dist-track"><span className="trm-dist-fill" style={{ width: `${(unscored / max) * 100}%`, background: '#F1F1F1' }} /></span>
+                    <span className="trm-dist-track"><span className="trm-dist-fill" style={{ width: `${(unscored / max) * 100}%`, background: '#F6F5F0' }} /></span>
                     <span className="trm-dist-n">{unscored}</span>
                 </li>
             </ul>

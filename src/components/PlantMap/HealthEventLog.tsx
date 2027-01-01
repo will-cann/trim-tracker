@@ -50,7 +50,7 @@ export const HealthEventLog: React.FC<HealthEventLogProps> = ({ events, onChange
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-baseline gap-1.5 flex-wrap">
                                     <span className="text-xs font-medium text-gray-800">{contaminantLabel(e.contaminant)}{e.rotScore != null ? ` · ${rotScoreLabel(e.rotScore)}` : ''}</span>
-                                    {e.source === 'sheet' && <span className="text-[10px] text-gray-400 border border-gray-200 rounded px-1">sheet</span>}
+                                    {e.source === 'sheet' && <span className="text-[11px] text-gray-400 border border-gray-200 rounded px-1">sheet</span>}
                                     {e.plantId ? (
                                         <button className="room-map-plant-link" onClick={() => onFocusPlant(e.plantId!)}>{e.plantLabel}</button>
                                     ) : (

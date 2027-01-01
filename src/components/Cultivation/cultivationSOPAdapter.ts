@@ -5,10 +5,10 @@ import type { ProcessTemplate } from '../../types/definitions';
 
 export const TRACK_COLORS: Record<string, string> = {
     feeding: '#3BB570',
-    training: '#8B5CF6',
-    ipm: '#DF5B59',
-    environment: '#1C9EFF',
-    milestone: '#FA9E52',
+    training: '#1F5A3A',
+    ipm: '#C44442',
+    environment: '#2C6FB5',
+    milestone: '#C97A2B',
 };
 
 export const TRACK_LABELS: Record<string, string> = {
@@ -24,10 +24,10 @@ export const TRACK_ORDER = ['feeding', 'training', 'ipm', 'environment', 'milest
 // ── Phase colors (match existing plant map) ─────────────────────────────────
 
 export const PHASE_COLORS: Record<string, string> = {
-    nursery: '#1C9EFF',
+    nursery: '#2C6FB5',
     vegetative: '#3BB570',
-    flowering: '#FA9E52',
-    drying: '#959595',
+    flowering: '#C97A2B',
+    drying: '#9A968B',
 };
 
 export const PHASE_LABELS: Record<string, string> = {
@@ -102,7 +102,7 @@ export function buildCultivationSOPSchedule(
             label: step.name,
             sublabel: `${PHASE_LABELS[step.phase] ?? step.phase} W${step.phaseWeek ?? '?'}`,
             status: 'planned',
-            color: TRACK_COLORS[step.track] || '#959595',
+            color: TRACK_COLORS[step.track] || '#9A968B',
             isProjected: false,
         });
 
@@ -121,7 +121,7 @@ export function buildCultivationSOPSchedule(
                     label: step.name,
                     sublabel: `${PHASE_LABELS[step.phase] ?? step.phase} W${week}`,
                     status: 'planned',
-                    color: TRACK_COLORS[step.track] || '#959595',
+                    color: TRACK_COLORS[step.track] || '#9A968B',
                     isProjected: false,
                 });
                 week += step.recurrence.everyWeeks;
@@ -152,7 +152,7 @@ export function getPhaseColumns(phaseDurations?: Record<string, number> | null) 
                 startWeek: offset,
                 endWeek: offset + weeks - 1,
                 weeks,
-                color: PHASE_COLORS[phase] || '#959595',
+                color: PHASE_COLORS[phase] || '#9A968B',
             };
             offset += weeks;
             return col;

@@ -28,16 +28,16 @@ const BREAKDOWN_ORDER = ['plants.by_room', 'plants.by_phase', 'health.active_iss
 const TILE_ACCENT: Record<string, string> = {
     'plants.live': '#3BB570',
     'plants.avg_health': '#3BB570',
-    'plants.with_issues': '#DF5B59',
-    'harvests.wet_weight_30d': '#1C9EFF',
-    'trim.flower_30d': '#1C9EFF',
-    'harvests.completed_30d': '#1C9EFF',
-    'packages.active_grams': '#FA9E52',
-    'packages.active': '#FA9E52',
-    'tasks.open': '#5C5C5C',
+    'plants.with_issues': '#C44442',
+    'harvests.wet_weight_30d': '#2C6FB5',
+    'trim.flower_30d': '#2C6FB5',
+    'harvests.completed_30d': '#2C6FB5',
+    'packages.active_grams': '#C97A2B',
+    'packages.active': '#C97A2B',
+    'tasks.open': '#6B685F',
     'manifest.orders_30d': '#3BB570',
-    'manifest.cases_30d': '#1C9EFF',
-    'manifest.issues_caught_30d': '#DF5B59',
+    'manifest.cases_30d': '#2C6FB5',
+    'manifest.issues_caught_30d': '#C44442',
     'manifest.transfers_submitted_30d': '#3BB570',
 };
 
@@ -234,7 +234,7 @@ export const FacilityOverview: React.FC = () => {
                         delta={metricDelta(metric, def, basis)}
                         hint={key === 'tasks.open' && overdue ? `${Math.round(overdue.value)} overdue` : undefined}
                         trend={seriesByKey.get(key)}
-                        accent={TILE_ACCENT[key] ?? '#5C5C5C'}
+                        accent={TILE_ACCENT[key] ?? '#6B685F'}
                         description={def?.description}
                     />
                 ))}
@@ -265,7 +265,7 @@ const BreakdownCard: React.FC<{ metricKey: string; def?: MetricDefinition; rows:
     const shown = expanded ? rows : rows.slice(0, limit);
     const max = Math.max(...rows.map(r => r.value), 0) || 1;
     const bad = def?.goodWhenUp === false;
-    const barColor = bad ? '#DF5B59' : '#3BB570';
+    const barColor = bad ? '#C44442' : '#3BB570';
     const label = (dim: string) => (def?.dimension === 'issue' ? contaminantLabel(dim) : dim.replace(/_/g, ' '));
 
     return (
