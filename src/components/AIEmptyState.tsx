@@ -312,6 +312,10 @@ interface AIEmptyStateProps extends WorkspaceContext {
     licenses?: License[];
     activeLicenseId?: string | null;
     onLicenseChange?: (id: string) => void;
+    /** The widget grid (`HomeWidgets`), rendered under the command box. */
+    widgets?: React.ReactNode;
+    /** Customize mode: the widgets take the whole surface and the command box steps aside. */
+    customizing?: boolean;
 }
 
 export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
@@ -354,6 +358,8 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     licenses = [],
     activeLicenseId,
     onLicenseChange,
+    widgets,
+    customizing,
 }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const photoInputRef = useRef<HTMLInputElement>(null);
@@ -371,6 +377,14 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     const checklist = facilitySetup && onNavigateToSettings && (
         <SetupChecklist setup={facilitySetup} initiallyCollapsed={!!recommendation && !nothingSetUp} onNavigateToSettings={onNavigateToSettings} />
     );
+
+    if (customizing && widgets) {
+        return (
+            <div className="ai-home-empty ai-home-customizing">
+                {widgets}
+            </div>
+        );
+    }
 
     return (
         <div
@@ -555,6 +569,9 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                     );
                 })}
             </div>}
+
+            {/* Home widgets: greeting → command box → grid */}
+            {widgets && <div className="ai-home-widgets">{widgets}</div>}
 
             {/* Feature cards: Ambient (gated) */}
             {AMBIENT_ENABLED && (

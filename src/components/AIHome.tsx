@@ -21,6 +21,7 @@ import { CreditTopUpCard } from './billing/CreditTopUpCard';
 import { requestSettingsSection } from './settings/SettingsNav';
 import type { PersonalWorkspace } from '../lib/workspace';
 import { preparePhoto, type PreparedPhoto } from '../lib/imagePrep';
+import { HomeWidgets } from './Home/HomeWidgets';
 import type { TrimSession, TrimmerProfile, Harvest, ChatMessage, License, HumanTask, SpeechMode, ConversationSummary, ProposedAction } from '../types/definitions';
 
 interface AIHomeProps {
@@ -56,6 +57,8 @@ interface AIHomeProps {
     conversations: ConversationSummary[];
     onSelectConversation: (id: string) => void;
     onDeleteConversation: (id: string) => void;
+    /** Bumped by App when data changed outside the chat (confirmed AI action, saved plant issue); the home widgets reload. */
+    refreshKey?: number;
 }
 
 export const AIHome: React.FC<AIHomeProps> = ({
@@ -88,12 +91,19 @@ export const AIHome: React.FC<AIHomeProps> = ({
     conversations,
     onSelectConversation,
     onDeleteConversation,
+    refreshKey = 0,
 }) => {
     const { user: authUser } = useAuth();
     const situation = useMemo(
         () => describeSituation({ harvests, humanTasks, plantMapSummary }),
         [harvests, humanTasks, plantMapSummary],
     );
+
+    // ── Home widgets: customize mode takes over the empty state ──
+    const [customizingHome, setCustomizingHome] = useState(false);
+    const completeTask = useCallback(async (id: string) => {
+        await onUpdateHumanTask?.(id, { status: 'completed' });
+    }, [onUpdateHumanTask]);
 
     // ── Facility setup status (for first-run checklist) ──
     const [facilitySetup, setFacilitySetup] = useState<FacilitySetupStatus>({
@@ -523,8 +533,10 @@ export const AIHome: React.FC<AIHomeProps> = ({
                 </div>
             )}
             {/* Brand block — persistent across empty / ambient states. Skipped
-                for the chat view which owns its own full-bleed scroll layout. */}
-            {!hasMessages && (
+                for the chat view which owns its own full-bleed scroll layout,
+                and hidden while the widget grid is being customized. HomeGreeting
+                is the only header above the command box and the widget grid. */}
+            {!hasMessages && !customizingHome && (
                 <div className="ai-home-brand-block">
                     <HomeGreeting
                         name={authUser?.name}
@@ -656,6 +668,23 @@ export const AIHome: React.FC<AIHomeProps> = ({
                             licenses={licenses}
                             activeLicenseId={activeLicenseId ?? null}
                             onLicenseChange={onLicenseChange}
+                            customizing={customizingHome}
+                            widgets={workspace && onViewChange ? (
+                                <HomeWidgets
+                                    tasks={humanTasks ?? []}
+                                    harvests={harvests}
+                                    session={session}
+                                    conversations={conversations}
+                                    focus={workspace.focus}
+                                    refreshKey={refreshKey}
+                                    onNavigate={onViewChange}
+                                    onLogPlantIssue={onLogPlantIssue}
+                                    onSelectConversation={onSelectConversation}
+                                    onCompleteTask={onUpdateHumanTask ? completeTask : undefined}
+                                    onFocusComposer={() => textareaRef.current?.focus()}
+                                    onEditingChange={setCustomizingHome}
+                                />
+                            ) : undefined}
                         />
                     )}
                 </div>

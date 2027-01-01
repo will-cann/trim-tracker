@@ -1286,6 +1286,8 @@ export interface UserProfile {
   departments?: string[];
   /** Absent before migration 077; null until the member chooses or skips. */
   workPreferences?: import('../../shared/workspace').WorkPreferences | null;
+  /** Absent before migration 077; null until the member customizes the AI home. */
+  homeWidgets?: import('../../shared/workspace').HomeWidgetLayout | null;
   company: { id: string; name: string };
   /** Director / admin may rename the company. */
   canEditCompany: boolean;
@@ -1295,6 +1297,8 @@ export interface UserProfile {
 
 export interface UpdateProfilePayload {
   workPreferences?: import('../../shared/workspace').WorkPreferences;
+  /** AI home layout; null returns to the focus default. */
+  homeWidgets?: import('../../shared/workspace').HomeWidgetLayout | null;
   /** Empty string or null clears the field. */
   displayName?: string | null;
   title?: string | null;

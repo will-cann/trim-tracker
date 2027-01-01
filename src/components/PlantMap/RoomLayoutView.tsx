@@ -20,6 +20,7 @@ import { useIsMobilePlantMap } from './usePlantMapLayout';
 import { categoryColor, RISK_LABEL, RISK_TEXT_COLOR } from './plantMapColors';
 import { CenteredSpinner } from '../Spinner';
 import { ErrorRetry } from '../ErrorRetry';
+import { consumeViewSelection, type PlantMapSelection } from '../../lib/viewSelection';
 
 type RoomOption = { id: string; name: string; room_type: string; layout_rows?: number | null; layout_cols?: number | null };
 
@@ -88,6 +89,8 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
     const [showImport, setShowImport] = useState(false);
     const [showTagScan, setShowTagScan] = useState(false);
     const [pendingScanFocus, setPendingScanFocus] = useState<{ plantId: string; roomId: string } | null>(null);
+    // "Score Flower 1 · bench 3" from a home widget: select that cell once its room has loaded.
+    const [pendingSelection, setPendingSelection] = useState<PlantMapSelection | null>(() => consumeViewSelection<PlantMapSelection>('plant-map'));
     const [selectedTable, setSelectedTable] = useState<RoomTable | null>(null);
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
@@ -159,6 +162,41 @@ export const RoomLayoutView: React.FC<RoomLayoutViewProps> = ({ rooms, roomsWith
         if (isMobile) setMobileSheet('plant');
         scrollPlantIntoView(found.id);
     }, [layout, pendingScanFocus, isMobile, scrollPlantIntoView]);
+
+    useEffect(() => {
+        if (!pendingSelection || !layout) return;
+        if (pendingSelection.roomId && layout.room.id !== pendingSelection.roomId) {
+            if (mappable.some(r => r.id === pendingSelection.roomId)) return; // still switching rooms
+            setPendingSelection(null);
+            return;
+        }
+        setPendingSelection(null);
+        const { row, col, log } = pendingSelection;
+        if (row == null || col == null) return;
+        const occupants = layout.plants.filter(p => p.row === row && p.col === col);
+        const table = layout.tables.find(t => t.row === row && t.col === col) ?? null;
+        setMovingId(null);
+        setPreview(null);
+        if (occupants.length) {
+            setSelectedTable(null);
+            setSelected(new Set(occupants.map(p => p.id)));
+            setPanelTab('plant');
+            if (occupants.length === 1) scrollPlantIntoView(occupants[0].id);
+        } else if (table) {
+            setSelected(new Set());
+            setSelectedTable(table);
+            setPanelTab('plant');
+        } else {
+            return;
+        }
+        if (!log) { if (isMobile) setMobileSheet('plant'); return; }
+        if (isMobile) {
+            setMobileSheet(null);
+            setQuickLogTarget({ open: true, target: occupants.length === 1 ? { kind: 'plant', plant: occupants[0] } : table ? { kind: 'table', table } : null });
+        } else {
+            setShowLog(true);
+        }
+    }, [pendingSelection, layout, mappable, isMobile, scrollPlantIntoView]);
 
     const handleTagScanFound = useCallback((match: ScannedPlantMatch) => {
         setShowTagScan(false);
