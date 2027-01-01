@@ -6599,6 +6599,19 @@ select.field-input {
   color: var(--danger-color);
 }
 
+.ai-home-empty .ai-recent-delete:focus-visible {
+  opacity: 1;
+}
+
+.ai-home-empty .ai-recent-open {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
 .ai-recent-item:hover .ai-recent-delete {
   opacity: 1;
 }
