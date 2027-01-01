@@ -1,29 +1,28 @@
 /* Home widgets (Direction A · Field Notebook).
-   Colors reference the warm tokens the foundation PR introduces and fall
-   back to the mockup values, so the grid looks right with or without them. */
+   --hw-* are local aliases of the Field Notebook tokens in index.css. */
 
 .hw-home, .hw-catalogue {
-  --hw-app: var(--app, #F6F5F0);
-  --hw-surface: var(--surface, #FFFFFF);
-  --hw-surface-2: var(--surface-2, #FBFAF7);
-  --hw-line: var(--line, #E7E4DC);
-  --hw-line-strong: var(--line-strong, #CFCAC0);
-  --hw-ink: var(--ink, #1C1B18);
-  --hw-ink-2: var(--ink-2, #6B685F);
-  --hw-ink-3: var(--ink-3, #9A968B);
-  --hw-accent: var(--accent, #3BB570);
-  --hw-accent-soft: var(--accent-soft, #E4F3EA);
-  --hw-accent-text: var(--accent-text, #1F5A3A);
-  --hw-good: var(--good, #2E9A5C);
-  --hw-warn: var(--warn, #C97A2B);
-  --hw-warn-soft: var(--warn-soft, #F8ECDD);
-  --hw-warn-text: #8E4F12;
-  --hw-bad: var(--bad, #C44442);
-  --hw-bad-soft: var(--bad-soft, #F8E3E2);
-  --hw-bad-text: #9E3533;
-  --hw-info: var(--info, #2C6FB5);
-  --hw-radius: var(--radius-card, 10px);
-  --hw-radius-control: var(--radius-control, 6px);
+  --hw-app: var(--paper);
+  --hw-surface: var(--surface);
+  --hw-surface-2: var(--surface-2);
+  --hw-line: var(--line);
+  --hw-line-strong: var(--line-strong);
+  --hw-ink: var(--ink);
+  --hw-ink-2: var(--ink-2);
+  --hw-ink-3: var(--ink-3);
+  --hw-accent: var(--accent);
+  --hw-accent-soft: var(--accent-soft);
+  --hw-accent-text: var(--accent-text);
+  --hw-good: var(--status-good);
+  --hw-warn: var(--status-warn);
+  --hw-warn-soft: var(--status-warn-soft);
+  --hw-warn-text: var(--status-warn-text);
+  --hw-bad: var(--status-bad);
+  --hw-bad-soft: var(--status-bad-soft);
+  --hw-bad-text: var(--status-bad-text);
+  --hw-info: var(--status-info);
+  --hw-radius: var(--r-card);
+  --hw-radius-control: var(--r-control);
 }
 
 .hw-home {
