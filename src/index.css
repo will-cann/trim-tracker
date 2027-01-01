@@ -9859,6 +9859,8 @@ select.settings-inline-input {
   flex-direction: column;
   gap: 10px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   text-align: left;
   cursor: pointer;
   color: var(--ink);
@@ -18265,7 +18267,7 @@ select.settings-inline-input {
 
 /* Responsive Plant Map rules under 768px */
 @media (max-width: 767px) {
-  .plant-map-grid { grid-template-columns: 1fr; }
+  .plant-map-grid { grid-template-columns: minmax(0, 1fr); }
   .summary-strip { padding: 10px 12px; gap: 8px 14px; }
   .summary-strip-stats { gap: 12px; flex-wrap: wrap; }
   .room-map--mobile { padding-bottom: 76px; }

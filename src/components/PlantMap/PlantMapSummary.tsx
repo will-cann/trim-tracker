@@ -21,7 +21,7 @@ const daysUntil = (iso: string): number => {
 
 const relativeDays = (iso: string): string => {
     const days = daysUntil(iso);
-    if (days < 0) return `${-days} day${days === -1 ? '' : 's'} ago`;
+    if (days < 0) return shortDate(iso);
     if (days === 0) return 'Today';
     if (days === 1) return 'Tomorrow';
     if (days <= 14) return `${days} days`;
@@ -69,8 +69,16 @@ export const PlantMapSummary: React.FC<PlantMapSummaryProps> = ({ data, phaseFor
             sub: flagged.length ? [flaggedIssues.slice(0, 2).join(', '), flaggedRooms.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : 'No active issues',
             bad: flagged.length > 0,
         },
-        nextHarvest ? { label: 'Next harvest', value: relativeDays(nextHarvest.date), sub: `${nextHarvest.room} · ${shortDate(nextHarvest.date)}` } : null,
-        nextFlip ? { label: 'Next flip', value: relativeDays(nextFlip.date), sub: nextFlip.room } : null,
+        nextHarvest ? {
+            label: 'Next harvest',
+            value: relativeDays(nextHarvest.date),
+            sub: daysUntil(nextHarvest.date) < 0 ? `${nextHarvest.room} · past due` : `${nextHarvest.room} · ${shortDate(nextHarvest.date)}`,
+        } : null,
+        nextFlip ? {
+            label: 'Next flip',
+            value: relativeDays(nextFlip.date),
+            sub: daysUntil(nextFlip.date) < 0 ? `${nextFlip.room} · past due` : nextFlip.room,
+        } : null,
     ];
 
     return (
