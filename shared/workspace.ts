@@ -90,3 +90,100 @@ export function isWorkspace(value: unknown): value is Workspace {
         && (home === 'ai' || home === 'harvest-day' || home === 'plant-map'
             || [...FOCUSES[focus].views, ...FOCUSES.crew.views].includes(home));
 }
+
+// ── Home widgets ─────────────────────────────────────────────────────────────
+// The AI home is a grid of small visualizations. Which ones a person starts
+// with follows their focus, exactly like the sidebar shortcuts above; which
+// ones they *may* add follows the same module rules, so focus never grants
+// access. The chosen layout persists in users.work_preferences (see
+// shared/homeWidgets.ts for the column shape).
+
+export const HOME_WIDGET_IDS = [
+    'today', 'harvest-pipeline', 'room-health', 'flowering-timeline', 'trim-throughput', 'metrc',
+    'watch-list', 'packages', 'upcoming-flips', 'hot-spots', 'yield-by-strain', 'supplies-low',
+    'orders-in-flight', 'ai-credits', 'recent-conversations',
+] as const;
+
+export type HomeWidgetId = typeof HOME_WIDGET_IDS[number];
+export type HomeWidgetSize = 1 | 2;
+export type HomeWidgetLayout = Array<{ id: HomeWidgetId; size: HomeWidgetSize }>;
+
+/** Columns a widget spans on the 3-column grid. */
+export const HOME_WIDGET_SIZES: Record<HomeWidgetId, HomeWidgetSize> = {
+    'today': 1, 'harvest-pipeline': 1, 'room-health': 2, 'flowering-timeline': 2, 'trim-throughput': 1,
+    'metrc': 1, 'watch-list': 1, 'packages': 1, 'upcoming-flips': 1, 'hot-spots': 1, 'yield-by-strain': 1,
+    'supplies-low': 1, 'orders-in-flight': 1, 'ai-credits': 1, 'recent-conversations': 1,
+};
+
+/** Facility capabilities a widget may additionally depend on. */
+export type HomeWidgetFlags = {
+    extractionEnabled?: boolean;
+    /** The company has Metrc credentials (its own connection or the deploy key). */
+    metrcConnected?: boolean;
+    /** The company pays for its own workspace, so credits are a real balance. */
+    billingSelfServe?: boolean;
+};
+
+type WidgetRule = {
+    /** The module whose sidebar rule gates the widget; null = everyone. */
+    module: ModuleView | null;
+    /** Extra gates beyond the module rule. */
+    needs?: Array<'metrc' | 'billing' | 'privileged' | 'compliance'>;
+};
+
+const WIDGET_RULES: Record<HomeWidgetId, WidgetRule> = {
+    'today': { module: 'tasks' },
+    'harvest-pipeline': { module: 'harvests' },
+    'room-health': { module: 'plant-map' },
+    'flowering-timeline': { module: 'plant-map' },
+    'trim-throughput': { module: 'dashboard' },
+    'metrc': { module: null, needs: ['metrc', 'compliance'] },
+    'watch-list': { module: 'plant-map' },
+    'packages': { module: 'packages' },
+    'upcoming-flips': { module: 'plant-map' },
+    'hot-spots': { module: 'plant-map' },
+    'yield-by-strain': { module: 'reports' },
+    'supplies-low': { module: 'supplies' },
+    'orders-in-flight': { module: 'ordering' },
+    'ai-credits': { module: null, needs: ['billing', 'privileged'] },
+    'recent-conversations': { module: null },
+};
+
+/** Widgets this person may put on their home, in catalogue order. */
+export function availableHomeWidgets(access: Access, flags: HomeWidgetFlags = {}): HomeWidgetId[] {
+    const modules = availableModules(access, flags.extractionEnabled ?? false);
+    const privileged = isPrivilegedRole(access.role);
+    const compliance = privileged || (access.departments ?? []).includes('compliance');
+    return HOME_WIDGET_IDS.filter(id => {
+        const rule = WIDGET_RULES[id];
+        if (rule.module && !modules.includes(rule.module)) return false;
+        for (const need of rule.needs ?? []) {
+            if (need === 'metrc' && !flags.metrcConnected) return false;
+            if (need === 'billing' && !flags.billingSelfServe) return false;
+            if (need === 'privileged' && !privileged) return false;
+            if (need === 'compliance' && !compliance) return false;
+        }
+        return true;
+    });
+}
+
+// The first layout a person sees, by focus. Director (operations) is the
+// reference layout from the design brief; the others lead with their module.
+export const DEFAULT_HOME_WIDGETS: Record<Focus, readonly HomeWidgetId[]> = {
+    operations: ['room-health', 'today', 'harvest-pipeline', 'trim-throughput', 'metrc'],
+    cultivation: ['room-health', 'today', 'watch-list', 'flowering-timeline', 'upcoming-flips'],
+    harvest: ['harvest-pipeline', 'today', 'packages', 'flowering-timeline', 'trim-throughput'],
+    trim: ['trim-throughput', 'today', 'harvest-pipeline'],
+    lab: ['packages', 'today', 'harvest-pipeline', 'supplies-low'],
+    inventory: ['packages', 'metrc', 'today', 'harvest-pipeline', 'orders-in-flight'],
+    procurement: ['supplies-low', 'orders-in-flight', 'today'],
+    crew: ['today', 'watch-list', 'recent-conversations'],
+};
+
+/** The focus default, minus anything this person can't see. Never empty: `today` is always allowed. */
+export function defaultHomeWidgets(focus: Focus, available: readonly HomeWidgetId[]): HomeWidgetLayout {
+    const allowed = new Set(available);
+    const ids = DEFAULT_HOME_WIDGETS[focus].filter(id => allowed.has(id));
+    if (!ids.length && allowed.has('today')) ids.push('today');
+    return ids.map(id => ({ id, size: HOME_WIDGET_SIZES[id] }));
+}

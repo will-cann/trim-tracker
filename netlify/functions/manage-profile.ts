@@ -4,18 +4,22 @@ import { resolveContext, type AuthenticatedContext } from './utils/auth';
 import { deleteAvatar, getAvatarVersion, putAvatar } from './utils/avatarStore';
 import { avatarUrl } from './utils/photoUrls';
 import { canEditCompanyName, parseProfilePatch } from './utils/profile';
-import { canOpen, type WorkPreferences } from '../../shared/workspace';
+import { canOpen, type HomeWidgetLayout, type WorkPreferences } from '../../shared/workspace';
+import { mergeWorkPreferences, splitWorkPreferences } from '../../shared/homeWidgets';
 
 /**
  * Settings → Profile: what the signed-in person shows as inside NeuroCann.
  *
  *   GET    → { profile }
- *   PATCH  { displayName?, title?, companyName?, avatar?, workPreferences? } → { profile }
+ *   PATCH  { displayName?, title?, companyName?, avatar?, workPreferences?, homeWidgets? } → { profile }
  *          displayName / title: string, or null to clear.
  *          companyName: director/admin only; renames companies.name.
  *          avatar: { mediaType, data (base64), width?, height? } to replace
  *                  the picture (downsized client-side to ≤ 512 px), or null
  *                  to remove it.
+ *          homeWidgets: [{ id, size }] to save the AI home layout, or null to
+ *                  return to the focus default. Shares the work_preferences
+ *                  column with the workspace choice (shared/homeWidgets.ts).
  *
  * Auth0 stays the identity source (users.name / users.email mirror it on
  * every sign-in); displayName and the picture override it when set. The
@@ -40,6 +44,8 @@ export interface ProfilePayload {
     departments: string[];
     /** Missing before 077; null for a new member who hasn't made a choice yet. */
     workPreferences?: WorkPreferences | null;
+    /** Missing before 077; null until the person customizes their home. */
+    homeWidgets?: HomeWidgetLayout | null;
     company: { id: string; name: string };
     canEditCompany: boolean;
     /** False until migration 076 has run on this database. */
@@ -72,7 +78,7 @@ async function loadProfile(ctx: AuthenticatedContext): Promise<ProfilePayload | 
             avatarUrl: version === null ? null : avatarUrl(String(row.id), version),
             role: String(row.role),
             departments: ctx.departments,
-            ...(row.has_preferences_column ? { workPreferences: row.work_preferences } : {}),
+            ...(row.has_preferences_column ? splitWorkPreferences(row.work_preferences) : {}),
             company: { id: String(row.company_id), name: String(row.company_name) },
             canEditCompany: canEditCompanyName(ctx.role),
             editable: true,
@@ -124,13 +130,20 @@ export const handler: Handler = async (event) => {
             if (!parsed.ok) return json(parsed.status, { error: parsed.error });
             const { patch } = parsed;
 
-            if (patch.workPreferences !== undefined) {
+            if (patch.workPreferences !== undefined || patch.homeWidgets !== undefined) {
                 const prefs = patch.workPreferences;
-                if (prefs !== 'skipped' && !canOpen(prefs.home, context)) {
+                if (prefs && prefs !== 'skipped' && !canOpen(prefs.home, context)) {
                     return json(403, { error: 'That workspace is no longer available. Choose another shortcut.' });
                 }
+                // Workspace choice and home layout share one jsonb column; write the
+                // merge of both so saving one never drops the other.
+                const { rows } = await sql`
+                    SELECT to_jsonb(u) -> 'work_preferences' AS work_preferences FROM users u
+                    WHERE u.id = ${context.userId}::uuid AND u.company_id = ${context.companyId}
+                `;
+                const next = mergeWorkPreferences(rows[0]?.work_preferences ?? null, { workPreferences: prefs, homeWidgets: patch.homeWidgets });
                 await sql`
-                    UPDATE users SET work_preferences = ${JSON.stringify(prefs)}::jsonb, updated_at = NOW()
+                    UPDATE users SET work_preferences = ${JSON.stringify(next)}::jsonb, updated_at = NOW()
                     WHERE id = ${context.userId}::uuid AND company_id = ${context.companyId}
                 `;
             }

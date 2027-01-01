@@ -521,6 +521,7 @@ function WorkspaceApp() {
             session={session}
             trimmerProfiles={trimmerProfiles}
             harvests={harvests}
+            refreshKey={refreshKey}
             onSessionUpdate={refreshAll}
             onSaveConversation={saveConversation}
             onLoadConversation={loadConversation}

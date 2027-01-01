@@ -3,6 +3,7 @@ import { Package, PenLine, Droplets } from 'lucide-react';
 import { CenteredSpinner } from './Spinner';
 import type { CreateTrimSessionDTO, Strain, License, Harvest } from '../types/definitions';
 import { apiService } from '../services/apiService';
+import { consumeViewSelection, type DashboardSelection } from '../lib/viewSelection';
 
 interface StartSessionProps {
     onStart: (dto: CreateTrimSessionDTO) => void;
@@ -13,7 +14,8 @@ export const StartSession: React.FC<StartSessionProps> = ({ onStart }) => {
 
     // Harvest picker state
     const [harvests, setHarvests] = useState<Harvest[]>([]);
-    const [selectedHarvestId, setSelectedHarvestId] = useState('');
+    // A home widget ("Start trim · Blue Dream") can arrive with the harvest already chosen.
+    const [selectedHarvestId, setSelectedHarvestId] = useState(() => consumeViewSelection<DashboardSelection>('dashboard')?.harvestId ?? '');
 
     // Manual entry state
     const [harvestName, setHarvestName] = useState('');

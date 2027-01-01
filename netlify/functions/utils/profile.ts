@@ -1,6 +1,7 @@
 import type { Role } from './auth';
 import { AVATAR_MEDIA_TYPES, MAX_AVATAR_BYTES, MAX_AVATAR_EDGE } from './avatarStore';
 import { isWorkspace, type WorkPreferences } from '../../../shared/workspace';
+import { parseHomeWidgetLayout, type HomeWidgetsPatch } from '../../../shared/homeWidgets';
 
 /**
  * Pure rules for Settings → Profile (manage-profile.ts): who may rename the
@@ -28,6 +29,8 @@ export interface ProfilePatch {
     title?: string | null;
     companyName?: string;
     workPreferences?: WorkPreferences;
+    /** Home widget layout; `null` returns the person to their focus default. */
+    homeWidgets?: HomeWidgetsPatch;
     /** New picture, `null` to remove, absent to leave alone. */
     avatar?: AvatarPatch | null;
 }
@@ -71,6 +74,15 @@ export function parseProfilePatch(body: unknown, opts: { canEditCompany: boolean
         else if (isWorkspace(prefs)) patch.workPreferences = { focus: prefs.focus, home: prefs.home };
         else return { ok: false, status: 400, error: 'Choose a valid work focus and shortcut.' };
     }
+    if ('homeWidgets' in b) {
+        if (b.homeWidgets === null) patch.homeWidgets = null;
+        else {
+            const layout = parseHomeWidgetLayout(b.homeWidgets);
+            if (!layout) return { ok: false, status: 400, error: 'homeWidgets must be a list of { id, size }.' };
+            if (layout.length > 24) return { ok: false, status: 400, error: 'That is more widgets than a home can hold (24).' };
+            patch.homeWidgets = layout;
+        }
+    }
     if ('displayName' in b) {
         const v = cleanText(b.displayName, DISPLAY_NAME_MAX);
         if (v === undefined) return { ok: false, status: 400, error: 'displayName must be a string.' };
@@ -111,7 +123,7 @@ export function parseProfilePatch(body: unknown, opts: { canEditCompany: boolean
     }
 
     if (Object.keys(patch).length === 0) {
-        return { ok: false, status: 400, error: 'Nothing to update. Send displayName, title, companyName, workPreferences or avatar.' };
+        return { ok: false, status: 400, error: 'Nothing to update. Send displayName, title, companyName, workPreferences, homeWidgets or avatar.' };
     }
     return { ok: true, patch };
 }
