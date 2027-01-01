@@ -1,7 +1,9 @@
 import { Handler, stream } from '@netlify/functions';
 import { resolveContext } from './utils/auth';
-import { sql } from './utils/db';
+import { sql, pool } from './utils/db';
 import { checkRateLimit } from './utils/rateLimit';
+import { ensureConeSupplies, ensurePrerollProducts, ensurePrerollTemplate, pickConeSupply } from './utils/prerollRuns';
+import { computeYield, conesNeeded, isPrerollProduct, parsePrerollSpec, plannedUnitCount, DEFAULT_PREROLL_UNIT_WEIGHT_G } from '../../shared/production/preroll';
 import { withSentry, captureError } from './utils/sentry';
 import { normalizeContaminant } from '../../shared/plantMap/health';
 import { PHOTO_MEDIA_TYPES, MAX_PHOTO_BYTES } from './utils/photoStore';
@@ -334,6 +336,15 @@ There is ONE extraction tool, \`extraction_run\`, with a discriminated \`action\
 - "yield", "yielded", "got", "came out to" → the outputQuantity (NOT the inputQuantity)
 
 When the user reports yields for multiple strains in one utterance ("gummy worms was 450, blackberry was 600, mad fruit was 525"), emit one \`extraction_run\` call per strain with action=record_yield.
+
+## Pre-Roll Production (\`preroll_run\` tool)
+
+Pre-rolls are counted units (each) made by grinding flower or shake and filling cones. They are NOT extraction runs — use the dedicated \`preroll_run\` tool:
+
+- **action=start**: "roll 200 Blue Dream pre-rolls", "make half-gram pre-rolls from the Gelato shake", "start a pre-roll run with 300g of Wedding Cake". Pass the flower/shake inputs[] (call find_packages first when you don't know the package IDs), \`unitWeightG\` (0.5 / 0.75 / 1 g — default 1 g unless stated; "half gram" = 0.5, "three-quarter" = 0.75), and \`product\` (preroll, or preroll_infused when they mention rosin/distillate/kief infusion). If a target count is stated ("200 pre-rolls"), set \`targetCount\` — the system works out the flower needed (count × cone size) and caps it at what the package holds. If only the flower weight is stated, the system derives the count.
+- **action=finish**: "packed 187 pre-rolls, 6 rejects, 4g waste", "the Blue Dream pre-roll run is done, 190 good ones". Reference the run via runId from "Pre-roll runs in progress" or a runIdentifier. \`countPacked\` = sellable units, \`rejects\` = cones rolled and thrown away (default 0), \`wasteG\` = grams of flower lost (default 0). Finishing creates the pre-roll package (count, each), consumes the flower, debits cones (packed + rejects) from supplies and records an honest yield (count × cone size ÷ grams in).
+- Flower needed = count × cone size. 200 × 1 g = 200 g; 200 × 0.5 g = 100 g. Say this back when you confirm.
+- Use \`create_packages\` with packageType=preroll only for pre-rolls that already exist as counted stock (received, recounted), never to "make" them from flower.
 
 ## Rules for Automated Actions
 - Match trimmer names to existing trimmer profiles when possible (fuzzy match is fine — "Maria" matches "Maria Garcia").
@@ -1552,7 +1563,7 @@ Present results as a clear waterfall: Stage 1 → Stage 2 → ... → Final Outp
     // ── Package Inventory ──
     {
         name: 'create_packages',
-        description: 'Create one or more packages from processed trim. Packages are the final saleable units (flower, trim, shake).',
+        description: 'Create one or more packages of any product type in the catalog (flower, trim, shake, pre-rolls, concentrates, …). Packages are saleable or storable inventory units. For pre-rolls made from flower prefer the preroll_run tool so the flower is consumed and the yield is recorded; use create_packages only for inventory that already exists (e.g. received or counted stock).',
         input_schema: {
             type: 'object' as const,
             properties: {
@@ -1562,10 +1573,10 @@ Present results as a clear waterfall: Stage 1 → Stage 2 → ... → Final Outp
                         type: 'object',
                         properties: {
                             label: { type: 'string', description: 'Package label/identifier (e.g. PKG-001)' },
-                            packageType: { type: 'string', enum: ['flower', 'trim', 'shake', 'fresh_frozen', 'bubble_hash', 'rosin', 'rosin_cart'], description: 'Type of packaged product. Use fresh_frozen for frozen harvest allocations, bubble_hash/rosin/rosin_cart for extraction outputs.' },
+                            packageType: { type: 'string', description: 'Product type name from the Available product types catalog in context (e.g. flower, trim, shake, fresh_frozen, bubble_hash, rosin, rosin_cart, preroll, preroll_infused). Use fresh_frozen for frozen harvest allocations, bubble_hash/rosin/rosin_cart for extraction outputs, preroll for counted pre-rolls.' },
                             strain: { type: 'string', description: 'Cannabis strain name' },
                             licenseNumber: { type: 'string', description: 'License number' },
-                            quantity: { type: 'number', description: 'Package weight in grams' },
+                            quantity: { type: 'number', description: 'Package quantity: grams for bulk types, a unit count for each-unit types (pre-rolls, carts).' },
                             wasteWeight: { type: 'number', description: 'Waste weight in grams during packaging' },
                             location: { type: 'string', description: 'Storage location' },
                             notes: { type: 'string', description: 'Optional notes' },
@@ -1575,6 +1586,47 @@ Present results as a clear waterfall: Stage 1 → Stage 2 → ... → Final Outp
                 },
             },
             required: ['packages'],
+        },
+    },
+    {
+        name: 'preroll_run',
+        description: `Make a batch of pre-rolls (joints) from flower or shake, or finish one. Discriminated by \`action\`:
+
+- **start**: "roll 200 Blue Dream pre-rolls", "let's make half-gram pre-rolls from the Gelato shake", "start a pre-roll run with the 300g of Wedding Cake". Opens a pre-roll run that consumes the flower when it finishes. Pass the flower/shake inputs[] (prefer sourcePackageId from find_packages), the cone size (unitWeightG: 0.5, 0.75 or 1 — default 1 when not stated), and product ("preroll" or "preroll_infused" when they mention infusing with rosin/distillate/kief). If the user names a target count ("200 pre-rolls") set targetCount; the system derives the flower needed from it. If they name the flower weight but not the count, the system derives the count.
+- **finish**: "we packed 187 pre-rolls, 6 rejects, 4 grams of waste", "the Blue Dream pre-roll run is done: 190 good ones". Reference the run via runId (from "Pre-roll runs in progress" context) or runIdentifier. Pass countPacked (good units), rejects (cones rolled but thrown out, default 0) and wasteG (grams of flower lost, default 0). The system creates the pre-roll package, consumes the flower, debits cones (packed + rejects) and records the yield.
+
+Never use extraction_run for pre-rolls; it has no cone size or count and its yield would read as a count over grams.`,
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                action: { type: 'string', enum: ['start', 'finish'], description: 'start a new pre-roll run, or finish an existing one.' },
+                runId: { type: 'string', description: 'For finish: ID from the Pre-roll runs in progress context.' },
+                runIdentifier: { type: 'string', description: 'For finish when runId is unknown: strain or run name fragment, e.g. "the Blue Dream pre-rolls".' },
+                product: { type: 'string', enum: ['preroll', 'preroll_infused'], description: 'preroll (default) or preroll_infused when concentrate/kief is added.' },
+                strain: { type: 'string', description: 'Primary strain of the run.' },
+                unitWeightG: { type: 'number', description: 'Grams of flower per pre-roll (cone size): 0.5, 0.75 or 1. Default 1.' },
+                targetCount: { type: 'number', description: 'For start: how many pre-rolls they intend to roll, when stated.' },
+                inputs: {
+                    type: 'array',
+                    description: 'For start: flower / shake to grind (and, for infused runs, the rosin/distillate/kief package). One entry per distinct source package. Prefer sourcePackageId.',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            sourcePackageId: { type: 'string', description: 'Package ID from find_packages (preferred).' },
+                            sourcePackageLabel: { type: 'string', description: 'Package label when the ID is unknown.' },
+                            packageType: { type: 'string', description: 'flower, shake, or for infusion: rosin, distillate, kief, bubble_hash.' },
+                            strain: { type: 'string', description: 'Strain of this input.' },
+                            quantity: { type: 'number', description: 'Grams to consume. Omit to use the whole package or to let the system derive it from targetCount × unitWeightG.' },
+                        },
+                    },
+                },
+                countPacked: { type: 'number', description: 'For finish: finished, sellable pre-rolls.' },
+                rejects: { type: 'number', description: 'For finish: cones rolled but discarded. Default 0.' },
+                wasteG: { type: 'number', description: 'For finish: grams of flower lost (spillage, stems, rejects). Default 0.' },
+                runName: { type: 'string', description: 'Optional custom run name.' },
+                notes: { type: 'string', description: 'Optional notes.' },
+            },
+            required: ['action'],
         },
     },
     {
@@ -2212,13 +2264,21 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // Add active extraction runs so AI knows what's already in flight
         try {
             const { rows: runRows } = await sql`
-                SELECT id, name, strain, status, input_material, target_product
+                SELECT id, name, strain, status, input_material, target_product, spec
                 FROM extraction_runs
                 WHERE company_id = ${authContext.companyId} AND status IN ('planned', 'active')
-                ORDER BY created_at DESC LIMIT 10
+                ORDER BY created_at DESC LIMIT 14
             `;
-            if (runRows.length > 0) {
-                contextInfo.push(`- Extraction runs in progress: ${runRows.map(r => `"${r.name}" ${r.strain || ''} [${r.status}]${r.input_material ? ' ' + r.input_material : ''}${r.target_product ? ' → ' + r.target_product : ''} (ID: ${r.id})`).join('; ')}`);
+            const prerollRows = runRows.filter(r => parsePrerollSpec(r.spec) != null);
+            const otherRows = runRows.filter(r => parsePrerollSpec(r.spec) == null).slice(0, 10);
+            if (otherRows.length > 0) {
+                contextInfo.push(`- Extraction runs in progress: ${otherRows.map(r => `"${r.name}" ${r.strain || ''} [${r.status}]${r.input_material ? ' ' + r.input_material : ''}${r.target_product ? ' → ' + r.target_product : ''} (ID: ${r.id})`).join('; ')}`);
+            }
+            if (prerollRows.length > 0) {
+                contextInfo.push(`- Pre-roll runs in progress (finish with preroll_run action=finish): ${prerollRows.map(r => {
+                    const spec = parsePrerollSpec(r.spec)!;
+                    return `"${r.name}" ${r.strain || ''} [${r.status}] ${spec.unitWeightG}g ${spec.product} (ID: ${r.id})`;
+                }).join('; ')}`);
             }
         } catch { /* proceed without run context */ }
 
@@ -2265,7 +2325,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
         // In ambient mode we send a compact form to minimize tokens per call.
         try {
             const { rows: typeRows } = await sql`
-                SELECT name, display_name, category, default_unit, is_cannabis
+                SELECT name, display_name, category, default_unit, is_cannabis, gram_weight
                 FROM product_types
                 WHERE company_id = ${authContext.companyId} AND is_active = true
                 ORDER BY sort_order ASC, name ASC
@@ -2274,7 +2334,7 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                 const isAmbient = (request.transcriptChunks?.length || 0) > 0;
                 const formatted = isAmbient
                     ? typeRows.map(t => t.name).join(', ')
-                    : typeRows.map(t => `${t.name} [${t.category}${t.is_cannabis ? '' : ', non-cannabis'}, ${t.default_unit}]`).join(', ');
+                    : typeRows.map(t => `${t.name} [${t.category}${t.is_cannabis ? '' : ', non-cannabis'}, ${t.default_unit}${t.gram_weight && t.default_unit === 'each' ? `, ${parseFloat(t.gram_weight)}g/unit` : ''}]`).join(', ');
                 contextInfo.push(`- Available product types (for package_type, inputs[].packageType, outputPackageType): ${formatted}`);
             }
         } catch { /* proceed without catalog context */ }
@@ -4339,6 +4399,182 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                         }
 
                         // Unknown action — drop silently.
+                        break;
+                    }
+                    // ── `preroll_run` dispatcher ──
+                    // start → start_preroll_run (an extraction run carrying a
+                    // pre-roll spec); finish → finish_preroll_run (the ordinary
+                    // completion hook with outputs/checkIns/waste/supplies
+                    // pre-computed from count + cone size).
+                    case 'preroll_run': {
+                        const product = isPrerollProduct(input.product) ? input.product : 'preroll';
+                        const unitWeightG = typeof input.unitWeightG === 'number' && input.unitWeightG > 0
+                            ? input.unitWeightG
+                            : DEFAULT_PREROLL_UNIT_WEIGHT_G;
+
+                        if (input.action === 'start') {
+                            // Self-healing setup: template, catalog rows and cone items exist after this.
+                            const client = await pool.connect();
+                            let templateName: string | null = null;
+                            let coneSupply: { id: string; name: string; quantityOnHand: number } | null = null;
+                            try {
+                                await client.query('BEGIN');
+                                await ensurePrerollProducts(client, authContext.companyId);
+                                const tmpl = await ensurePrerollTemplate(client, authContext.companyId, product);
+                                templateName = tmpl.name;
+                                const cones = await ensureConeSupplies(client, authContext.companyId);
+                                coneSupply = pickConeSupply(cones, unitWeightG);
+                                await client.query('COMMIT');
+                            } catch (setupErr) {
+                                await client.query('ROLLBACK').catch(() => undefined);
+                                captureError(setupErr, { tool: 'preroll_run', stage: 'setup' });
+                            } finally {
+                                client.release();
+                            }
+
+                            const targetCount = typeof input.targetCount === 'number' && input.targetCount > 0
+                                ? Math.floor(input.targetCount)
+                                : null;
+                            // A stated count fixes the flower needed; put it on the single
+                            // flower input when the model didn't give a quantity.
+                            const rawInputs: RunInputItem[] = Array.isArray(input.inputs) ? [...input.inputs] : [];
+                            if (targetCount && rawInputs.length === 1 && typeof rawInputs[0].quantity !== 'number') {
+                                rawInputs[0] = { ...rawInputs[0], quantity: Math.round(targetCount * unitWeightG * 100) / 100 };
+                            }
+                            if (rawInputs.length === 0 && input.strain) {
+                                rawInputs.push({
+                                    packageType: 'flower',
+                                    strain: input.strain,
+                                    quantity: targetCount ? Math.round(targetCount * unitWeightG * 100) / 100 : undefined,
+                                });
+                            }
+
+                            const data = await buildStartExtractionRunData({
+                                inputs: rawInputs,
+                                templateIdentifier: templateName || (product === 'preroll_infused' ? 'Custom: Infused Pre-Rolls' : 'Custom: Pre-Roll Pack'),
+                                strain: input.strain,
+                                targetProduct: product,
+                                runName: input.runName,
+                                startImmediately: true,
+                                notes: input.notes,
+                            });
+
+                            // Cap the flower draw at what the package actually holds.
+                            const resolvedInputs = (data.inputs as Array<{ packageType: string | null; quantity: number | null; sourcePackageId: string | null; unit: string }>);
+                            let flowerGrams = 0;
+                            for (const ri of resolvedInputs) {
+                                if (ri.packageType === 'flower' || ri.packageType === 'shake' || ri.packageType === 'trim') {
+                                    flowerGrams += typeof ri.quantity === 'number' ? ri.quantity : 0;
+                                }
+                            }
+                            const plannedCount = plannedUnitCount(flowerGrams, unitWeightG);
+
+                            const infusionInput = resolvedInputs.find(ri => ri.packageType && !['flower', 'shake', 'trim'].includes(ri.packageType));
+
+                            actions.push({
+                                type: 'start_preroll_run',
+                                data: {
+                                    ...data,
+                                    product,
+                                    unitWeightG,
+                                    targetCount,
+                                    plannedCount,
+                                    flowerGrams,
+                                    coneSupplyItemId: coneSupply?.id || null,
+                                    coneSupplyName: coneSupply?.name || null,
+                                    conesOnHand: coneSupply?.quantityOnHand ?? null,
+                                    spec: {
+                                        kind: 'preroll',
+                                        product,
+                                        unitWeightG,
+                                        coneSupplyItemId: coneSupply?.id || null,
+                                        infusionPackageId: infusionInput?.sourcePackageId || null,
+                                    },
+                                },
+                            });
+                            break;
+                        }
+
+                        if (input.action === 'finish') {
+                            // Prefer runs that are actually pre-roll runs when resolving by name.
+                            type PrerollRunRow = { id: string; name: string; strain: string | null; status: string; spec: unknown; target_product: string | null };
+                            let runRow: PrerollRunRow | null = null;
+                            if (input.runId) {
+                                const { rows } = await sql`
+                                    SELECT id, name, strain, status, spec, target_product FROM extraction_runs
+                                    WHERE id = ${input.runId} AND company_id = ${authContext.companyId} LIMIT 1
+                                `;
+                                runRow = (rows[0] as PrerollRunRow | undefined) || null;
+                            }
+                            if (!runRow) {
+                                const needle = `%${String(input.runIdentifier || input.strain || '').toLowerCase()}%`;
+                                const { rows } = await sql`
+                                    SELECT id, name, strain, status, spec, target_product FROM extraction_runs
+                                    WHERE company_id = ${authContext.companyId}
+                                      AND status IN ('planned', 'active')
+                                      AND spec->>'kind' = 'preroll'
+                                      AND (LOWER(name) LIKE ${needle} OR LOWER(COALESCE(strain, '')) LIKE ${needle})
+                                    ORDER BY created_at DESC LIMIT 1
+                                `;
+                                runRow = (rows[0] as PrerollRunRow | undefined) || null;
+                            }
+                            if (!runRow) break; // Nothing to finish — the model's text reply will say so.
+
+                            const spec = parsePrerollSpec(runRow.spec) || {
+                                kind: 'preroll' as const,
+                                product: isPrerollProduct(runRow.target_product) ? runRow.target_product : product,
+                                unitWeightG,
+                                coneSupplyItemId: null,
+                                infusionPackageId: null,
+                            };
+                            const countPacked = typeof input.countPacked === 'number' && input.countPacked > 0 ? Math.floor(input.countPacked) : 0;
+                            const rejects = typeof input.rejects === 'number' && input.rejects > 0 ? Math.floor(input.rejects) : 0;
+                            const wasteG = typeof input.wasteG === 'number' && input.wasteG > 0 ? input.wasteG : 0;
+
+                            const [{ rows: srcRows }, { rows: stepRows }] = await Promise.all([
+                                sql`
+                                    SELECT COALESCE(SUM(s.quantity_used), 0) AS grams
+                                    FROM extraction_run_sources s
+                                    JOIN packages p ON p.id = s.package_id
+                                    WHERE s.run_id = ${runRow.id} AND p.company_id = ${authContext.companyId}
+                                      AND p.package_type IN ('flower', 'shake', 'trim')
+                                `,
+                                sql`
+                                    SELECT id, name FROM extraction_run_steps
+                                    WHERE run_id = ${runRow.id} AND LOWER(name) LIKE '%cone%'
+                                    ORDER BY step_order ASC LIMIT 1
+                                `,
+                            ]);
+                            const inputGrams = parseFloat(String(srcRows[0]?.grams ?? 0)) || 0;
+                            const yieldInfo = computeYield({
+                                inputGrams: inputGrams || null,
+                                outputQuantity: countPacked,
+                                outputUnit: 'each',
+                                outputGramWeight: spec.unitWeightG,
+                            });
+
+                            actions.push({
+                                type: 'finish_preroll_run',
+                                data: {
+                                    runId: runRow.id,
+                                    runName: runRow.name,
+                                    strain: runRow.strain,
+                                    product: spec.product,
+                                    unitWeightG: spec.unitWeightG,
+                                    countPacked,
+                                    rejects,
+                                    wasteG,
+                                    conesUsed: conesNeeded(countPacked, rejects),
+                                    coneSupplyItemId: spec.coneSupplyItemId || null,
+                                    fillStepId: (stepRows[0]?.id as string | undefined) || null,
+                                    inputGrams: inputGrams || null,
+                                    yieldPct: yieldInfo.yieldPct,
+                                    gramsPerUnit: yieldInfo.gramsPerUnit,
+                                    notes: input.notes || null,
+                                },
+                            });
+                            break;
+                        }
                         break;
                     }
                     case 'record_extraction': {

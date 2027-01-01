@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { pool } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { isKnownPackageType, knownPackageTypeNames, loadProductCatalog, packageUnitFor } from './utils/productCatalog';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'POST') {
@@ -29,16 +30,22 @@ export const handler: Handler = async (event) => {
                     body: JSON.stringify({ error: 'label, packageType, strain, licenseNumber, and quantity are required' }),
                 };
             }
-            if (!['flower', 'trim', 'shake', 'fresh_frozen', 'bubble_hash', 'rosin', 'rosin_cart'].includes(pkg.packageType)) {
-                return {
-                    statusCode: 400,
-                    body: JSON.stringify({ error: 'Invalid packageType' }),
-                };
-            }
         }
 
         const client = await pool.connect();
         try {
+            // Any active type in the company's product catalog is a valid package
+            // type (pre-rolls, edibles, …); the unit follows the catalog too.
+            const catalog = await loadProductCatalog(client, context.companyId);
+            for (const pkg of packages) {
+                if (!isKnownPackageType(catalog, pkg.packageType)) {
+                    return {
+                        statusCode: 400,
+                        body: JSON.stringify({ error: `Invalid packageType "${pkg.packageType}". Known types: ${knownPackageTypeNames(catalog).join(', ')}` }),
+                    };
+                }
+            }
+
             await client.query('BEGIN');
 
             const created = [];
@@ -83,8 +90,8 @@ export const handler: Handler = async (event) => {
                         label, package_type, item_name, strain, license_number,
                         quantity, waste_weight, location, notes, contaminants,
                         is_production_batch, is_trade_sample, is_donation,
-                        source_harvest_names, source_package_labels, packaged_date
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+                        source_harvest_names, source_package_labels, packaged_date, unit
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
                     RETURNING *
                 `, [
                     context.companyId,
@@ -111,6 +118,7 @@ export const handler: Handler = async (event) => {
                     sourceHarvestNames.length > 0 ? sourceHarvestNames : null,
                     sourcePackageLabels.length > 0 ? sourcePackageLabels : null,
                     pkg.packagedDate || new Date().toISOString(),
+                    pkg.unit || packageUnitFor(catalog, pkg.packageType),
                 ]);
 
                 // If a tag was specified, mark it as assigned

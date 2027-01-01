@@ -19,11 +19,11 @@ export const ROLE_LEVELS: Record<Role, number> = {
     technician: 10,
 };
 
-/** Sidebar entry identity: a view, or the quick "Log plant issue" action (not a view). */
+/** Sidebar entry identity: a view, or a quick action that isn't a view ("Log plant issue", "Pre-roll run"). */
 export type NavKey =
     | 'ai' | 'dashboard' | 'reports' | 'harvests' | 'harvest-day' | 'settings' | 'tasks' | 'plant-map'
     | 'packages' | 'extractions' | 'sops' | 'ordering' | 'supplies' | 'team' | 'tag-list'
-    | 'log-plant-issue';
+    | 'log-plant-issue' | 'preroll-run';
 
 export interface NavRule {
     key: NavKey;
@@ -82,6 +82,15 @@ export function navItemsForRole<T extends NavRule>(items: readonly T[], role: Ro
 /** Whether the quick "Log plant issue" action is offered (sidebar, AI home chip). */
 export function canQuickLogPlantIssue(role: Role, departments: readonly Department[]): boolean {
     return canSeeNavItem({ key: 'log-plant-issue', dept: ['cultivation'] }, role, departments);
+}
+
+/**
+ * Whether the "Pre-roll run" sheet is offered (Packages header, AI home chip).
+ * Same departments that see Packages; it does not need the extraction
+ * workspace flag or the extraction department on its own.
+ */
+export function canRunPrerolls(role: Role, departments: readonly Department[]): boolean {
+    return canSeeNavItem({ key: 'preroll-run', dept: ['post_harvest', 'extraction', 'lab', 'trim'] }, role, departments);
 }
 
 /** Coerce whatever auth hands us (free-form strings) into the typed role/departments. */

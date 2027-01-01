@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Check, Plus, Trash2, AlertCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import { Modal, Button } from '../ui';
-import { apiService, type FinalizeRunOutput, type FinalizeRunCheckIn } from '../../services/apiService';
+import { apiService, type FinalizeRunOutput, type FinalizeRunCheckIn, type FinalizeRunSupply } from '../../services/apiService';
 import type { ExtractionRun, ProductType, SupplyItem } from '../../types/definitions';
+import { computeYield, isEachUnitName, isGramUnitName, parsePrerollSpec, conesNeeded } from '../../../shared/production/preroll';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FinishRunModal — schedule-driven run finalization
@@ -18,12 +19,15 @@ import type { ExtractionRun, ProductType, SupplyItem } from '../../types/definit
 //   2. Outputs produced — pre-filled with one line derived from the run's
 //      target_product + final weight check-in. Operator can edit, add, or
 //      remove lines. At least one output with quantity > 0 is required.
-//   3. Sources to decrement — read-only display of what the completion hook
-//      will consume. Just informational.
+//   3. Waste & supplies — grams lost during the run, and consumables (cones,
+//      tubes …) to debit from the extraction supply pool. A pre-roll run
+//      pre-fills its cone item and count (packed + rejects) from the spec.
+//   4. Sources to decrement — read-only display of what the completion hook
+//      will consume, with the each-unit aware yield the run will record.
 //
-// On Finalize: submits { status: 'completed', outputs, checkIns } to the
-// update-extraction-run endpoint. The completion hook runs server-side in
-// a transaction, and the modal closes on success.
+// On Finalize: submits { status: 'completed', outputs, checkIns, wasteG,
+// supplies } to the update-extraction-run endpoint. The completion hook runs
+// server-side in a transaction, and the modal closes on success.
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface FinishRunModalProps {
@@ -79,25 +83,32 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
     const [productTypes, setProductTypes] = useState<ProductType[]>([]);
     const [templateOutputs, setTemplateOutputs] = useState<string[]>([]); // producibleOutputs from the run's SOP
     const [belowParItems, setBelowParItems] = useState<SupplyItem[]>([]);
+    const [supplyItems, setSupplyItems] = useState<SupplyItem[]>([]);
     const [loadingCatalog, setLoadingCatalog] = useState(true);
     const [outputs, setOutputs] = useState<OutputLine[]>([]);
     // Check-in values — map of stepId → numeric string being edited
     const [checkInValues, setCheckInValues] = useState<Record<string, string>>({});
+    const [wasteG, setWasteG] = useState('');
+    const [supplyLines, setSupplyLines] = useState<Array<{ _key: string; supplyItemId: string; quantity: string }>>([]);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const prerollSpec = useMemo(() => parsePrerollSpec(run.spec), [run.spec]);
 
     // Load the product catalog + template's producible outputs
     useEffect(() => {
         let cancelled = false;
         const loadCatalog = async () => {
-            const [types, templates, lowStock] = await Promise.all([
+            const [types, templates, lowStock, allSupplies] = await Promise.all([
                 apiService.getProductTypes(),
                 run.templateId ? apiService.getProcessTemplates('extraction') : Promise.resolve([]),
                 apiService.getSupplyItems('extraction', true),
+                apiService.getSupplyItems('extraction').catch(() => [] as SupplyItem[]),
             ]);
             if (cancelled) return;
             setProductTypes(types);
             setBelowParItems(lowStock);
+            setSupplyItems(allSupplies.filter(s => s.isActive !== false));
             const tmpl = templates.find(t => t.id === run.templateId);
             if (tmpl?.producibleOutputs?.length) setTemplateOutputs(tmpl.producibleOutputs);
             return types;
@@ -106,7 +117,10 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
             .then(types => {
                 if (cancelled || !types) return;
                 // Seed one default output line once the catalog is loaded
-                setOutputs([makeDefaultOutputLine(run, types)]);
+                const first = makeDefaultOutputLine(run, types);
+                if (prerollSpec && !first.packageType) first.packageType = prerollSpec.product;
+                if (prerollSpec) first.unit = 'each';
+                setOutputs([first]);
                 // Seed check-in values from existing run data
                 const seed: Record<string, string> = {};
                 for (const step of run.steps || []) {
@@ -115,6 +129,10 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                     }
                 }
                 setCheckInValues(seed);
+                // A pre-roll run knows its cone item; one line per pre-roll packed.
+                if (prerollSpec?.coneSupplyItemId) {
+                    setSupplyLines([{ _key: nextLineKey(), supplyItemId: prerollSpec.coneSupplyItemId, quantity: first.quantity || '' }]);
+                }
                 setLoadingCatalog(false);
             })
             .catch(() => {
@@ -123,7 +141,17 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                 setError('Failed to load product catalog');
             });
         return () => { cancelled = true; };
-    }, [run]);
+    }, [run, prerollSpec]);
+
+    // The pre-roll cone line follows the packed count until the operator edits it by hand.
+    const [coneLineTouched, setConeLineTouched] = useState(false);
+    const effectiveSupplyLines = useMemo(() => {
+        if (!prerollSpec?.coneSupplyItemId || coneLineTouched) return supplyLines;
+        const packed = outputs.reduce((sum, o) => sum + (parseFloat(o.quantity) || 0), 0);
+        return supplyLines.map(l =>
+            l.supplyItemId === prerollSpec.coneSupplyItemId ? { ...l, quantity: packed > 0 ? String(conesNeeded(packed, 0)) : '' } : l
+        );
+    }, [supplyLines, outputs, prerollSpec, coneLineTouched]);
 
     // Weight-requiring steps, sorted by order, so the UI reads naturally
     const checkInSteps = useMemo(
@@ -156,6 +184,44 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
     );
 
     const canFinalize = !loadingCatalog && allCheckInsFilled && hasValidOutput && !submitting;
+
+    // Source packages to decrement — read-only display
+    const sources = useMemo(() => run.sourcePackages || [], [run.sourcePackages]);
+
+    // Yield preview: grams of cannabis in vs. the first output, each-unit aware.
+    const yieldPreview = useMemo(() => {
+        const first = outputs.find(o => o.packageType.trim() && parseFloat(o.quantity) > 0);
+        if (!first) return null;
+        const entry = productTypes.find(p => p.name === first.packageType);
+        if (entry && entry.isCannabis === false) return null;
+        let inputGrams = 0;
+        for (const src of sources) {
+            const srcEntry = productTypes.find(p => p.name === src.packageType);
+            if (srcEntry && srcEntry.isCannabis === false) continue;
+            const used = src.quantityUsed != null ? src.quantityUsed : src.quantity;
+            if (used == null) continue;
+            if (isGramUnitName(src.unit)) inputGrams += used;
+            else if (isEachUnitName(src.unit) && srcEntry?.gramWeight) inputGrams += used * srcEntry.gramWeight;
+        }
+        const unit = first.unit || entry?.defaultUnit || 'g';
+        const gramWeight = prerollSpec && (first.packageType === 'preroll' || first.packageType === 'preroll_infused')
+            ? prerollSpec.unitWeightG
+            : entry?.gramWeight ?? null;
+        const result = computeYield({ inputGrams, outputQuantity: parseFloat(first.quantity), outputUnit: unit, outputGramWeight: gramWeight });
+        return { ...result, inputGrams, counted: isEachUnitName(unit), gramWeight };
+    }, [outputs, productTypes, sources, prerollSpec]);
+
+    const handleAddSupplyLine = () => {
+        setSupplyLines(prev => [...prev, { _key: nextLineKey(), supplyItemId: '', quantity: '' }]);
+    };
+    const handleUpdateSupplyLine = (key: string, field: 'supplyItemId' | 'quantity', value: string) => {
+        setConeLineTouched(true);
+        setSupplyLines(effectiveSupplyLines.map(l => (l._key === key ? { ...l, [field]: value } : l)));
+    };
+    const handleRemoveSupplyLine = (key: string) => {
+        setConeLineTouched(true);
+        setSupplyLines(effectiveSupplyLines.filter(l => l._key !== key));
+    };
 
     const handleAddOutputLine = () => {
         setOutputs(prev => [...prev, {
@@ -215,10 +281,17 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                 finalCheckIns.push(checkIn);
             }
 
+            const finalSupplies: FinalizeRunSupply[] = effectiveSupplyLines
+                .filter(l => l.supplyItemId && parseFloat(l.quantity) > 0)
+                .map(l => ({ supplyItemId: l.supplyItemId, quantity: parseFloat(l.quantity) }));
+            const waste = parseFloat(wasteG);
+
             await apiService.updateExtractionRun(run.id, {
                 status: 'completed',
                 outputs: finalOutputs,
                 checkIns: finalCheckIns,
+                wasteG: !isNaN(waste) && waste > 0 ? waste : undefined,
+                supplies: finalSupplies.length > 0 ? finalSupplies : undefined,
             });
 
             onCompleted();
@@ -228,9 +301,6 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
             setSubmitting(false);
         }
     };
-
-    // Source packages to decrement — read-only display
-    const sources = run.sourcePackages || [];
 
     return (
         <Modal
@@ -389,7 +459,80 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                         </div>
                     </section>
 
-                    {/* ── Section 3: sources to decrement (read-only) ─────────── */}
+                    {/* ── Section 3: waste & supplies consumed ────────────────── */}
+                    <section className="finish-run-section">
+                        <h4 className="finish-run-section-title">Waste &amp; supplies used</h4>
+                        <div className="finish-run-checkins">
+                            <div className="finish-run-checkin-row finish-run-checkin-row--filled">
+                                <span className="finish-run-checkin-step">Material lost (spillage, stems, rejects)</span>
+                                <div className="finish-run-checkin-input">
+                                    <input
+                                        type="number"
+                                        className="field-input"
+                                        value={wasteG}
+                                        onChange={e => setWasteG(e.target.value)}
+                                        placeholder="0"
+                                        min="0"
+                                        step="0.01"
+                                    />
+                                    <span className="finish-run-checkin-unit">g</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="finish-run-outputs" style={{ marginTop: '8px' }}>
+                            {effectiveSupplyLines.map(line => {
+                                const item = supplyItems.find(s => s.id === line.supplyItemId);
+                                const qty = parseFloat(line.quantity) || 0;
+                                const short = item && qty > item.quantityOnHand;
+                                return (
+                                    <div key={line._key} className="finish-run-output-row">
+                                        <div className="finish-run-output-fields">
+                                            <select
+                                                className="field-input"
+                                                value={line.supplyItemId}
+                                                onChange={e => handleUpdateSupplyLine(line._key, 'supplyItemId', e.target.value)}
+                                            >
+                                                <option value="">— Supply item —</option>
+                                                {supplyItems.map(s => (
+                                                    <option key={s.id} value={s.id}>
+                                                        {s.name} ({s.quantityOnHand} {s.unit} on hand)
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <input
+                                                type="number"
+                                                className="field-input finish-run-output-qty"
+                                                value={line.quantity}
+                                                onChange={e => handleUpdateSupplyLine(line._key, 'quantity', e.target.value)}
+                                                placeholder="Qty"
+                                                min="0"
+                                                step="1"
+                                            />
+                                            <span className="finish-run-output-unit">{item?.unit || 'ea'}</span>
+                                            <button
+                                                className="finish-run-output-remove"
+                                                onClick={() => handleRemoveSupplyLine(line._key)}
+                                                title="Remove supply line"
+                                                type="button"
+                                            >
+                                                <Trash2 size={12} />
+                                            </button>
+                                        </div>
+                                        {short && (
+                                            <div style={{ fontSize: '11px', color: '#A07D1C', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                <AlertTriangle size={11} /> Only {item.quantityOnHand} {item.unit} on hand — stock will go negative until it's received.
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                            <button className="finish-run-add-output" onClick={handleAddSupplyLine} type="button">
+                                <Plus size={12} /> Add supply used{prerollSpec ? ' (tubes, labels…)' : ''}
+                            </button>
+                        </div>
+                    </section>
+
+                    {/* ── Section 4: sources to decrement (read-only) + yield ──── */}
                     {sources.length > 0 && (
                         <section className="finish-run-section">
                             <h4 className="finish-run-section-title">Sources to decrement</h4>
@@ -410,6 +553,26 @@ export const FinishRunModal: React.FC<FinishRunModalProps> = ({ run, onClose, on
                                     );
                                 })}
                             </div>
+                            {yieldPreview && yieldPreview.inputGrams > 0 && (
+                                <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--detail-text)' }}>
+                                    {yieldPreview.yieldPct != null ? (
+                                        <>
+                                            Yield <strong>{yieldPreview.yieldPct}%</strong>
+                                            {yieldPreview.counted && yieldPreview.outputGrams != null && (
+                                                <> — {yieldPreview.outputGrams} g of product at {yieldPreview.gramWeight} g/unit from {yieldPreview.inputGrams} g in</>
+                                            )}
+                                            {yieldPreview.counted && yieldPreview.gramsPerUnit != null && (
+                                                <>; {yieldPreview.gramsPerUnit} g of input per unit</>
+                                            )}
+                                        </>
+                                    ) : yieldPreview.counted ? (
+                                        <>
+                                            {yieldPreview.gramsPerUnit != null && <>{yieldPreview.gramsPerUnit} g of input per unit. </>}
+                                            No fill weight on this product type, so no yield % will be recorded (set one in Settings → Product catalog).
+                                        </>
+                                    ) : null}
+                                </div>
+                            )}
                         </section>
                     )}
                 </div>

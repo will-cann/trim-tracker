@@ -3,7 +3,7 @@ import {
     ArrowRight, FileText, Scissors, Sprout, ClipboardList,
     Leaf, Radio, ChevronDown, type LucideIcon, Thermometer,
     MoveRight, Package, User, Scale, ArrowRightLeft, Trash2,
-    Check, Shield, Dna, DoorOpen, Camera, X, Loader2, Stethoscope,
+    Check, Shield, Dna, DoorOpen, Camera, X, Loader2, Stethoscope, Cigarette,
 } from 'lucide-react';
 import { VoicePill } from './VoicePill';
 import { SourcesDropdown } from './SourcesDropdown';
@@ -303,6 +303,8 @@ interface AIEmptyStateProps extends WorkspaceContext {
     facilitySetup?: FacilitySetupStatus;
     /** Quick "Log plant issue" flow — a direct action chip, not an AI prompt. */
     onLogPlantIssue?: () => void;
+    /** "Pre-roll run" sheet — a direct action chip, not an AI prompt. */
+    onRunPrerolls?: () => void;
     onNavigateToSettings?: (section: 'licenses' | 'strains' | 'rooms') => void;
     workspace?: PersonalWorkspace | null;
     onOpenWorkspace?: () => void;
@@ -349,6 +351,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     plantMapSummary,
     onNavigateToSettings,
     onLogPlantIssue,
+    onRunPrerolls,
     licenses = [],
     activeLicenseId,
     onLicenseChange,
@@ -501,7 +504,23 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                 )}
             </form>
 
-            {(onLogPlantIssue || suggestions.length > 0) && <div className="ai-suggestions">
+            {(onLogPlantIssue || onRunPrerolls || suggestions.length > 0) && <div className="ai-suggestions">
+                {onRunPrerolls && (
+                    <button
+                        onClick={onRunPrerolls}
+                        className="ai-suggestion-chip"
+                        type="button"
+                        data-testid="preroll-run-chip"
+                        style={{
+                            '--chip-color': '#047857',
+                            '--chip-bg': 'rgba(5, 150, 105, 0.1)',
+                            '--chip-bg-hover': 'rgba(5, 150, 105, 0.18)',
+                        } as React.CSSProperties}
+                    >
+                        <Cigarette size={14} />
+                        Make pre-rolls
+                    </button>
+                )}
                 {onLogPlantIssue && (
                     <button
                         onClick={onLogPlantIssue}

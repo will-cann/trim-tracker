@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Package } from 'lucide-react';
+import { Plus, Package, Cigarette } from 'lucide-react';
 import type { Package as PackageType, PackageType as PkgType, CreatePackageDTO } from '../../types/definitions';
 import { apiService } from '../../services/apiService';
 import { PackageCard } from './PackageCard';
@@ -75,7 +75,14 @@ const PACKAGE_COLUMNS: Column<PackageType>[] = [
 
 // ── Main Component ──────────────────────────────────────────────────────────
 
-export const PackageDashboard: React.FC = () => {
+interface PackageDashboardProps {
+    /** Bumped by the app when something outside this view created packages (pre-roll run, AI). */
+    refreshKey?: number;
+    /** Opens the "Pre-roll run" sheet; the header button is hidden when the role can't run them. */
+    onRunPrerolls?: () => void;
+}
+
+export const PackageDashboard: React.FC<PackageDashboardProps> = ({ refreshKey = 0, onRunPrerolls }) => {
     const { user } = useAuth();
     const [packages, setPackages] = useState<PackageType[]>([]);
     const [loading, setLoading] = useState(true);
@@ -110,9 +117,13 @@ export const PackageDashboard: React.FC = () => {
 
     useEffect(() => {
         loadPackages();
-    }, [loadPackages]);
+    }, [loadPackages, refreshKey]);
 
-    const PRODUCT_TYPES: PkgType[] = ['flower', 'trim', 'shake', 'fresh_frozen', 'bubble_hash', 'rosin', 'rosin_cart'];
+    // Filter by every type actually present, so catalog types (pre-rolls, edibles…) are filterable too.
+    const PRODUCT_TYPES: PkgType[] = [...new Set<PkgType>([
+        'flower', 'trim', 'shake', 'fresh_frozen', 'bubble_hash', 'rosin', 'rosin_cart',
+        ...packages.map(p => p.packageType).filter(Boolean),
+    ])];
 
     // Filter definitions for toolbar
     const typeFilterDef: FilterDef = {
@@ -256,14 +267,28 @@ export const PackageDashboard: React.FC = () => {
                 title="Packages"
                 density="compact"
                 actions={
-                    <button
-                        type="button"
-                        className="btn-new-batch"
-                        onClick={() => setShowCreateModal(true)}
-                    >
-                        <Plus size={20} />
-                        New Package
-                    </button>
+                    <>
+                        {onRunPrerolls && (
+                            <button
+                                type="button"
+                                className="btn-cancel"
+                                onClick={onRunPrerolls}
+                                data-testid="packages-preroll-run"
+                                title="Make a batch of pre-rolls from flower"
+                            >
+                                <Cigarette size={18} />
+                                Pre-roll run
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="btn-new-batch"
+                            onClick={() => setShowCreateModal(true)}
+                        >
+                            <Plus size={20} />
+                            New Package
+                        </button>
+                    </>
                 }
             />
 

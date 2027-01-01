@@ -1,7 +1,7 @@
 import React from 'react';
 import {
     Leaf, Flame, Candy, Droplets, Wind, Sparkles, FlaskConical, Package as PackageIcon,
-    Scissors, Snowflake, Zap,
+    Scissors, Snowflake, Zap, Cigarette,
     CalendarRange, Sprout, Send, Wind as HangingIcon, Boxes, CheckCircle2, Circle,
     Bug, Shield, Wrench, CloudSun, GraduationCap, SprayCan, Thermometer, Truck, Warehouse, ClipboardList,
     AlertTriangle, ArrowUp, Minus,
@@ -53,6 +53,8 @@ const PACKAGE_TYPE: Record<string, TypeChipStyle> = {
     cart:         { bg: '#F0E8FE', color: '#6B3FA0', icon: <Wind size={11} />,       label: 'Cart' },
     vape:         { bg: '#F0E8FE', color: '#6B3FA0', icon: <Wind size={11} />,       label: 'Vape' },
     rosin_cart:   { bg: '#F0E8FE', color: '#6B3FA0', icon: <Zap size={11} />,        label: 'Rosin Cart' },
+    preroll:         { bg: '#ECFDF5', color: '#047857', icon: <Cigarette size={11} />, label: 'Pre-Roll' },
+    preroll_infused: { bg: '#FDF2F8', color: '#9D174D', icon: <Cigarette size={11} />, label: 'Infused Pre-Roll' },
 };
 
 /** Palette: harvest lifecycle stages. */

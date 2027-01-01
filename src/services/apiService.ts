@@ -1716,6 +1716,8 @@ export const createExtractionRun = async (data: {
     status?: 'planned' | 'active';
     inputMaterial?: string;
     sourcePlanningSessionId?: string;
+    /** Run-kind settings stored on `extraction_runs.spec` (pre-roll cone size etc.). */
+    spec?: object | null;
 }): Promise<any> => {
     const response = await fetchWithAuth(`${API_BASE}/create-extraction-run`, {
         method: 'POST',
@@ -1752,7 +1754,44 @@ export interface UpdateExtractionRunData {
     // any weight entries the operator left blank during the run.
     outputs?: FinalizeRunOutput[];
     checkIns?: FinalizeRunCheckIn[];
+    /** Grams of material lost during the run; recorded on the first output package and its extraction log. */
+    wasteG?: number;
+    /** Supplies consumed by the run (cones, tubes …), debited from supply_items with a ledger row. */
+    supplies?: FinalizeRunSupply[];
 }
+
+export interface FinalizeRunSupply {
+    supplyItemId: string;
+    quantity: number;
+    notes?: string;
+}
+
+export interface PrerollRunSetup {
+    templates: Record<'preroll' | 'preroll_infused', {
+        id: string;
+        name: string;
+        product: 'preroll' | 'preroll_infused';
+        acceptedInputs: string[];
+        steps: Array<{ id: string; stepOrder: number; name: string; requiresWeight: boolean; weightUnit: string | null }>;
+    }>;
+    products: Array<{ name: 'preroll' | 'preroll_infused'; displayName: string; gramWeight: number }>;
+    coneSupplies: Array<{ id: string; name: string; unit: string; quantityOnHand: number; parLevel: number | null; sizeG: number | null }>;
+    sourcePackages: Array<{ id: string; label: string; packageType: string; strain: string | null; quantity: number; unit: string; licenseNumber: string | null }>;
+    infusionPackages: Array<{ id: string; label: string; packageType: string; strain: string | null; quantity: number; unit: string; licenseNumber: string | null }>;
+    openRuns: Array<{
+        id: string; name: string; strain: string | null; status: 'planned' | 'active';
+        targetProduct: string | null; spec: Record<string, unknown> | null;
+        startedAt: string | null; createdAt: string; inputGrams: number; sourceCount: number;
+        fillStepId: string | null;
+    }>;
+}
+
+/** Everything the Pre-roll run sheet needs; seeds the company's pre-roll SOP / products / cone items on first use. */
+export const getPrerollRunSetup = async (): Promise<PrerollRunSetup> => {
+    const response = await fetchWithAuth(`${API_BASE}/preroll-run-setup`);
+    if (!response.ok) throw new Error('Failed to load pre-roll setup');
+    return response.json();
+};
 
 export const updateExtractionRun = async (id: string, data: UpdateExtractionRunData): Promise<any> => {
     const response = await fetchWithAuth(`${API_BASE}/update-extraction-run`, {
@@ -2619,6 +2658,7 @@ export const apiService = {
     getExtractionRuns,
     createExtractionRun,
     updateExtractionRun,
+    getPrerollRunSetup,
     updateRunStep,
     amendExtractionRunInputs,
     // User sync
