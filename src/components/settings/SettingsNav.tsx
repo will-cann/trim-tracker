@@ -1,10 +1,10 @@
 import React from 'react';
-import { UserRound, KeyRound, Leaf, LayoutGrid, Tag, Users, Wrench, Package, Plug, Cloud, CreditCard } from 'lucide-react';
+import { UserRound, KeyRound, Leaf, LayoutGrid, Tag, Users, Wrench, Package, Plug, Cloud, CreditCard, Bug } from 'lucide-react';
 import { ff } from '../../utils/featureFlags';
 
-export type SettingsSection = 'profile' | 'licenses' | 'strains' | 'rooms' | 'tags' | 'equipment' | 'products' | 'team' | 'llm-plugin' | 'metrc-sync' | 'billing';
+export type SettingsSection = 'profile' | 'licenses' | 'strains' | 'rooms' | 'tags' | 'equipment' | 'products' | 'team' | 'llm-plugin' | 'metrc-sync' | 'billing' | 'bug-reports';
 
-const ALL_SECTIONS: readonly SettingsSection[] = ['profile', 'licenses', 'strains', 'rooms', 'tags', 'equipment', 'products', 'team', 'llm-plugin', 'metrc-sync', 'billing'];
+const ALL_SECTIONS: readonly SettingsSection[] = ['profile', 'licenses', 'strains', 'rooms', 'tags', 'equipment', 'products', 'team', 'llm-plugin', 'metrc-sync', 'billing', 'bug-reports'];
 
 export const isSettingsSection = (value: unknown): value is SettingsSection =>
     typeof value === 'string' && (ALL_SECTIONS as readonly string[]).includes(value);
@@ -70,6 +70,7 @@ const NAV_ITEMS: { id: SettingsSection; label: string; icon: React.ElementType; 
     { id: 'llm-plugin', label: 'LLM Plugin', icon: Plug },
     { id: 'metrc-sync', label: 'Metrc', icon: Cloud },
     { id: 'billing', label: 'Billing', icon: CreditCard },
+    { id: 'bug-reports', label: 'Bug reports', icon: Bug },
 ];
 
 export const SettingsNav: React.FC<SettingsNavProps> = ({ active, onChange, counts, hidden = [] }) => {

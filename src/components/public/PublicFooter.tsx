@@ -6,12 +6,13 @@ import { LEGAL_ENTITY_NAME } from '../../../shared/legal/company';
 
 const COLUMNS: { heading: string; links: { label: string; href: string }[] }[] = [
   {
-    heading: 'Platform',
+    heading: 'Product',
     links: [
-      { label: 'Cultivation management', href: '/#cultivation' },
+      { label: 'Ask the facility', href: '/#ai' },
+      { label: 'How it fits together', href: '/#platform' },
+      { label: 'Plant map', href: '/#cultivation' },
       { label: 'SOPs', href: '/#sops' },
       { label: 'Tasks', href: '/#tasks' },
-      { label: 'Conversational AI', href: '/#ai' },
       { label: 'Metrc', href: '/#metrc' },
     ],
   },
@@ -53,7 +54,7 @@ export const PublicFooter: React.FC = () => (
             </span>
           </Link>
           <p className="text-sm text-gray-500 leading-relaxed mt-4 max-w-xs">
-            Connected cultivation management, SOPs, tasks and a conversational AI for cannabis facilities. Built by operators.
+            The plant map, the SOPs, the crew&apos;s tasks and an AI you can ask why, for licensed cultivators. Built by operators.
           </p>
         </div>
         {COLUMNS.map((col) => (

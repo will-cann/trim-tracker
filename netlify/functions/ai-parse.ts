@@ -407,6 +407,10 @@ Example draft:
 
 Only propose \`compose_supplier_email\` for vendors with vendor_type 'biomass' or 'both'. If the user names a vendor you can't find by that name, ask them to clarify — do not make up a vendorId.
 
+## Bug reports and feedback about the app
+
+When the user says the **software** is broken, misbehaving or missing something ("this page won't save", "the plant map is blank", "report a bug", "it'd be great if…"), use \`report_bug\`. Put their words in \`description\`, their expectation in \`expected\` if they gave one, and pick \`severity\` (blocking / annoying / idea). The app attaches the current screen and recent errors when they confirm. Do not use it for problems with plants, rooms or harvests — those are \`plants\` actions or human tasks. If the message is too vague to describe the problem ("it's broken"), ask one short question first.
+
 ## Vendor / Supplier Management
 
 When the user introduces a new vendor, grower, or supplier — or tells you enough to identify one you should create — use \`create_vendor\`. When they update an existing vendor's contact info, strains grown, preferred channel, or cadence, use \`update_vendor\`. Examples of phrases that should trigger vendor actions:
@@ -1908,6 +1912,33 @@ Default startImmediately=true (user said "start") which sets status=active. Use 
                 },
             },
             required: ['vendorId', 'vendorName', 'subject', 'bodyText', 'reason'],
+        },
+    },
+    // ── Feedback to the NeuroCann team ──
+    // "This is broken" / "report a bug": files the same report the sidebar's
+    // Report a bug form does. The client attaches the page, build and recent
+    // errors when the user confirms; nothing is sent until then.
+    {
+        name: 'report_bug',
+        description: `File a bug report or product feedback with the NeuroCann team. Use when the user says something in the app is broken, not working, wrong, or asks to report a bug / send feedback / suggest a feature — about the software itself, not about plants, harvests or their facility. Quote their words in the description; do not invent details. The user reviews it before it is sent.`,
+        input_schema: {
+            type: 'object' as const,
+            properties: {
+                description: {
+                    type: 'string',
+                    description: "What happened, in the user's own words (1-4 sentences). Include which screen or feature if they said.",
+                },
+                expected: {
+                    type: 'string',
+                    description: 'What they expected to happen instead, if they said. Omit otherwise.',
+                },
+                severity: {
+                    type: 'string',
+                    enum: ['blocking', 'annoying', 'idea'],
+                    description: "blocking = they cannot get their work done; annoying = it's wrong but there is a workaround; idea = a suggestion or feature request. Default to 'annoying' when unclear.",
+                },
+            },
+            required: ['description', 'severity'],
         },
     },
 ];
@@ -4422,6 +4453,18 @@ IMPORTANT: If the user is correcting or updating a previous statement (e.g. "act
                                 reason: input.reason || '',
                             },
                         });
+                        break;
+                    case 'report_bug':
+                        if (typeof input.description === 'string' && input.description.trim()) {
+                            actions.push({
+                                type: 'report_bug',
+                                data: {
+                                    description: input.description.trim(),
+                                    expected: typeof input.expected === 'string' && input.expected.trim() ? input.expected.trim() : undefined,
+                                    severity: ['blocking', 'annoying', 'idea'].includes(input.severity) ? input.severity : 'annoying',
+                                },
+                            });
+                        }
                         break;
                 }
 

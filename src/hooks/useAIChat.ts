@@ -494,6 +494,8 @@ export const useAIChat = ({
                         return { type: action.type, label: 'Inputs amended', summary: d.runName || '', navigateTo: 'extractions' as const };
                     case 'cancel_extraction_run':
                         return { type: action.type, label: 'Run cancelled', summary: d.runName || '', navigateTo: 'extractions' as const };
+                    case 'report_bug':
+                        return { type: action.type, label: 'Bug report sent', summary: d.description ? String(d.description).slice(0, 80) : '' };
                     default:
                         return { type: action.type, label: 'Action applied', summary: '' };
                 }

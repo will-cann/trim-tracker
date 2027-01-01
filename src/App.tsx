@@ -37,8 +37,17 @@ import { OrderingDashboard } from './components/Ordering/OrderingDashboard';
 import { SupplyDashboard } from './components/Supplies/SupplyDashboard';
 import { usePlantMapSummary } from './hooks/usePlantMapSummary';
 import { LogPlantIssueFlow } from './components/PlantMap/LogPlantIssueFlow';
+import { ReportBugModal } from './components/ReportBugModal';
 import { canQuickLogPlantIssue, normalizeRole, type Department } from './lib/navForRole';
+import { installClientErrorCapture } from './lib/clientErrorLog';
+import { setAppStateForReports, setCurrentViewForReports } from './lib/bugReport';
+import { captureScreenshot } from './lib/screenshot';
+import type { PreparedAvatar } from './lib/imagePrep';
 import logo from './assets/logo.png';
+
+// Start the recent-error ring buffer before anything renders, so a bug report
+// filed later carries whatever went wrong on the way in.
+if (typeof window !== 'undefined') installClientErrorCapture();
 
 type ViewType = HomeView | 'settings' | 'team' | 'tag-list';
 
@@ -122,6 +131,23 @@ function WorkspaceApp() {
     if (!profile) return;
     try { sessionStorage.setItem(viewKey, currentView); } catch { /* Memory-only navigation. */ }
   }, [profile, viewKey, currentView]);
+  useEffect(() => {
+    setCurrentViewForReports(currentView);
+    return () => setCurrentViewForReports(null);
+  }, [currentView]);
+  // "Report a bug": snapshot the page first (src/lib/screenshot.ts), then open the form over it.
+  const [reportBugOpen, setReportBugOpen] = useState(false);
+  const [reportBugShot, setReportBugShot] = useState<PreparedAvatar | null>(null);
+  const capturingRef = useRef(false);
+  const openReportBug = useCallback(() => {
+    if (capturingRef.current) return;
+    capturingRef.current = true;
+    void captureScreenshot().then(shot => {
+      setReportBugShot(prev => { if (prev) URL.revokeObjectURL(prev.previewUrl); return shot; });
+      setReportBugOpen(true);
+    }).finally(() => { capturingRef.current = false; });
+  }, []);
+  const closeReportBug = useCallback(() => setReportBugOpen(false), []);
   const handleViewChange = useCallback((view: string) => setSelectedView(view as ViewType), []);
   // Remounts SettingsPanel so a requested section applies even when Settings is already open.
   const [settingsNonce, setSettingsNonce] = useState(0);
@@ -187,6 +213,25 @@ function WorkspaceApp() {
     void refetchPlantMap();
     setRefreshKey(k => k + 1);
   }, [refetchPlantMap]);
+
+  // What the app has selected right now, for bug reports (there is no store to dump). Ids only, no names.
+  useEffect(() => {
+    setAppStateForReports({
+      activeLicenseId,
+      activeConversationId,
+      selectedSessionId,
+      sessionId: session?.id ?? null,
+      sessionEntries: session?.entries.length ?? 0,
+      activeEntryIds: session?.entries.filter(e => e.status === 'active').map(e => e.id) ?? [],
+      harvestCount: harvests.length,
+      openTaskCount: taskPendingCount,
+      workspace: workspace ? { focus: workspace.focus, home: workspace.home } : null,
+      personalizing,
+      logIssueOpen,
+      settingsOpen: currentView === 'settings',
+    });
+    return () => setAppStateForReports(null);
+  }, [activeLicenseId, activeConversationId, selectedSessionId, session, harvests.length, taskPendingCount, workspace, personalizing, logIssueOpen, currentView]);
 
   const handleCreateHumanTasks = useCallback(async (tasks: Array<{ title: string; description?: string; priority: string; category: string; dueDate?: string; assignee?: string; location?: string; onCompleteAction?: { type: string; data: Record<string, any> } }>) => {
     await addHumanTasks(tasks.map(t => ({
@@ -434,11 +479,13 @@ function WorkspaceApp() {
         onViewChange={handleViewChange}
         onNewConversation={handleNewConversation}
         onLogPlantIssue={canLogIssue ? openLogIssue : undefined}
+        onReportBug={openReportBug}
         taskCount={taskPendingCount}
       />
       {canLogIssue && (
         <LogPlantIssueFlow isOpen={logIssueOpen} onClose={() => setLogIssueOpen(false)} onLogged={handleIssueLogged} />
       )}
+      <ReportBugModal isOpen={reportBugOpen} onClose={closeReportBug} autoScreenshot={reportBugShot} />
       {AMBIENT_ENABLED && <AmbientHeaderIndicator onNavigateToAI={() => handleViewChange('ai')} />}
       <div className="main-content">
         <header className="app-header">
@@ -501,7 +548,7 @@ function WorkspaceApp() {
         ) : currentView === 'harvests' ? (
           <HarvestDashboard onStartHarvestDay={() => handleViewChange('harvest-day')} />
         ) : currentView === 'plant-map' ? (
-          <PlantMapDashboard refreshKey={refreshKey} />
+          <PlantMapDashboard refreshKey={refreshKey} onOpenSettings={openSettingsSection} />
         ) : currentView === 'packages' ? (
           <PackageDashboard />
         ) : currentView === 'extractions' ? (

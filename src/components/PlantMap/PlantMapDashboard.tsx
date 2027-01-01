@@ -93,9 +93,11 @@ const STRETCH_RANK: Record<string, number> = { low: 0, medium: 1, high: 2 };
 
 interface PlantMapDashboardProps {
     refreshKey?: number;
+    /** Lets the New Planting form send a brand-new facility to Settings → Strains / Rooms. */
+    onOpenSettings?: (section: 'strains' | 'rooms') => void;
 }
 
-export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey }) => {
+export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey, onOpenSettings }) => {
     const isMobile = useIsMobilePlantMap();
     const [activePhase, setActivePhase] = useState<PlantPhase | 'all'>('all');
     const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
@@ -579,6 +581,7 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
                     activePhase={activePhase === 'all' ? 'flowering' : activePhase}
                     onClose={() => setShowCreateModal(false)}
                     onSuccess={() => { setShowCreateModal(false); refetch(); if (viewMode === 'table') loadPlantList(); }}
+                    onOpenSettings={onOpenSettings && (section => { setShowCreateModal(false); onOpenSettings(section); })}
                 />
             )}
         </div>

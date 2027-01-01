@@ -298,6 +298,55 @@ export async function sendManifestEmail(opts: {
     }
 }
 
+// ── Bug report notification ─────────────────────────────────────────────────
+
+export interface BugReportEmailOptions {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+    /** Where a reply goes: the reporter, so Will can answer them directly. */
+    replyTo?: string | null;
+    /** The reporter's screenshot, if any (binary bytes; base64-encoded for SendGrid). */
+    screenshot?: { filename: string; mediaType: string; data: Buffer } | null;
+}
+
+/** Mails one bug report to the team. No-op (logged) when SENDGRID_API_KEY is unset. */
+export async function sendBugReportEmail(opts: BugReportEmailOptions): Promise<{ success: boolean; error?: string }> {
+    if (isStubMode()) {
+        console.log('[email:stub] sendBugReportEmail', { to: opts.to, subject: opts.subject, screenshot: opts.screenshot ? `${opts.screenshot.filename} (${opts.screenshot.data.length} bytes)` : null });
+        return { success: true };
+    }
+    try {
+        ensureInit();
+    } catch {
+        return { success: false, error: 'SendGrid not configured' };
+    }
+    try {
+        await sgMail.send({
+            to: opts.to,
+            from: { email: FROM_EMAIL, name: FROM_NAME },
+            ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
+            subject: opts.subject,
+            text: opts.text,
+            html: opts.html,
+            ...(opts.screenshot ? {
+                attachments: [{
+                    filename: opts.screenshot.filename,
+                    content: opts.screenshot.data.toString('base64'),
+                    type: opts.screenshot.mediaType,
+                    disposition: 'attachment',
+                }],
+            } : {}),
+        });
+        return { success: true };
+    } catch (err: unknown) {
+        const message = sendGridErrorMessage(err);
+        console.error('SendGrid bug report email failed:', message, sendGridErrorBody(err));
+        return { success: false, error: message };
+    }
+}
+
 /**
  * SendGrid's own reason for a rejected send. The client error's message is just
  * the HTTP status text ("Forbidden", "Unauthorized"); the useful part, e.g.

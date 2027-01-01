@@ -10,9 +10,25 @@ interface CreatePlantingModalProps {
     activePhase: PlantPhase;
     onClose: () => void;
     onSuccess: () => void;
+    /** Opens Settings on the section a brand-new facility still needs (strains / rooms). */
+    onOpenSettings?: (section: 'strains' | 'rooms') => void;
 }
 
 type Mode = 'batch' | 'plant';
+
+/** A facility that hasn't been set up yet has nothing to pick from; say so instead of spinning forever. */
+const MissingSetup: React.FC<{ what: 'strains' | 'rooms'; onOpenSettings?: (section: 'strains' | 'rooms') => void }> = ({ what, onOpenSettings }) => (
+    <div className="field-empty-inline" role="status">
+        <span>No {what} yet.</span>
+        {onOpenSettings ? (
+            <button type="button" className="field-empty-link" onClick={() => onOpenSettings(what)}>
+                Add {what} in Settings
+            </button>
+        ) : (
+            <span>Add them in Settings → {what === 'strains' ? 'Strains' : 'Rooms'}.</span>
+        )}
+    </div>
+);
 
 const BATCH_TYPES = [
     { value: 'clone', label: 'Clone' },
@@ -24,15 +40,17 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
     activePhase,
     onClose,
     onSuccess,
+    onOpenSettings,
 }) => {
     const defaultMode: Mode = activePhase === 'nursery' ? 'batch' : 'plant';
     const [mode, setMode] = useState<Mode>(defaultMode);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // Shared state
-    const [strains, setStrains] = useState<Strain[]>([]);
-    const [rooms, setRooms] = useState<Room[]>([]);
+    // Shared state (null = still loading; [] = the facility has none yet)
+    const [strains, setStrains] = useState<Strain[] | null>(null);
+    const [rooms, setRooms] = useState<Room[] | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [strainId, setStrainId] = useState('');
     const [roomId, setRoomId] = useState('');
     const [plantedDate, setPlantedDate] = useState(new Date().toISOString().slice(0, 10));
@@ -50,14 +68,19 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
     );
 
     useEffect(() => {
-        apiService.getStrains().then(setStrains);
-        apiService.getRooms().then(r => setRooms(r as Room[]));
+        let cancelled = false;
+        const failed = (err: unknown) => {
+            if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Could not load strains and rooms.');
+        };
+        apiService.getStrains().then(s => { if (!cancelled) setStrains(s); }).catch(failed);
+        apiService.getRooms().then(r => { if (!cancelled) setRooms(r as Room[]); }).catch(failed);
+        return () => { cancelled = true; };
     }, []);
 
     // Auto-generate batch name
     useEffect(() => {
         if (mode === 'batch' && strainId) {
-            const strain = strains.find(s => s.id === strainId);
+            const strain = strains?.find(s => s.id === strainId);
             if (strain) {
                 const typeLabel = batchType === 'tissue_culture' ? 'TC' : batchType.charAt(0).toUpperCase() + batchType.slice(1);
                 setBatchName(`${strain.name}-${typeLabel}-${plantedDate}`);
@@ -68,7 +91,7 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
     // Auto-set label prefix
     useEffect(() => {
         if (mode === 'plant' && strainId) {
-            const strain = strains.find(s => s.id === strainId);
+            const strain = strains?.find(s => s.id === strainId);
             if (strain) {
                 const abbrev = strain.name.replace(/\s+/g, '').slice(0, 6).toUpperCase();
                 const phaseChar = growthPhase === 'flowering' ? 'F' : 'V';
@@ -77,16 +100,16 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
         }
     }, [strainId, growthPhase, mode, strains]);
 
-    const selectedStrain = strains.find(s => s.id === strainId);
+    const selectedStrain = strains?.find(s => s.id === strainId);
 
-    const filteredRooms = rooms.filter(r => {
+    const filteredRooms = (rooms ?? []).filter(r => {
         if (mode === 'batch') return r.roomType === 'nursery' || r.roomType === 'general';
         if (growthPhase === 'vegetative') return r.roomType === 'veg' || r.roomType === 'general';
         if (growthPhase === 'flowering') return r.roomType === 'flower' || r.roomType === 'general';
         return true;
     });
 
-    const displayRooms = filteredRooms.length > 0 ? filteredRooms : rooms;
+    const displayRooms = filteredRooms.length > 0 ? filteredRooms : rooms ?? [];
 
     const plantLabels = Array.from({ length: plantCount }, (_, i) =>
         `${labelPrefix}-${String(i + 1).padStart(3, '0')}`
@@ -181,10 +204,12 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
                 <label className="field-label">
                     Strain <span className="required">*</span>
                 </label>
-                {strains.length === 0 ? (
+                {strains === null ? (
                     <div className="field-loading-inline">
                         <Spinner size="sm" label="Loading strains…" />
                     </div>
+                ) : strains.length === 0 ? (
+                    <MissingSetup what="strains" onOpenSettings={onOpenSettings} />
                 ) : (
                     <select
                         className="field-input"
@@ -202,13 +227,15 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
                 <label className="field-label">
                     Room <span className="required">*</span>
                 </label>
-                {rooms.length === 0 ? (
+                {rooms === null ? (
                     <div className="field-loading-inline">
                         <Spinner size="sm" label="Loading rooms…" />
                     </div>
+                ) : rooms.length === 0 ? (
+                    <MissingSetup what="rooms" onOpenSettings={onOpenSettings} />
                 ) : (
                     <>
-                        {filteredRooms.length === 0 && rooms.length > 0 && (
+                        {filteredRooms.length === 0 && (
                             <p className="field-hint" style={{ marginBottom: 6 }}>
                                 No matching rooms for this phase. Showing all:
                             </p>
@@ -367,10 +394,10 @@ export const CreatePlantingModal: React.FC<CreatePlantingModalProps> = ({
             )}
 
             {/* Error */}
-            {error && (
+            {(error || loadError) && (
                 <div className="modal-error">
                     <AlertCircle size={14} />
-                    {error}
+                    {error || loadError}
                 </div>
             )}
         </Modal>
