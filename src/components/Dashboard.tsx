@@ -84,7 +84,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Trim Session"
+                eyebrow="Grow · Trim"
                 title={session.completedAt ? 'Completed session' : 'Active session'}
                 density="compact"
                 actions={

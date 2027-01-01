@@ -79,7 +79,7 @@ export function SOPsDashboard() {
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Operations"
+                eyebrow="Operate"
                 title="SOPs"
                 density="compact"
                 actions={

@@ -18,6 +18,7 @@ import { buildCultivationSchedule } from './cultivationScheduleAdapter';
 import { RoomLayoutView } from './RoomLayoutView';
 import { MobileScheduleList } from './MobileScheduleList';
 import { useIsMobilePlantMap } from './usePlantMapLayout';
+import { useWideContent } from '../../lib/shell';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,8 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
     const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [viewMode, setViewMode] = useViewMode('plant-map');
+    // The room map needs the width: the sidebar folds to a rail while it is open.
+    useWideContent(viewMode === 'map');
     const { data, loading, refetch } = usePlantMap(activePhase);
 
     // Table mode state — rows come paged and filtered from the server, since a
@@ -265,6 +268,13 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
         return true;
     });
 
+    // In the "all" view a room's phase comes from its room type.
+    const phaseForRoom = useCallback((name: string): PlantPhase => {
+        if (activePhase !== 'all') return activePhase;
+        const rt = roomTypeByName.get(name) || '';
+        return rt === 'nursery' ? 'nursery' : rt === 'veg' || rt === 'vegetative' ? 'vegetative' : 'flowering';
+    }, [activePhase, roomTypeByName]);
+
     const handlePhaseChange = useCallback((phase: PlantPhase | 'all') => {
         setExpandedRoom(null);
         setActivePhase(phase);
@@ -342,8 +352,8 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Plant Map"
-                title="Cultivation"
+                eyebrow="Grow"
+                title="Plants"
                 density="compact"
                 actions={
                     <button
@@ -359,7 +369,7 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
             <FilterToolbar
                     search={search}
                     onSearchChange={setSearch}
-                    searchPlaceholder={viewMode === 'cards' ? 'Search rooms...' : viewMode === 'map' ? 'Search (cards & table)...' : 'Search plants...'}
+                    searchPlaceholder={viewMode === 'table' ? 'Search plants, strains, tags' : 'Search rooms, strains'}
                     filters={[phaseFilter, strainFilter, roomFilter]}
                     activeFilters={activeFilters}
                     onFilterChange={(key, values) => {
@@ -373,7 +383,7 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
                     }}
                     onClearFilters={() => { setActiveFilters({}); if (viewMode === 'cards') handlePhaseChange('all'); }}
                     trailing={
-                        <ViewToggle mode={viewMode} onChange={setViewMode} showMap showSchedule showCalendar />
+                        <ViewToggle mode={viewMode} onChange={setViewMode} cardsLabel="Rooms" showMap showSchedule showCalendar />
                     }
                 />
 
@@ -416,16 +426,10 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
                         })()
                     ) : (
                         <>
-                        <PlantMapSummary data={data!} />
+                        <PlantMapSummary data={data!} phaseFor={phaseForRoom} />
                         <div className="plant-map-grid">
                             {filteredRooms.map(([name, room]) => {
-                                // For expanded room in "all" view, derive phase from room type
-                                const rt = roomTypeByName.get(name) || '';
-                                const roomPhase: PlantPhase = activePhase === 'all'
-                                    ? (rt === 'nursery' ? 'nursery'
-                                        : rt === 'veg' || rt === 'vegetative' ? 'vegetative'
-                                        : 'flowering')
-                                    : activePhase;
+                                const roomPhase = phaseForRoom(name);
                                 const roomPhaseLabel = activePhase === 'all'
                                     ? (roomPhase === 'nursery' ? 'Nursery' : roomPhase === 'vegetative' ? 'Vegetative' : 'Flowering')
                                     : currentTab.label;

@@ -4,6 +4,7 @@ import type { Room } from '../../types/plantMap';
 import { apiService } from '../../services/apiService';
 import { CenteredSpinner } from '../Spinner';
 import { DeleteConfirmationModal } from '../DeleteConfirmationModal';
+import { PageHeader } from '../ui/PageHeader';
 import { SettingsNav, consumeRequestedSettingsSection, type SettingsSection } from './SettingsNav';
 import { BillingSection } from './BillingSection';
 import { useBilling } from '../../contexts/BillingContext';
@@ -228,10 +229,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onViewChange, onPe
             <div className="settings-layout">
                 {/* Fixed left panel: header + nav */}
                 <aside className="settings-sidebar">
-                    <div className="settings-header">
-                        <h2 className="settings-title">Settings</h2>
-                        <p className="settings-subtitle">Manage your facility configuration</p>
-                    </div>
+                    <PageHeader as="h2" className="settings-header" title="Settings" subtitle="Manage your facility configuration" />
                     <SettingsNav
                         active={activeSection}
                         onChange={setActiveSection}
