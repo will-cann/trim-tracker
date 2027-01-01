@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { sql } from './utils/db';
 import { resolveContext } from './utils/auth';
+import { seedCultivationPresets } from './utils/seedCultivationSops';
 
 export const handler: Handler = async (event) => {
     if (event.httpMethod !== 'GET') {
@@ -15,12 +16,26 @@ export const handler: Handler = async (event) => {
 
         const domain = event.queryStringParameters?.domain || null;
 
-        // Check if company has any templates — if not, seed presets
-        const countResult = await sql`
-            SELECT COUNT(*) as count FROM process_templates WHERE company_id = ${context.companyId}
-        `;
-        if (parseInt(countResult.rows[0].count) === 0) {
-            await seedPresets(context.companyId);
+        // Seed default presets per domain when a workspace has none yet.
+        // Counting all rows (including is_active = false) ensures archived presets
+        // are not re-inserted on subsequent loads.
+        if (!domain || domain === 'extraction') {
+            const extCount = await sql`
+                SELECT COUNT(*) as count FROM process_templates
+                WHERE company_id = ${context.companyId} AND COALESCE(domain, 'extraction') = 'extraction'
+            `;
+            if (parseInt(extCount.rows[0].count) === 0) {
+                await seedPresets(context.companyId);
+            }
+        }
+        if (!domain || domain === 'cultivation') {
+            const cultPresetCount = await sql`
+                SELECT COUNT(*) as count FROM process_templates
+                WHERE company_id = ${context.companyId} AND domain = 'cultivation' AND is_preset = true
+            `;
+            if (parseInt(cultPresetCount.rows[0].count) === 0) {
+                await seedCultivationPresets(context.companyId);
+            }
         }
 
         // Fetch templates with steps, optionally filtered by domain

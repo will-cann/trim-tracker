@@ -231,10 +231,13 @@ export function CultivationSOPBuilder({ initialTemplate, onBack, onSaved }: Prop
 
     // ── Phase duration change ───────────────────────────────────────────────
     const handleDurationChange = useCallback((phase: string, delta: number) => {
-        setPhaseDurations(prev => ({
-            ...prev,
-            [phase]: Math.max(1, (prev[phase] ?? 1) + delta),
-        }));
+        setPhaseDurations(prev => {
+            const nextVal = Math.max(0, (prev[phase] ?? 0) + delta);
+            const next = { ...prev, [phase]: nextVal };
+            const total = PHASE_ORDER.reduce((sum, p) => sum + (next[p] ?? 0), 0);
+            if (total < 1) return prev;
+            return next;
+        });
     }, []);
 
     // ── Save template ───────────────────────────────────────────────────────
@@ -245,7 +248,7 @@ export function CultivationSOPBuilder({ initialTemplate, onBack, onSaved }: Prop
         setSaving(true);
         try {
             await apiService.saveProcessTemplate({
-                id: initialTemplate?.id,
+                id: initialTemplate?.id || undefined,
                 name: title.trim(),
                 description: description.trim() || undefined,
                 processType: 'custom',
