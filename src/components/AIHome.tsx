@@ -26,8 +26,6 @@ import type { TrimSession, TrimmerProfile, Harvest, ChatMessage, License, HumanT
 
 interface AIHomeProps {
     workspace?: PersonalWorkspace | null;
-    onOpenWorkspace?: () => void;
-    onPersonalize?: () => void;
     canSetUpFacility?: boolean;
     conversationId: string | null;
     session: TrimSession | null;
@@ -63,8 +61,6 @@ interface AIHomeProps {
 
 export const AIHome: React.FC<AIHomeProps> = ({
     workspace,
-    onOpenWorkspace,
-    onPersonalize,
     canSetUpFacility,
     conversationId,
     session,
@@ -655,11 +651,6 @@ export const AIHome: React.FC<AIHomeProps> = ({
                             onLogPlantIssue={onLogPlantIssue}
                             onRunPrerolls={onRunPrerolls}
                             workspace={workspace}
-                            onOpenWorkspace={onOpenWorkspace}
-                            onPersonalize={onPersonalize}
-                            session={session}
-                            harvests={harvests}
-                            plantMapSummary={plantMapSummary}
                             facilitySetup={canSetUpFacility ? facilitySetup : undefined}
                             onNavigateToSettings={section => {
                                 requestSettingsSection(section);

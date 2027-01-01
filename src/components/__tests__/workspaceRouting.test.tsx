@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { UpdateProfilePayload, UserProfile } from '../../types/definitions';
 import App from '../../App';
 
-// Keep the real auth/profile state, task loader, sidebar, AI launchpad and editor.
-// Stub sign-in, network access and the destinations beyond the launchpad.
+// Keep the real auth/profile state, task loader, sidebar, AI home and editor.
+// Stub sign-in, network access and the destinations beyond the home.
 const fixture = vi.hoisted(() => {
     vi.stubEnv('VITE_DEV_BYPASS_AUTH', 'false');
     return {
@@ -51,8 +51,22 @@ const rail = () => Array.from(document.querySelectorAll('.sidebar-rail-nav .side
 // The sidebar is grouped, so a personal workspace marks its pin instead of moving it to the top.
 const pinned = () => Array.from(document.querySelectorAll('.sidebar-rail-nav [data-pinned] .sidebar-label'), el => el.textContent);
 const app = <StrictMode><App /></StrictMode>;
-const launch = (name: string) => screen.findByRole('button', { name: `Open ${name}` });
-const change = () => fireEvent.click(screen.getByRole('button', { name: 'Change recommended workspace' }));
+// AI Home has no recommended-workspace block: it is ready once the composer shows.
+const homeReady = () => screen.findByPlaceholderText('What needs to happen?');
+const noRecommendation = () => {
+    expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change recommended workspace' })).toBeNull();
+    // The greeting is the only headline; the composer follows it directly.
+    const [greeting, ...others] = screen.getAllByRole('heading', { level: 1 });
+    expect(others).toEqual([]);
+    expect(greeting.className).toBe('home-greeting-title');
+    const composer = screen.getByPlaceholderText('What needs to happen?');
+    expect(greeting.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+};
+const go = (label: string) => {
+    const item = Array.from(document.querySelectorAll('.sidebar-rail-nav .sidebar-label')).find(el => el.textContent === label);
+    fireEvent.click(item!.closest('button')!);
+};
 
 beforeEach(() => {
     fixture.identity = { sub: 'auth0|member', email: 'member@example.com' };
@@ -74,66 +88,65 @@ afterEach(() => {
 afterAll(() => vi.unstubAllEnvs());
 
 describe('workspace routing', () => {
-    it('keeps a confident grow-floor member on AI and opens their recommendation in one click even offline', async () => {
+    it('keeps a confident grow-floor member on AI, pins their module and remembers it even offline', async () => {
         Object.assign(fixture.profile, { role: 'technician', departments: ['cultivation'], canEditCompany: false });
         fixture.update.mockRejectedValue(new Error('offline'));
         render(app);
-        const open = await launch('Plants');
+        await homeReady();
+        noRecommendation();
         expect(rail()).toEqual(['Log issue', 'Plants', 'Tasks', 'Harvest day']);
+        expect(pinned()).toContain('Plants');
         expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'cultivation', home: 'plant-map' } });
-        fireEvent.click(open);
+        go('Plants');
         expect(screen.getByText('Plants destination')).toBeTruthy();
         expect(fixture.update).toHaveBeenCalledTimes(1);
     });
 
-    it('only remembers an ambiguous suggestion on deliberate launch, never on display or cancel', async () => {
+    it('shows an ambiguous suggestion as a pin only, without a launch block and without saving it', async () => {
         fixture.tasks.mockResolvedValue([
             { assignedToUserId: 'other', status: 'pending' },
             { assignedToUserId: 'member', status: 'completed' },
             { assignedToUserId: 'member', status: 'cancelled' },
         ]);
         render(app);
-        await launch('Reports');
+        await homeReady();
+        noRecommendation();
         expect(pinned()).toContain('Reports');
-        change();
-        expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('');
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-        expect(fixture.update).not.toHaveBeenCalled();
-        fireEvent.click(await launch('Reports'));
+        go('Reports');
         expect(screen.getByText('Reports destination')).toBeTruthy();
-        expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'operations', home: 'reports' } });
+        expect(fixture.update).not.toHaveBeenCalled();
     });
 
     it('waits for open work assigned to the database member, not the Auth0 subject', async () => {
         let resolve!: (tasks: { assignedToUserId: string; status: string }[]) => void;
         fixture.tasks.mockReturnValue(new Promise(done => { resolve = done; }));
         await act(async () => { render(app); });
-        expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();
+        expect(screen.queryByRole('textbox')).toBeNull();
         await act(async () => resolve([{ assignedToUserId: 'member', status: 'in_progress' }]));
-        await launch('Tasks');
+        await homeReady();
         expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'crew', home: 'tasks' } });
     });
 
-    it.each(['skipped', undefined] as const)('offers a neutral launch without reordering or saving for %s', async workPreferences => {
+    it.each(['skipped', undefined] as const)('opens a neutral home without reordering or saving for %s', async workPreferences => {
         fixture.profile.workPreferences = workPreferences;
         render(app);
-        const open = await launch('Tasks');
+        await homeReady();
+        noRecommendation();
         expect(rail().slice(0, 3)).toEqual(['Log issue', 'Plants', 'Harvest']);
         expect(pinned()).toEqual([]);
-        expect(Boolean(screen.queryByRole('button', { name: 'Change recommended workspace' }))).toBe(workPreferences === 'skipped');
-        fireEvent.click(open);
+        go('Tasks');
         expect(screen.getByText('Tasks destination')).toBeTruthy();
         expect(fixture.update).not.toHaveBeenCalled();
     });
 
-    it('suggests a known department to an existing member without overwriting a skip or changing the rail', async () => {
+    it('leaves an existing member’s skip and rail alone even with a known department', async () => {
         Object.assign(fixture.profile, { workPreferences: 'skipped', departments: ['cultivation'], role: 'director' });
         render(app);
-        const open = await launch('Plants');
+        await homeReady();
         expect(rail().slice(0, 3)).toEqual(['Log issue', 'Plants', 'Harvest']);
         expect(pinned()).toEqual([]);
-        fireEvent.click(open);
+        go('Plants');
         expect(screen.getByText('Plants destination')).toBeTruthy();
         expect(fixture.update).not.toHaveBeenCalled();
     });
@@ -142,7 +155,7 @@ describe('workspace routing', () => {
         sessionStorage.setItem('currentView:company:member', 'reports');
         fixture.profile.workPreferences = { focus: 'cultivation', home: 'plant-map' };
         render(app);
-        await launch('Plants');
+        await homeReady();
         expect(sessionStorage.getItem('currentView:company:member')).toBe('ai');
         expect(fixture.update).not.toHaveBeenCalled();
     });
@@ -150,7 +163,8 @@ describe('workspace routing', () => {
     it.each(['ai', 'plant-map'] as const)('uses an existing %s choice as a shortcut and resumes the tab on reload', async home => {
         fixture.profile.workPreferences = { focus: 'cultivation', home };
         const view = render(app);
-        fireEvent.click(await launch('Plants'));
+        await homeReady();
+        go('Plants');
         expect(screen.getByText('Plants destination')).toBeTruthy();
         view.unmount();
         vi.stubGlobal('performance', { getEntriesByType: () => [{ type: 'reload' }], now: () => Date.now() });
@@ -161,7 +175,7 @@ describe('workspace routing', () => {
 
     it('waits for the new account’s token before requesting its facility data', async () => {
         const view = render(app);
-        await launch('Reports');
+        await homeReady();
         fixture.tasks.mockClear();
         let finish!: (token: string) => void;
         fixture.token.mockReturnValue(new Promise(done => { finish = done; }));
@@ -169,9 +183,9 @@ describe('workspace routing', () => {
         fixture.profile = { ...fixture.profile, userId: 'other', role: 'technician', departments: ['cultivation'] };
         view.rerender(<StrictMode><App /></StrictMode>);
         expect(fixture.tasks).not.toHaveBeenCalled();
-        expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();
         await act(async () => finish('other'));
-        await launch('Plants');
+        await homeReady();
+        expect(pinned()).toContain('Plants');
         expect(rail()).not.toContain('Reports');
         expect(fixture.tasks).toHaveBeenCalled();
     });
@@ -182,16 +196,21 @@ describe('workspace routing', () => {
         const firstMember = fixture.profile;
         let finish!: (profile: UserProfile) => void;
         fixture.update.mockReturnValueOnce(new Promise(done => { finish = done; }));
+        if (source === 'editor') window.history.replaceState({}, '', '/settings?section=profile');
         const view = render(app);
-        await launch('Plants');
         if (source === 'editor') {
-            change();
+            const personalize = await screen.findByRole('button', { name: 'Change workspace' });
+            await waitFor(() => expect(personalize.hasAttribute('disabled')).toBe(false));
+            fireEvent.click(personalize);
             fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        } else {
+            await homeReady();
         }
         fixture.identity = { sub: 'auth0|other', email: 'other@example.com' };
         fixture.profile = { ...fixture.profile, userId: 'other', workPreferences: { focus: 'crew', home: 'tasks' } };
+        window.history.replaceState({}, '', '/');
         view.rerender(<StrictMode><App /></StrictMode>);
-        await launch('Tasks');
+        await homeReady();
         await act(async () => finish({ ...firstMember, workPreferences: { focus: 'cultivation', home: 'plant-map' } }));
         expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledTimes(1);
@@ -207,7 +226,8 @@ describe('workspace routing', () => {
         expect(fixture.update).not.toHaveBeenCalled();
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'crew' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-        await launch('Tasks');
+        await homeReady();
+        noRecommendation();
         expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'crew', home: 'tasks' } });
     });

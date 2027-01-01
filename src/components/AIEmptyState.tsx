@@ -9,10 +9,8 @@ import { VoicePill } from './VoicePill';
 import { SourcesDropdown } from './SourcesDropdown';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
 import type { PreparedPhoto } from '../lib/imagePrep';
-import type { ConversationSummary, Harvest, License, SpeechMode, TrimSession } from '../types/definitions';
-import type { PlantMapSummaryItem } from '../hooks/usePlantMapSummary';
+import type { ConversationSummary, License, SpeechMode } from '../types/definitions';
 import { workflow, type PersonalWorkspace } from '../lib/workspace';
-import './workspaceRecommendation.css';
 
 // ── Setup status for first-run checklist ──
 export interface FacilitySetupStatus {
@@ -24,10 +22,9 @@ export interface FacilitySetupStatus {
 
 const SetupChecklist: React.FC<{
     setup: FacilitySetupStatus;
-    initiallyCollapsed: boolean;
     onNavigateToSettings: (section: 'licenses' | 'strains' | 'rooms') => void;
-}> = ({ setup, initiallyCollapsed, onNavigateToSettings }) => {
-    const [collapsed, setCollapsed] = useState(initiallyCollapsed);
+}> = ({ setup, onNavigateToSettings }) => {
+    const [collapsed, setCollapsed] = useState(false);
 
     if (setup.loading) return null;
 
@@ -237,37 +234,7 @@ const formatRelativeTime = (dateStr: string) => {
     return date.toLocaleDateString();
 };
 
-interface WorkspaceContext {
-    session?: TrimSession | null;
-    harvests?: Pick<Harvest, 'status'>[];
-    plantMapSummary?: Pick<PlantMapSummaryItem, 'roomId' | 'contaminants'>[];
-}
-
-// Only describe work we can confirm from the existing chat context. Missing or
-// empty data can also mean a request hasn't finished, not that a room is clear.
-function recommendationFor(workspace: PersonalWorkspace, { session, harvests, plantMapSummary }: WorkspaceContext) {
-    const view = workspace.home === 'ai' ? workspace.pins[0] : workspace.home;
-    if (!view) return null;
-    const item = workflow(view, workspace.focus);
-    if (view === 'dashboard' && session && !session.completedAt && !session.endTime) {
-        const active = session.entries.filter(entry => entry.status === 'active').length;
-        if (active) return {
-            ...item, action: 'Continue the trim session',
-            detail: active === 1 ? 'One batch is in progress.' : `${active} batches are in progress.`,
-        };
-    }
-    if (view === 'plant-map' && plantMapSummary) {
-        const rooms = new Set(plantMapSummary.filter(room => room.contaminants.length).map(room => room.roomId)).size;
-        if (rooms) return { ...item, detail: rooms === 1 ? 'One room has a flagged issue.' : `${rooms} rooms have flagged issues.` };
-    }
-    if (view === 'harvests' && harvests) {
-        const open = harvests.filter(harvest => harvest.status !== 'completed').length;
-        if (open) return { ...item, detail: open === 1 ? 'One harvest is still open.' : `${open} harvests are still open.` };
-    }
-    return item;
-}
-
-interface AIEmptyStateProps extends WorkspaceContext {
+interface AIEmptyStateProps {
     onSend: (text: string) => void;
     onStartAmbient: () => void;
     onFileUpload: (file: File) => void;
@@ -305,9 +272,8 @@ interface AIEmptyStateProps extends WorkspaceContext {
     /** "Pre-roll run" sheet — a direct action chip, not an AI prompt. */
     onRunPrerolls?: () => void;
     onNavigateToSettings?: (section: 'licenses' | 'strains' | 'rooms') => void;
+    /** Supplies the pinned prompts under the command box. */
     workspace?: PersonalWorkspace | null;
-    onOpenWorkspace?: () => void;
-    onPersonalize?: () => void;
     // License selector (inline in input)
     licenses?: License[];
     activeLicenseId?: string | null;
@@ -347,11 +313,6 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     onKeyDown,
     facilitySetup,
     workspace,
-    onOpenWorkspace,
-    onPersonalize,
-    session,
-    harvests,
-    plantMapSummary,
     onNavigateToSettings,
     onLogPlantIssue,
     onRunPrerolls,
@@ -364,18 +325,12 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const photoInputRef = useRef<HTMLInputElement>(null);
     const [showAllWorkflows, setShowAllWorkflows] = useState(false);
-    const recommendation = workspace && onOpenWorkspace
-        ? recommendationFor(workspace, { session, harvests, plantMapSummary }) : null;
-    const suggestions = recommendation ? [] : workspace?.pins.map(view => {
+    const suggestions = workspace?.pins.map(view => {
         const { prompt, icon } = workflow(view, workspace.focus);
         return { text: prompt, icon, color: SUGGESTION_COLOR };
     }) ?? SUGGESTIONS;
-    // A facility with no licence, strain or room can't act on any recommendation yet:
-    // keep the setup steps open and directly under the headline instead of folded away.
-    const nothingSetUp = !!facilitySetup && !facilitySetup.loading
-        && !facilitySetup.hasLicenses && !facilitySetup.hasStrains && !facilitySetup.hasRooms;
     const checklist = facilitySetup && onNavigateToSettings && (
-        <SetupChecklist setup={facilitySetup} initiallyCollapsed={!!recommendation && !nothingSetUp} onNavigateToSettings={onNavigateToSettings} />
+        <SetupChecklist setup={facilitySetup} onNavigateToSettings={onNavigateToSettings} />
     );
 
     // Customize mode hides everything but the widgets. The siblings stay in the
@@ -384,29 +339,13 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
 
     return (
         <div
-            className={`ai-home-empty${recommendation ? ' ai-launchpad' : ''}${quiet ? ' ai-home-customizing' : ''}`}
+            className={`ai-home-empty${quiet ? ' ai-home-customizing' : ''}`}
             onDrop={onDrop}
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
         >
-            {quiet ? null : recommendation ? (
-                <section className="ai-recommendation" aria-label="Recommended workspace">
-                    <h1>{recommendation.action}</h1>
-                    <p>{recommendation.detail}</p>
-                    <div className="ai-recommendation-actions">
-                        <button type="button" className="ai-recommendation-open" onClick={onOpenWorkspace}>
-                            Open {recommendation.label} <ArrowRight size={17} aria-hidden="true" />
-                        </button>
-                        {onPersonalize && (
-                            <button type="button" className="ai-recommendation-change" onClick={onPersonalize}
-                                aria-label="Change recommended workspace">
-                                Change
-                            </button>
-                        )}
-                    </div>
-                </section>
-            ) : checklist}
-            {!quiet && recommendation && nothingSetUp && checklist}
+            {/* Setup checklist — shown while facility config is incomplete */}
+            {!quiet && checklist}
 
             {/* Primary input */}
             {!quiet && <form onSubmit={onSubmit} className="ai-hero-form">
@@ -621,8 +560,6 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                 </div>
             )}
 
-            {!quiet && recommendation && !nothingSetUp && checklist}
-
             {/* All workflows — progressive disclosure with category preview */}
             {!quiet && <div className="ai-wf-section">
                 <button
@@ -632,7 +569,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                     type="button"
                 >
                     <span className="ai-wf-toggle-label">Explore all workflows</span>
-                    {!recommendation && !showAllWorkflows && (
+                    {!showAllWorkflows && (
                         <span className="ai-wf-preview-cats">
                             {WORKFLOW_CATEGORIES.map(cat => (
                                 <span key={cat.label} className="ai-wf-preview-dot" style={{ background: cat.color }} />

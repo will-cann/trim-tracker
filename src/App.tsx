@@ -124,7 +124,7 @@ function WorkspaceApp() {
   // Migration 077 marks existing members as skipped. Give them a useful Home
   // shortcut without changing their sidebar or writing a preference.
   const workspace = savedWorkspace(profile) ?? (profile?.workPreferences === null ? inferred : null);
-  const launchpad = workspace ?? inferred ?? workspaceFor(profile ?? user ?? {}, 'crew', 'tasks');
+  const homeWorkspace = workspace ?? inferred ?? workspaceFor(profile ?? user ?? {}, 'crew', 'tasks');
   const viewKey = `currentView:${profile?.company.id}:${profile?.userId ?? user?.id}`;
   // A saved home is a shortcut, not a redirect. Explicit links and tab reloads still win.
   const resumed = selectedView ?? (profile && resumeView(viewKey, profile));
@@ -315,11 +315,6 @@ function WorkspaceApp() {
     if (confident && !resumed && !personalizing) rememberSuggestion({ focus, home });
   }, [needsSuggestion, suggestion, profileLoading, loading, tasksLoaded, profile, humanTasks, session, plantMapSummary,
     harvests, resumed, personalizing, rememberSuggestion]);
-
-  const openWorkspace = () => {
-    if (suggestion) rememberSuggestion(suggestion);
-    handleViewChange(launchpad.home === 'ai' ? launchpad.pins[0] : launchpad.home);
-  };
 
   // Snapshot builder used by the AmbientProvider on every utterance flush.
   // This is what the AI sees when it parses an ambient chunk. We rebuild it
@@ -513,9 +508,7 @@ function WorkspaceApp() {
         <TrialBanner onOpenBilling={openBilling} />
         {currentView === 'ai' ? (
           <AIHome
-            workspace={launchpad}
-            onOpenWorkspace={openWorkspace}
-            onPersonalize={profile?.workPreferences !== undefined ? () => setPersonalizing(true) : undefined}
+            workspace={homeWorkspace}
             canSetUpFacility={profile?.canEditCompany}
             conversationId={activeConversationId}
             session={session}
