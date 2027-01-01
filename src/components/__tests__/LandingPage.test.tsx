@@ -33,34 +33,24 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
-const HERO_SUBHEAD =
-  'Every cycle planned, every task with a name on it, every harvest on the record. '
-  + 'Fewer plants lost and fewer hours spent chasing means more of what you grow reaches the scale. '
-  + 'And when a room underperforms, you can ask why — out loud — and get an answer from your own data.';
-
 /** Words the positioning sweep bans from any headline. "connected" only counts as an adjective for the product. */
 const BANNED_IN_HEADLINES = /\b(platform|connected|seamless(ly)?|streamlines?d?|all-in-one|single source of truth|elevates?|supercharges?|seed[- ]to[- ]sale)\b/i;
 
 const normalize = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 describe('LandingPage hero', () => {
-  it('leads with the locked headline and subhead at full opacity', () => {
+  it('keeps the approved headline and explains the product and audience up front', () => {
     render(<LandingPage />);
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(normalize(h1.textContent)).toBe('Grow better. Grow revenue. Know why.');
     expect(h1.getAttribute('style')).toBeNull();
     const accent = h1.querySelector('.text-emerald-600');
     expect(normalize(accent?.textContent ?? '')).toBe('Know why.');
-    const subhead = h1.nextElementSibling as HTMLElement;
-    expect(normalize(subhead.textContent)).toBe(HERO_SUBHEAD);
-  });
-
-  it('speaks to the grower in the eyebrow rather than naming a category', () => {
-    render(<LandingPage />);
-    const h1 = screen.getByRole('heading', { level: 1 });
-    const eyebrow = normalize(h1.previousElementSibling?.textContent ?? '');
-    expect(eyebrow).toMatch(/cultivators/i);
-    expect(eyebrow).not.toMatch(BANNED_IN_HEADLINES);
+    const subhead = normalize(h1.nextElementSibling?.textContent ?? '');
+    expect(subhead).toContain('software for licensed cannabis growers');
+    expect(subhead).toMatch(/what happened in each room.+who’s assigned.+what’s still open/);
+    expect(subhead).toMatch(/voice or chat.+draft a task for review.+Your team decides/);
+    expect(subhead).not.toMatch(/fewer plants lost|underperforms.+get an answer/i);
   });
 
   it('makes the free trial the primary CTA and keeps the demo as secondary', () => {
@@ -71,6 +61,7 @@ describe('LandingPage hero', () => {
     expect(demoLinks[0].getAttribute('href')).toContain('/demo');
     expect(screen.getByText(/14-day trial, no card/)).toBeTruthy();
     expect(screen.getByText(/Unlimited free floor users/)).toBeTruthy();
+    expect(screen.getByText('500 AI credits to start')).toBeTruthy();
     expect(screen.getByText('Cancel anytime')).toBeTruthy();
   });
 
@@ -90,33 +81,42 @@ describe('LandingPage hero', () => {
 });
 
 describe('LandingPage sections', () => {
-  it('puts the conversational AI section first after the hero, with the specific answer and the leash', () => {
+  it('puts voice and chat first after the hero and separates a health lookup from a proposed task', () => {
     const { container } = render(<LandingPage />);
     const sections = Array.from(container.querySelectorAll('section'));
     expect(sections[0].querySelector('h1')).toBeTruthy();
     expect(sections[1].id).toBe('ai');
     const ai = sections[1];
-    expect(within(ai).getByRole('heading', { name: /Ask the facility/ })).toBeTruthy();
-    expect(ai.textContent).toMatch(/Flower 2 has had 3 bud rot events on the same bench since the flip/);
-    expect(within(ai).getByTestId('ai-proposed-action').textContent).toMatch(/Move Plants/);
-    expect(within(ai).getByRole('button', { name: /Confirm/ })).toBeTruthy();
+    expect(within(ai).getByRole('heading', { name: 'Look up records and draft tasks' })).toBeTruthy();
+    expect(ai.textContent).toMatch(/three reports on bench 3.+where it was reported, not what caused it/);
+    const preview = within(ai).getByTestId('ai-proposed-action');
+    expect(within(preview).getByText('Create Task')).toBeTruthy();
+    expect(preview.textContent).toContain('Recheck bench 3 in Flower 2 for bud rot');
+    expect(preview.textContent).not.toMatch(/Move Plants|Flower 3/);
+    expect(within(preview).getByRole('button', { name: /Confirm/ })).toBeTruthy();
+    expect(ai.textContent).toContain('Confirm adds the task to Dana’s list. It doesn’t change any plant records.');
     const controls = within(ai).getByTestId('ai-controls').textContent!;
-    for (const fact of ['Reads freely', 'Writes only after you confirm', 'Every action logged', 'Your data is not used to train models']) {
-      expect(controls).toContain(fact);
-    }
-    expect(ai.textContent).toMatch(/Why not just ChatGPT\?\s*It hasn't seen your rooms\./);
+    expect(controls).toMatch(/Look up records.+Review proposed changes/);
+    expect(ai.textContent).toMatch(/Tap the mic to dictate/);
+    expect(ai.textContent).not.toMatch(/ambient voice|why not just chatgpt|every action logged|train models/i);
   });
 
   it('has an anchored section for each pillar', () => {
     render(<LandingPage />);
-    expect(screen.getByRole('heading', { name: /shouldn't live in one person's head/ }).closest('section')?.id).toBe('platform');
-    expect(screen.getByRole('heading', { name: /See the wet corner before it costs you the room/ }).closest('section')?.id).toBe('cultivation');
-    expect(screen.getByRole('heading', { name: /Write it once\.\s*Run it every cycle\./ }).closest('section')?.id).toBe('sops');
-    expect(screen.getByRole('heading', { name: /Every task has a name, a due day/ }).closest('section')?.id).toBe('tasks');
-    expect(screen.getByRole('heading', { name: /Synced today\.\s*You still press send\./ }).closest('section')?.id).toBe('metrc');
-    expect(screen.getByRole('heading', { name: /For the person who keeps the place running/ })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /On your floor\s*this afternoon/ }).closest('section')?.id).toBe('how-it-works');
-    expect(screen.getByText(/Pick one room\./)).toBeTruthy();
+    const pillars = {
+      platform: 'From a room report to a crew task',
+      cultivation: 'Room maps and plant health',
+      sops: 'Cultivation SOPs',
+      tasks: 'Shift assignments and follow-up',
+      metrc: 'Metrc sync and transfers',
+      'how-it-works': 'Set up your workspace',
+      faq: 'Frequently asked questions',
+    };
+    for (const [id, name] of Object.entries(pillars)) {
+      expect(screen.getByRole('heading', { name }).closest('section')?.id).toBe(id);
+    }
+    const footer = screen.getByRole('contentinfo');
+    expect(within(footer).getByRole('link', { name: 'Voice and chat' }).getAttribute('href')).toBe('/#ai');
   });
 
   it('keeps every headline out of the category vocabulary', () => {
@@ -128,12 +128,14 @@ describe('LandingPage sections', () => {
     }
   });
 
-  it('frames tasks for both the manager and the crew and shows a question per persona', () => {
+  it('explains how the lead and crew use the task list', () => {
     render(<LandingPage />);
     const sides = screen.getByTestId('tasks-two-sides').textContent!;
-    expect(sides).toMatch(/You.*without walking the rooms/);
-    expect(sides).toMatch(/Crew.*tap done/);
-    expect(screen.getByText(/Who hasn’t done the IPM walk this week\?/)).toBeTruthy();
+    expect(sides).toMatch(/Lead.*Check overdue work/);
+    expect(sides).toMatch(/Crew.*mark work done/);
+    const tasks = screen.getByRole('heading', { name: 'Shift assignments and follow-up' }).closest('section')!;
+    const completedTask = within(tasks).getByText('Recheck bench 3 in Flower 2 for bud rot').parentElement!;
+    expect(completedTask.textContent).toContain('Done');
   });
 
   it('does not claim that cultivation SOPs auto-generate tasks today', () => {
@@ -148,15 +150,18 @@ describe('LandingPage sections', () => {
     expect(sops.textContent).toMatch(/recurring events/);
     expect(sops.textContent).toMatch(/critical steps/);
     expect(sops.textContent).not.toMatch(/\btasks?\b/i);
-    const roadmap = screen.getByText('SOP launches that schedule the week');
-    expect(roadmap.parentElement?.textContent).toMatch(/Soon/);
+    const roadmap = screen.getByText('Task scheduling from cultivation SOPs');
+    expect(roadmap.parentElement?.textContent).toMatch(/Planned/);
   });
 
-  it('answers the frontline questions in the FAQ', () => {
+  it('answers homepage questions on billing, setup and what the app does today', () => {
     render(<LandingPage />);
-    for (const q of ['Do we pay for every employee?', 'Will my team actually use it?', 'Will I be charged when the trial ends?', 'Can some of my team be free and some paid?', 'What happens to my data after the trial?', 'Why not just use ChatGPT?']) {
+    for (const q of ['Do we pay for every employee?', 'What does the crew see?', 'Will I be charged when the trial ends?', 'Can I use the room sheets we already have?', 'What happens to my records after the trial?', 'What can I ask in chat?', 'Do cultivation SOPs create tasks?', 'Do we still need Metrc?']) {
       expect(screen.getByRole('heading', { name: q })).toBeTruthy();
     }
+    expect(screen.getByText(/^Not yet\. You can write and reuse the SOP calendar/)).toBeTruthy();
+    expect(screen.getByText(/cancel the preview\. Ask again or enter the task yourself/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Why not just use ChatGPT?' })).toBeNull();
   });
 
   it('shows the pricing summary from the shared plan catalog and links to /pricing', () => {
@@ -171,26 +176,26 @@ describe('LandingPage sections', () => {
 describe('LandingPage METRC section', () => {
   it('presents METRC as available via T3 with synced and reviewed columns', () => {
     render(<LandingPage />);
-    const heading = screen.getByRole('heading', { name: /Synced today\.\s*You still press send\./ });
+    const heading = screen.getByRole('heading', { name: 'Metrc sync and transfers' });
     const section = heading.closest('section')!;
     expect(section.id).toBe('metrc');
     expect(section.textContent).toMatch(/Track & Trace Tools \(T3\)/);
     expect(section.textContent).toMatch(/every 15 minutes/);
 
-    const synced = within(section).getByRole('heading', { level: 3, name: 'Synced today' }).closest('div')!.parentElement!;
+    const synced = within(section).getByRole('heading', { level: 3, name: 'Records from Metrc' }).closest('div')!.parentElement!;
     expect(synced.textContent).toMatch(/Packages/);
     expect(synced.textContent).toMatch(/Plants and plant batches/);
     expect(synced.textContent).toMatch(/Harvests/);
 
-    const reviewed = within(section).getByRole('heading', { name: /You still review/ }).closest('div')!.parentElement!;
-    expect(reviewed.textContent).toMatch(/Every write is proposed first/);
-    expect(reviewed.textContent).toMatch(/Transfers are verified case by case/);
+    const reviewed = within(section).getByRole('heading', { name: 'Transfer review and setup' }).closest('div')!.parentElement!;
+    expect(reviewed.textContent).toMatch(/Case checks.+item, quantity, source lot and lab status/);
+    expect(reviewed.textContent).toMatch(/if live transfers are enabled and you have permission/);
   });
 
   it('no longer lists METRC sync as a roadmap-only item', () => {
     render(<LandingPage />);
     expect(screen.queryByText('METRC API sync')).toBeNull();
-    const writeBack = screen.getByText('METRC write-back');
-    expect(writeBack.parentElement?.textContent).toMatch(/Soon/);
+    const writeBack = screen.getByText('Metrc harvest and package writes');
+    expect(writeBack.parentElement?.textContent).toMatch(/Planned/);
   });
 });

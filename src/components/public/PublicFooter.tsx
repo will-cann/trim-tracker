@@ -42,7 +42,12 @@ const COLUMNS: { heading: string; links: { label: string; href: string }[] }[] =
   },
 ];
 
-export const PublicFooter: React.FC = () => (
+const HOMEPAGE_LINK_LABELS: Record<string, string> = {
+  '/#ai': 'Voice and chat',
+  '/#platform': 'Cultivation workflow',
+};
+
+export const PublicFooter: React.FC<{ homepage?: boolean }> = ({ homepage = false }) => (
   <footer className="bg-gray-950 border-t border-gray-800 py-14 px-6 lg:px-8">
     <div className="max-w-7xl mx-auto">
       <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.4fr_repeat(4,1fr)]">
@@ -54,7 +59,9 @@ export const PublicFooter: React.FC = () => (
             </span>
           </Link>
           <p className="text-sm text-gray-500 leading-relaxed mt-4 max-w-xs">
-            The plant map, the SOPs, the crew&apos;s tasks and an AI you can ask why, for licensed cultivators. Built by operators.
+            {homepage
+              ? 'Cultivation and operations software for licensed cannabis growers.'
+              : <>The plant map, the SOPs, the crew&apos;s tasks and an AI you can ask why, for licensed cultivators. Built by operators.</>}
           </p>
         </div>
         {COLUMNS.map((col) => (
@@ -63,7 +70,9 @@ export const PublicFooter: React.FC = () => (
             <ul className="space-y-2.5">
               {col.links.map((l) => (
                 <li key={l.label}>
-                  <Link href={l.href} className="text-sm text-gray-400 hover:text-white transition-colors">{l.label}</Link>
+                  <Link href={l.href} className="text-sm text-gray-400 hover:text-white transition-colors">
+                    {(homepage && HOMEPAGE_LINK_LABELS[l.href]) || l.label}
+                  </Link>
                 </li>
               ))}
             </ul>
