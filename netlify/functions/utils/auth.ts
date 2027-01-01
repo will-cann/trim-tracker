@@ -173,6 +173,20 @@ export async function provisionTrialForNewCompany(
     }
 }
 
+/**
+ * Seed default cultivation SOP presets for a brand-new company. Loaded lazily
+ * so every function importing `auth.ts` doesn't pull in the SOP library unless
+ * it actually creates a company. Fail-open: never blocks sign-in.
+ */
+async function provisionDefaultSops(companyId: string): Promise<void> {
+    try {
+        const { provisionDefaultSopsForNewCompany } = await import('./seedCultivationSops');
+        await provisionDefaultSopsForNewCompany(companyId);
+    } catch (err) {
+        console.error(`[sops] could not load SOP seeder for company=${companyId}:`, err instanceof Error ? err.message : err);
+    }
+}
+
 const ROLE_LEVEL: Record<Role, number> = {
     admin: 50,
     director: 40,
@@ -285,7 +299,10 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
         const name = (auth0User.name || auth0User.nickname || email.split('@')[0]) as string;
 
         const { context, newCompanyId } = await provisionUser(auth0User.sub, email, name);
-        if (newCompanyId) await provisionTrialForNewCompany(newCompanyId, email);
+        if (newCompanyId) {
+            await provisionTrialForNewCompany(newCompanyId, email);
+            await provisionDefaultSops(newCompanyId);
+        }
         return context;
     } catch (error) {
         console.error('Error resolving user context:', error);

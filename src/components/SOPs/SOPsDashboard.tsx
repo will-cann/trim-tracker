@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, BookOpen, Pencil, Trash2 } from 'lucide-react';
+import { Plus, BookOpen, Pencil, Trash2, Copy } from 'lucide-react';
 import type { ProcessTemplate, SOPDomain } from '../../types/definitions';
 import { apiService } from '../../services/apiService';
 import { CenteredSpinner } from '../Spinner';
 import { DashboardHeader } from '../ui';
 import { CultivationSOPBuilder } from '../Cultivation/CultivationSOPBuilder';
 import { ProcessTemplateList } from '../Extraction/ProcessTemplateList';
-import { PHASE_LABELS } from '../Cultivation/cultivationSOPAdapter';
+import { PHASE_LABELS, PHASE_ORDER } from '../Cultivation/cultivationSOPAdapter';
 
 // ── Domain tab config ───────────────────────────────────────────────────────
 
@@ -51,6 +51,17 @@ export function SOPsDashboard() {
         } catch (e) {
             console.error('Failed to delete SOP:', e);
         }
+    };
+
+    // Duplicate handler — opens the builder with an unsaved copy so operators
+    // can tailor a preset (or custom SOP) without overwriting the original.
+    const handleDuplicate = (template: ProcessTemplate) => {
+        setEditing({
+            ...template,
+            id: '',
+            name: `${template.name} (Copy)`,
+            isPreset: false,
+        });
     };
 
     // ── If editing cultivation, show the builder ──────────────────────────
@@ -122,9 +133,9 @@ export function SOPsDashboard() {
                                 <div className="sops-card-meta">
                                     {t.phaseDurations && (
                                         <span className="sops-card-phases">
-                                            {Object.entries(t.phaseDurations)
-                                                .filter(([, w]) => w > 0)
-                                                .map(([p, w]) => `${PHASE_LABELS[p] ?? p} ${w}w`)
+                                            {PHASE_ORDER
+                                                .filter(p => (t.phaseDurations?.[p] ?? 0) > 0)
+                                                .map(p => `${PHASE_LABELS[p] ?? p} ${t.phaseDurations![p]}w`)
                                                 .join(' / ')}
                                         </span>
                                     )}
@@ -135,6 +146,9 @@ export function SOPsDashboard() {
                             <div className="sops-card-actions" onClick={e => e.stopPropagation()}>
                                 <button className="btn-ghost" onClick={() => setEditing(t)} title="Edit">
                                     <Pencil size={14} />
+                                </button>
+                                <button className="btn-ghost" onClick={() => handleDuplicate(t)} title="Duplicate">
+                                    <Copy size={14} />
                                 </button>
                                 {!t.isPreset && (
                                     <button className="btn-ghost" onClick={() => handleDelete(t.id)} title="Delete">

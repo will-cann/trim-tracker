@@ -10,6 +10,10 @@ const ensureBillingAccount = vi.fn();
 vi.mock('../utils/billing', () => ({ ensureBillingAccount: (...a: unknown[]) => ensureBillingAccount(...a) }));
 const grantCredits = vi.fn();
 vi.mock('../utils/aiCredits', () => ({ grantCredits: (...a: unknown[]) => grantCredits(...a) }));
+const provisionDefaultSopsForNewCompany = vi.fn();
+vi.mock('../utils/seedCultivationSops', () => ({
+    provisionDefaultSopsForNewCompany: (...a: unknown[]) => provisionDefaultSopsForNewCompany(...a),
+}));
 
 import { authorize, contextForAuth0User, isDisposableEmail, provisionTrialForNewCompany } from '../utils/auth';
 import type { AuthenticatedContext } from '../utils/auth';
@@ -274,6 +278,7 @@ beforeEach(() => {
     poolConnect.mockReset();
     ensureBillingAccount.mockReset().mockResolvedValue({});
     grantCredits.mockReset();
+    provisionDefaultSopsForNewCompany.mockReset().mockResolvedValue(9);
     delete process.env.BILLING_DISPOSABLE_DOMAINS;
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -303,6 +308,7 @@ describe('contextForAuth0User provisioning', () => {
         expect(client.statements.at(-1)).toBe('COMMIT');
         expect(client.release).toHaveBeenCalledTimes(1);
         expect(ensureBillingAccount).toHaveBeenCalledTimes(1);
+        expect(provisionDefaultSopsForNewCompany).toHaveBeenCalledWith(NEW_COMPANY);
         const [companyId, opts, deps] = ensureBillingAccount.mock.calls[0];
         expect(companyId).toBe(NEW_COMPANY);
         expect(opts).toEqual({ billingEmail: 'owner@greenvalley.com', withholdStarterCredits: null });
@@ -327,9 +333,10 @@ describe('contextForAuth0User provisioning', () => {
         expect(ensureBillingAccount.mock.calls[0][1]).toEqual({ billingEmail: 'x@mailinator.com', withholdStarterCredits: 'disposable_email' });
     });
 
-    it('never fails sign-in when billing provisioning throws (tables not migrated yet)', async () => {
+    it('never fails sign-in when billing or SOP provisioning throws (tables not migrated yet)', async () => {
         fakeDb();
         ensureBillingAccount.mockRejectedValue(Object.assign(new Error('relation "billing_accounts" does not exist'), { code: '42P01' }));
+        provisionDefaultSopsForNewCompany.mockRejectedValue(new Error('relation "process_templates" does not exist'));
         const ctx = await contextForAuth0User(claims());
         expect(ctx?.companyId).toBe(NEW_COMPANY);
     });
@@ -354,6 +361,7 @@ describe('contextForAuth0User provisioning', () => {
         const ctx = await contextForAuth0User(claims());
         expect(ctx).toEqual({ userId: 'u1', companyId: 'c1', role: 'technician', departments: ['trim'], licenseScope: ['CUL000030'], canViewFinancials: false, metrcWriteSeat: true });
         expect(ensureBillingAccount).not.toHaveBeenCalled();
+        expect(provisionDefaultSopsForNewCompany).not.toHaveBeenCalled();
     });
 
     it('falls back to the pre-074 select and leaves the permission fields undefined', async () => {
@@ -374,6 +382,7 @@ describe('contextForAuth0User provisioning', () => {
         expect(writes.some(w => /metrc_write_seat\b/.test(w.text))).toBe(false);
         // Joining an existing company never opens a new billing account.
         expect(ensureBillingAccount).not.toHaveBeenCalled();
+        expect(provisionDefaultSopsForNewCompany).not.toHaveBeenCalled();
     });
 
     it('accepts an invite on a pre-074 database without the permission copy', async () => {
