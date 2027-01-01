@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, ClipboardList, Eye, LayoutGrid,
-  MessageSquare, Mic, Repeat, ShieldCheck, Users, Scale, Scissors, FlaskConical,
+  Lock, MessageSquare, Mic, Repeat, ShieldCheck, Smartphone, Users, Scale, Scissors, FlaskConical,
   Package, ShoppingCart, BarChart3, Sparkles,
 } from 'lucide-react';
 import { ActionPreview } from './ActionPreview';
@@ -17,6 +17,7 @@ import { useStartTrial } from './public/useStartTrial';
 import { BlogCard } from './Blog/BlogCard';
 import { getLatestPosts } from '../lib/blog';
 import { BLOG_BASE_PATH, PRICING_PATH, demoPath } from '../lib/publicRouter';
+import { FRONTLINE_FAQ, type FaqItem } from './public/publicFaq';
 import {
   INCLUDED_MONTHLY_MICROCREDITS, METRC_SEAT, PLANS, TRIAL_DAYS, TRIAL_MICROCREDITS, formatCredits,
 } from '../../shared/billing/plans';
@@ -351,8 +352,8 @@ const MockRoomGrid: React.FC = () => {
       </div>
       <div className="mt-4 grid sm:grid-cols-3 gap-2">
         {[
-          { label: 'Cull', detail: 'B3-6, B3-7', tone: 'text-red-600 bg-red-50' },
-          { label: 'Isolate', detail: 'B2-7, B3-8 → Flower 3', tone: 'text-amber-600 bg-amber-50' },
+          { label: 'Cull', detail: 'B3-7', tone: 'text-red-600 bg-red-50' },
+          { label: 'Isolate', detail: 'B3-6, B3-8 → Flower 3', tone: 'text-amber-600 bg-amber-50' },
           { label: 'Leave empty at flip', detail: 'B3-5 … B3-8', tone: 'text-gray-600 bg-gray-100' },
         ].map((m) => (
           <div key={m.label} className="rounded-lg bg-gray-50 px-3 py-2">
@@ -447,14 +448,13 @@ const MockTaskBoard: React.FC = () => {
   const tasks = [
     { title: 'IPM scout — Flower 2 (PM check)', who: 'DR', tone: 'bg-emerald-100 text-emerald-700', due: 'Today', priority: 'High', pTone: 'bg-red-50 text-red-600', origin: 'voice', hybrid: 'Log health events' },
     { title: 'Trellis layer 2 — Flower 1', who: 'SK', tone: 'bg-blue-100 text-blue-700', due: 'Tomorrow', priority: 'Medium', pTone: 'bg-amber-50 text-amber-600', origin: 'chat' },
-    { title: 'Defoliation — Flower 2, benches 3–4', who: 'B', tone: 'bg-violet-100 text-violet-700', due: 'Fri', priority: 'Medium', pTone: 'bg-amber-50 text-amber-600', origin: 'sop' },
+    { title: 'Defoliation — Flower 2, benches 3–4', who: 'B', tone: 'bg-violet-100 text-violet-700', due: 'Fri', priority: 'Medium', pTone: 'bg-amber-50 text-amber-600', origin: 'chat' },
     { title: 'Reorder rockwool — par level hit', who: 'MA', tone: 'bg-amber-100 text-amber-700', due: 'Mon', priority: 'Low', pTone: 'bg-gray-100 text-gray-500', origin: 'supplies', hybrid: 'Draft PO' },
-    { title: 'Week-5 flush check — Flower 1', who: 'DR', tone: 'bg-emerald-100 text-emerald-700', due: 'Done 9:12 AM', priority: 'Done', pTone: 'bg-emerald-50 text-emerald-600', origin: 'sop', done: true },
+    { title: 'Week-5 flush check — Flower 1', who: 'DR', tone: 'bg-emerald-100 text-emerald-700', due: 'Done 9:12 AM · Dana R.', priority: 'Done', pTone: 'bg-emerald-50 text-emerald-600', origin: 'voice', done: true },
   ];
   const originIcon = (o: string) => {
     if (o === 'voice') return <Mic className="w-3 h-3" aria-hidden="true" />;
     if (o === 'chat') return <MessageSquare className="w-3 h-3" aria-hidden="true" />;
-    if (o === 'sop') return <BookOpen className="w-3 h-3" aria-hidden="true" />;
     return <Package className="w-3 h-3" aria-hidden="true" />;
   };
   return (
@@ -506,59 +506,69 @@ const MockTaskBoard: React.FC = () => {
   );
 };
 
-/** Read-only questions the AI answers from the same records the tasks and SOPs write. */
-const MockAskAnything: React.FC = () => {
-  const qa = [
-    {
-      q: "Where's the PM pressure this cycle?",
-      a: 'Flower 2, bench 3, positions 5–8: three active events, the same corner that flagged in September. Risk 0.71. I can isolate B3-6 and B3-7 to Flower 3 and leave that row empty at the next flip.',
-      tool: 'hot spots',
-    },
-    {
-      q: 'How did trim throughput move last week?',
-      a: '142 g/hr average, up 9% on the prior week. Labor cost per pound is down to $61. Tuesday was the slow day: two new trimmers on GDP.',
-      tool: 'facility metrics',
-    },
-  ];
-  return (
-    <div>
-      <div className="space-y-4">
-        {qa.map((item) => (
-          <div key={item.q}>
-            <div className="flex justify-end mb-2">
-              <div className="max-w-[85%] bg-gray-900 text-white text-sm px-4 py-2.5 rounded-2xl rounded-br-md">{item.q}</div>
-            </div>
-            <div className="flex justify-start">
-              <div className="max-w-[92%] bg-gray-50 text-gray-800 text-sm leading-relaxed px-4 py-3 rounded-2xl rounded-bl-md">
-                {item.a}
-                <div className="mt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">read from {item.tool} · no changes made</div>
-              </div>
-            </div>
-          </div>
-        ))}
+/** The answer the AI gives when a room underperforms, then the action it proposes and the person confirms. */
+const HOTSPOT_ANSWER_ACTIONS: ProposedAction[] = [
+  { type: 'move_plants', data: { strain: 'OG Kush', sourceRoomName: 'Flower 2', targetRoomName: 'Flower 3', plantCount: 2 } },
+  { type: 'create_human_task', data: { title: 'Pull B3-6 and B3-8 to Flower 3', priority: 'high', category: 'cultivation', assignee: 'Dana R.', dueDate: 'Today' } },
+];
+
+const Bubble: React.FC<{ role: 'user' | 'ai'; children: React.ReactNode }> = ({ role, children }) => (
+  <div className={`flex ${role === 'user' ? 'justify-end' : 'justify-start'}`}>
+    <div
+      className={`text-sm leading-relaxed px-4 py-2.5 rounded-2xl ${
+        role === 'user' ? 'max-w-[85%] bg-gray-900 text-white rounded-br-md' : 'max-w-[92%] bg-gray-50 text-gray-800 rounded-bl-md py-3'
+      }`}
+    >
+      {children}
+    </div>
+  </div>
+);
+
+const MockAskAnything: React.FC = () => (
+  <div>
+    <div className="space-y-3">
+      <Bubble role="user">Why is Flower 2 underperforming?</Bubble>
+      <Bubble role="ai">
+        Flower 2 has had 3 bud rot events on the same bench since the flip: B3, positions 6 to 8, the corner that flagged last cycle too.
+        Move B3-6 and B3-8 to Flower 3 today, and leave B3-5 through B3-8 empty at the next flip.
+        <div className="mt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">read from hot spots · health log · no changes made</div>
+      </Bubble>
+      <Bubble role="user">Do it. Give the move to Dana.</Bubble>
+      <Bubble role="ai">Two actions for you to confirm.</Bubble>
+      <div className="pt-1" data-testid="ai-proposed-action">
+        <ActionPreview actions={HOTSPOT_ANSWER_ACTIONS} onConfirm={() => {}} onCancel={() => {}} />
       </div>
-      <div className="mt-5 grid sm:grid-cols-2 gap-3">
-        <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-          <div className="flex items-center gap-2 mb-1.5">
-            <div className="relative">
-              <div className="w-2 h-2 rounded-full bg-red-500" />
-              <div className="absolute inset-0 w-2 h-2 rounded-full bg-red-500 animate-ping" />
-            </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-red-500">Ambient voice</span>
+      <p className="text-[11px] text-gray-400 pl-1">Nothing is written until you press Confirm. Then it is logged with your name and the time.</p>
+    </div>
+    <div className="mt-5 grid sm:grid-cols-2 gap-3">
+      <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
+        <div className="flex items-center gap-2 mb-1.5">
+          <div className="relative">
+            <div className="w-2 h-2 rounded-full bg-red-500" />
+            <div className="absolute inset-0 w-2 h-2 rounded-full bg-red-500 animate-ping" />
           </div>
-          <p className="text-[11px] text-gray-500 leading-relaxed">Keeps listening while you work. Weights, flags and tasks queue up for one review at the end.</p>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-red-500">Ambient voice</span>
         </div>
-        <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
-          <div className="flex items-center gap-2 mb-1.5">
-            <MessageSquare className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Where you already are</span>
-          </div>
-          <p className="text-[11px] text-gray-500 leading-relaxed">The same facility tools inside ChatGPT, claude.ai and Cursor through MCP.</p>
+        <p className="text-[11px] text-gray-500 leading-relaxed">Keeps listening while you work. Weights, flags and tasks queue up for one review at the end.</p>
+      </div>
+      <div className="rounded-xl border border-gray-100 bg-white px-4 py-3">
+        <div className="flex items-center gap-2 mb-1.5">
+          <MessageSquare className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Where you already are</span>
         </div>
+        <p className="text-[11px] text-gray-500 leading-relaxed">The same facility tools inside ChatGPT, claude.ai and Cursor through MCP.</p>
       </div>
     </div>
-  );
-};
+  </div>
+);
+
+/* ─── The leash: what the AI may and may not do ─── */
+const AI_CONTROLS = [
+  { icon: Eye, title: 'Reads freely', detail: 'Questions never touch a record.' },
+  { icon: ShieldCheck, title: 'Writes only after you confirm', detail: 'Every action is previewed field by field.' },
+  { icon: ClipboardList, title: 'Every action logged', detail: 'Who asked, what changed, and when.' },
+  { icon: Lock, title: 'Your data is not used to train models', detail: 'It answers from your facility and teaches nobody else\u2019s.' },
+];
 
 /* ─── Showcase panel wrapper ─── */
 const ShowcasePanel: React.FC<{ children: React.ReactNode; label: string; accent?: string }> = ({ children, label, accent = 'bg-emerald-500' }) => (
@@ -572,16 +582,16 @@ const ShowcasePanel: React.FC<{ children: React.ReactNode; label: string; accent
   </div>
 );
 
-/* ─── The connected loop ─── */
+/* ─── The loop: plan → write → assign → track → ask ─── */
 const LOOP = [
-  { icon: LayoutGrid, title: 'Plan', sub: 'the grow', body: 'Rooms, benches, strains and phases on one live map. You always know what is growing where, and what day it is on.', accent: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
-  { icon: BookOpen, title: 'Write', sub: 'the procedure', body: 'Feeding, IPM, training and environment as a calendar with tracks. The binder becomes a template the whole team runs from.', accent: 'text-violet-600 bg-violet-50 border-violet-100' },
-  { icon: ClipboardList, title: 'Assign', sub: 'the work', body: 'Tasks with an owner, a due date and a priority. Created from a sentence, from the supply cadence, or by hand.', accent: 'text-blue-600 bg-blue-50 border-blue-100' },
-  { icon: CheckCircle2, title: 'Track', sub: 'to done', body: 'Completions, health events, weights and moves, each with who and when. Finishing a physical step can fire the digital one.', accent: 'text-amber-600 bg-amber-50 border-amber-100' },
-  { icon: MessageSquare, title: 'Ask', sub: 'anything', body: 'Type or talk. The AI reads all of it, answers from your records and proposes the next action for you to confirm.', accent: 'text-red-500 bg-red-50 border-red-100' },
+  { icon: LayoutGrid, title: 'Plan', sub: 'the cycle', body: 'Rooms, benches, strains and phases on one live map. What is growing where, and what day it is on, without walking over to check.', accent: 'text-emerald-600 bg-emerald-50 border-emerald-100' },
+  { icon: BookOpen, title: 'Write', sub: 'it once', body: 'Feeding, IPM, training and environment as a calendar with tracks. The way your best grower runs a cycle becomes the template everyone runs.', accent: 'text-violet-600 bg-violet-50 border-violet-100' },
+  { icon: ClipboardList, title: 'Assign', sub: 'by name', body: 'Every task has an owner, a due day and a priority, whether it came from a sentence, a low par level or by hand.', accent: 'text-blue-600 bg-blue-50 border-blue-100' },
+  { icon: CheckCircle2, title: 'Track', sub: 'to done', body: 'Completions, health events, weights and moves, each with who and when. Finishing the physical step can fire the digital one.', accent: 'text-amber-600 bg-amber-50 border-amber-100' },
+  { icon: MessageSquare, title: 'Ask', sub: 'why', body: 'Type or talk. The AI has read all of it, answers from your own records and proposes the next action for you to confirm.', accent: 'text-red-500 bg-red-50 border-red-100' },
 ];
 
-/* ─── Downstream modules that stay connected ─── */
+/* ─── Downstream modules on the same records ─── */
 const DOWNSTREAM = [
   { icon: Scale, label: 'Harvest day', detail: 'Weigh plants by voice, allocate dry vs fresh frozen, flag contamination in the moment.' },
   { icon: Scissors, label: 'Trim sessions', detail: 'Flower, shake, trim and waste per trimmer, per batch. Labor productivity falls out for free.' },
@@ -591,22 +601,25 @@ const DOWNSTREAM = [
   { icon: BarChart3, label: 'Reports & metrics', detail: 'Daily facility metrics and natural-language reports from the same records the floor just wrote.' },
 ];
 
-/* ─── Champions ─── */
+/* ─── The people who keep the place running ─── */
 const CHAMPIONS = [
   {
     role: 'Head of cultivation',
+    asks: 'Who hasn\u2019t done the IPM walk this week?',
     line: 'Knows every room\u2019s day count, what is due this week and who owns it, without walking the floor twice.',
     proof: ['Plant map with health and hot spots', 'SOP calendar per strain', 'Tasks by room, crew and week'],
     accent: 'border-l-emerald-500',
   },
   {
     role: 'Compliance admin',
+    asks: 'What did we log in Flower 2 since the flip, and who logged it?',
     line: 'Has the health log, the task trail and the Metrc mirror in one place when the inspector asks.',
     proof: ['Every change with who and when', 'Metrc read sync every 15 minutes', 'Transfers verified case by case'],
     accent: 'border-l-violet-500',
   },
   {
     role: 'Ops manager',
+    asks: 'What\u2019s overdue, and what did a pound cost us to trim last week?',
     line: 'Runs the standup from one screen: overdue work, labor per pound, and what the AI flagged overnight.',
     proof: ['Saved task views per team', 'Facility metrics computed daily', 'Ask the AI instead of asking around'],
     accent: 'border-l-blue-500',
@@ -654,9 +667,8 @@ const ROADMAP = [
   { label: 'Push and SMS reminders', detail: 'Due dates, daily summaries and anomaly alerts where the crew already looks.' },
 ];
 
-const FAQ: { q: string; a: string }[] = [
-  { q: 'Do I need a card to start?', a: `No. The ${TRIAL_DAYS}-day trial needs a verified work email. On day ${TRIAL_DAYS} your workspace goes read-only until you add a payment method; nothing is deleted.` },
-  { q: 'What does the crew cost?', a: 'Nothing. Trimmers, growers, lab and harvest techs complete tasks, log weights and read the plant map at $0 per seat, on the trial and after it.' },
+const FAQ: readonly FaqItem[] = [
+  ...FRONTLINE_FAQ,
   { q: 'Can I bring what I already have?', a: 'Yes. A photo of a floor plan becomes a bench grid, the room-map workbook you keep becomes a live table map, and a T3 key mirrors plants, packages and harvests from Metrc every 15 minutes.' },
   { q: 'Does the AI change things on its own?', a: 'No. It proposes an action, you see every field, and nothing is written until you confirm. Read-only questions never touch a record.' },
   { q: 'How is my facility\u2019s data kept separate?', a: 'Every record is scoped to your company. Roles and departments decide who sees which module, and financial fields are hidden from people who should not see them.' },
@@ -699,19 +711,20 @@ export const LandingPage: React.FC = () => {
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-0.5 bg-emerald-500 rounded-full" />
                 <p className="text-xs font-bold tracking-[0.2em] uppercase text-emerald-600">
-                  Connected cultivation operations
+                  For licensed cultivators who get inspected
                 </p>
               </div>
               <h1 className="text-[2.75rem] sm:text-6xl lg:text-[4.35rem] font-black text-gray-900 leading-[1.04] sm:leading-[1.02] tracking-tight mb-7">
-                The plan, the SOP,
+                Grow better.
                 <br className="hidden sm:block" />
-                {' '}the task, the <span className="text-emerald-600">proof</span>.
+                {' '}Grow revenue.
                 <br className="hidden sm:block" />
-                {' '}One system.
+                {' '}<span className="text-emerald-600">Know why.</span>
               </h1>
               <p className="text-lg text-gray-600 leading-relaxed max-w-xl mb-9">
-                NeuroCann connects your plant map, your standard operating procedures, your crew&apos;s tasks and a conversational AI that reads all of it.
-                Write the procedure once, assign the work, track it to done, and ask about any of it out loud.
+                Every cycle planned, every task with a name on it, every harvest on the record.
+                Fewer plants lost and fewer hours spent chasing means more of what you grow reaches the scale.
+                And when a room underperforms, you can ask why &mdash; out loud &mdash; and get an answer from your own data.
               </p>
               <div className="flex flex-wrap gap-3">
                 <PrimaryCta />
@@ -728,6 +741,7 @@ export const LandingPage: React.FC = () => {
                   'Unlimited free floor users',
                   `${formatCredits(TRIAL_MICROCREDITS)} AI credits to start`,
                   'Metrc read sync included',
+                  'Cancel anytime',
                 ].map((t) => (
                   <li key={t} className="inline-flex items-center gap-2">
                     <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={3} aria-hidden="true" />
@@ -747,20 +761,60 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
+      {/* ═══════════════════ 1. CONVERSATIONAL AI ═══════════════════ */}
+      <section id="ai" className="relative py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100 overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 80% 30%, rgba(59,181,112,0.05) 0%, transparent 55%), radial-gradient(circle at 20% 70%, rgba(223,91,89,0.04) 0%, transparent 55%)' }} />
+        <div className="max-w-7xl mx-auto relative">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-start">
+            <Reveal className="lg:col-span-7 order-2 lg:order-1" direction="left">
+              <ShowcasePanel label="Ask the facility" accent="bg-red-500">
+                <MockAskAnything />
+              </ShowcasePanel>
+            </Reveal>
+            <Reveal className="lg:col-span-5 order-1 lg:order-2 lg:sticky lg:top-28" delay={150} direction="right">
+              <div className="text-red-500">
+                <Eyebrow accent="bg-red-500" label="Ask it out loud" />
+              </div>
+              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
+                Ask the facility.<br /><span className="text-gray-400">Then tell it what to do.</span>
+              </h2>
+              <p className="text-lg text-gray-500 leading-relaxed mb-7">
+                It has read the map, the health log and the task list the crew writes all day, plus the Metrc mirror, so when a room underperforms you get an answer with a bench number in it.
+                Say what to do next and it proposes the action, field by field. Type it, or talk with gloves on.
+              </p>
+              <dl className="grid sm:grid-cols-2 gap-3" data-testid="ai-controls">
+                {AI_CONTROLS.map((c) => (
+                  <div key={c.title} className="rounded-xl bg-white border border-gray-200 px-4 py-3.5" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                    <dt className="flex items-center gap-2 text-sm font-bold text-gray-900">
+                      <c.icon className="w-4 h-4 text-red-500 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                      {c.title}
+                    </dt>
+                    <dd className="text-xs text-gray-500 leading-relaxed mt-1">{c.detail}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-6 text-base text-gray-700 leading-relaxed border-l-2 border-red-200 pl-4">
+                <span className="font-bold text-gray-900">Why not just ChatGPT?</span> It hasn&apos;t seen your rooms.
+              </p>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
       {/* ═══════════════════ THE LOOP ═══════════════════ */}
-      <section id="platform" className="py-20 lg:py-28 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100">
+      <section id="platform" className="py-20 lg:py-28 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="max-w-2xl mb-14">
               <div className="text-emerald-600">
-                <Eyebrow accent="bg-emerald-500" label="Why connected" />
+                <Eyebrow accent="bg-emerald-500" label="How it fits together" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
-                Five things that usually live in five places.
+                The grow shouldn&apos;t live in one person&apos;s head.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed">
-                The plan is on a whiteboard, the SOP in a binder, the tasks in a group chat, the proof in Metrc, and the answers in one person&apos;s head.
-                NeuroCann keeps them in one loop, so each one updates the others.
+                When the way you grow lives in one person&apos;s head, every new hire grows it differently and nobody can prove what happened on Tuesday.
+                NeuroCann puts it where the whole crew can run it: the cycle on a map, the procedure on a calendar, the work on a list with names, the proof in the record, and an AI that has read all of it.
               </p>
             </div>
           </Reveal>
@@ -791,26 +845,26 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ 1. CULTIVATION MANAGEMENT ═══════════════════ */}
-      <section id="cultivation" className="py-24 lg:py-32 px-6 lg:px-8">
+      {/* ═══════════════════ 2. CULTIVATION ═══════════════════ */}
+      <section id="cultivation" className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100">
         <div className="max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-start">
             <Reveal className="lg:col-span-4 lg:sticky lg:top-28" direction="left">
               <div className="text-emerald-600">
-                <Eyebrow accent="bg-emerald-500" label="Cultivation management" />
+                <Eyebrow accent="bg-emerald-500" label="The plant map" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Every room.<br />Every bench.<br />Every plant.
+                See the wet corner before it costs you the room.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed mb-6">
-                A live map of the facility: phase, day count, strain mix and health per room, and a bench-by-position grid underneath it.
-                Log an issue on a plant and the map remembers the spot across cycles, so a wet corner shows up before it costs you a harvest.
+                Every room with its phase, day count, strain mix and health, and a bench-by-position grid underneath.
+                Log bud rot on a plant and the map remembers the spot across cycles, so the corner that went wet in September is flagged in March before the next batch goes in.
               </p>
               <ul className="space-y-2.5 text-sm text-gray-700">
                 {[
-                  'Bud rot and pest hot spots scored per cell, with a move plan: cull, isolate, relocate, leave empty at flip',
-                  'Cohort sorting by feed profile, flower length and stretch when you fill a room',
-                  'Table-granularity rooms straight from the room sheet you already keep',
+                  'Bud rot and pest hot spots scored per cell, with a move plan: cull, isolate, relocate, leave empty at the flip',
+                  'Fill a room by cohort: feed profile, flower length and stretch sorted for you',
+                  'Table rooms straight from the room sheet you already keep',
                   'Grids from a photo of the floor plan',
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
@@ -843,8 +897,8 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ 2. SOPs ═══════════════════ */}
-      <section id="sops" className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80">
+      {/* ═══════════════════ 3. SOPs ═══════════════════ */}
+      <section id="sops" className="py-24 lg:py-32 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             <Reveal className="lg:col-span-8 order-2 lg:order-1" direction="left">
@@ -854,21 +908,21 @@ export const LandingPage: React.FC = () => {
             </Reveal>
             <Reveal className="lg:col-span-4 order-1 lg:order-2" delay={150} direction="right">
               <div className="text-violet-600">
-                <Eyebrow accent="bg-violet-500" label="SOP creation" />
+                <Eyebrow accent="bg-violet-500" label="The procedure" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
                 Write it once.<br />Run it every cycle.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed mb-6">
                 A cultivation SOP is not a flat checklist. It is a calendar: phases across the top, tracks down the side, the feed change, the IPM rhythm, the defoliation week and the environment targets where they belong.
-                New hires see the whole cycle on one screen. Nobody reinvents week six.
+                The way your best grower runs a cycle, on one screen the new hire can read. Nobody reinvents week six.
               </p>
               <ul className="space-y-2.5 text-sm text-gray-700">
                 {[
-                  'Phase durations, recurring events, spans, critical flags and supplies per event',
+                  'Phase durations, recurring events, spans, critical steps and the supplies each event needs',
                   'Presets so the editor is never blank',
-                  'Extraction SOPs are multi-step templates that start real runs with inputs, outputs and yields',
-                  'The template that defines the process is the one the floor executes',
+                  'As many templates as you have cycles: the OG Kush calendar and the Gelato calendar stay different on purpose',
+                  'Extraction SOPs are step-by-step templates that start real runs with inputs, outputs and yields',
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
                     <Check className="w-4 h-4 text-violet-600 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
@@ -881,25 +935,42 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ 3. TASKS ═══════════════════ */}
-      <section id="tasks" className="py-24 lg:py-32 px-6 lg:px-8">
+      {/* ═══════════════════ 4. TASKS ═══════════════════ */}
+      <section id="tasks" className="py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80 border-y border-gray-100">
         <div className="max-w-7xl mx-auto">
           <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             <Reveal className="lg:col-span-4" direction="left">
               <div className="text-blue-600">
-                <Eyebrow accent="bg-blue-500" label="Task assignment & tracking" />
+                <Eyebrow accent="bg-blue-500" label="The work" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                If it still needs a person, it becomes a task.
+                Every task has a name, a due day and a time it was done.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed mb-6">
-                Scouting, cleaning, trellising, calibration, Metrc paperwork. Anything that falls out of a conversation, a voice note, a low par level or the week&apos;s SOP lands on someone&apos;s list with a due date and a priority, instead of in a group chat.
+                Scouting, cleaning, trellising, calibration, Metrc paperwork. Whatever falls out of a conversation, a voice note or a low par level lands on one person&apos;s list with a due day, not in the group chat.
+                When it is closed, the record says who and when.
               </p>
+              <div className="grid grid-cols-2 gap-3 mb-6" data-testid="tasks-two-sides">
+                <div className="rounded-xl bg-white border border-gray-200 p-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Eye className="w-4 h-4 text-blue-600" strokeWidth={2.25} aria-hidden="true" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400">You</span>
+                  </div>
+                  <p className="text-sm text-gray-700 leading-relaxed">Know what&apos;s late and who owns it without walking the rooms.</p>
+                </div>
+                <div className="rounded-xl bg-white border border-gray-200 p-4" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Smartphone className="w-4 h-4 text-blue-600" strokeWidth={2.25} aria-hidden="true" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400">Crew</span>
+                  </div>
+                  <p className="text-sm text-gray-700 leading-relaxed">See today&apos;s list, tap done, and photograph what they found on the plant.</p>
+                </div>
+              </div>
               <ul className="space-y-2.5 text-sm text-gray-700">
                 {[
                   'Cards, table and calendar views; saved views per team',
                   'Assign to anyone on the crew, and the crew is free',
-                  'Hybrid tasks: finish the physical step, the digital follow-up fires',
+                  'Hybrid tasks: finish the physical step and the digital follow-up fires',
                   'Every completion is timestamped and attributed',
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
@@ -918,45 +989,6 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ 4. CONVERSATIONAL AI ═══════════════════ */}
-      <section id="ai" className="relative py-24 lg:py-32 px-6 lg:px-8 bg-gray-50/80 overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 80% 30%, rgba(59,181,112,0.05) 0%, transparent 55%), radial-gradient(circle at 20% 70%, rgba(223,91,89,0.04) 0%, transparent 55%)' }} />
-        <div className="max-w-7xl mx-auto relative">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-            <Reveal className="lg:col-span-7 order-2 lg:order-1" direction="left">
-              <ShowcasePanel label="Ask the facility" accent="bg-red-500">
-                <MockAskAnything />
-              </ShowcasePanel>
-            </Reveal>
-            <Reveal className="lg:col-span-5 order-1 lg:order-2" delay={150} direction="right">
-              <div className="text-red-500">
-                <Eyebrow accent="bg-red-500" label="Conversational AI" />
-              </div>
-              <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-5">
-                Ask the facility.<br /><span className="text-gray-400">Then tell it what to do.</span>
-              </h2>
-              <p className="text-lg text-gray-500 leading-relaxed mb-6">
-                Because the map, the SOPs, the tasks and the records live together, the AI can answer from them and act on them.
-                It proposes, you confirm, it executes. Every write is previewed field by field, and nothing changes on its own.
-              </p>
-              <ul className="space-y-2.5 text-sm text-gray-700">
-                {[
-                  'Type, or talk with gloves on: action mode for commands, ambient mode for the whole shift',
-                  'Read-only lookups for plants, hot spots, schedule and facility metrics',
-                  'Natural-language reports you can save and re-run',
-                  'Works inside ChatGPT, claude.ai and Cursor through MCP',
-                ].map((t) => (
-                  <li key={t} className="flex gap-3">
-                    <Check className="w-4 h-4 text-red-500 mt-0.5 shrink-0" strokeWidth={3} aria-hidden="true" />
-                    <span>{t}</span>
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
       {/* ═══════════════════ DOWNSTREAM ═══════════════════ */}
       <section className="py-20 lg:py-24 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
@@ -964,14 +996,14 @@ export const LandingPage: React.FC = () => {
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-12">
               <div>
                 <div className="text-gray-500">
-                  <Eyebrow accent="bg-gray-400" label="Downstream, still connected" />
+                  <Eyebrow accent="bg-gray-400" label="Harvest, trim, extraction, packages" />
                 </div>
                 <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight">
                   The floor writes the record<br className="hidden sm:block" /> as it works.
                 </h2>
               </div>
               <p className="text-lg text-gray-500 leading-relaxed max-w-md lg:text-right">
-                Harvest, trim, extraction, packaging and ordering run on the same plants, people and templates. Nothing is re-keyed.
+                Harvest, trim, extraction, packaging and ordering run on the same plants, people and templates. Nothing is typed twice.
               </p>
             </div>
           </Reveal>
@@ -995,13 +1027,14 @@ export const LandingPage: React.FC = () => {
           <Reveal>
             <div className="max-w-2xl mb-12">
               <div className="text-violet-600">
-                <Eyebrow accent="bg-violet-500" label="METRC integration" />
+                <Eyebrow accent="bg-violet-500" label="METRC" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
-                Connected to METRC.<br />Available today.
+                Synced today.<br />You still press send.
               </h2>
               <p className="text-lg text-gray-600 leading-relaxed">
-                NeuroCann connects to METRC through a Track &amp; Trace Tools (T3) account and mirrors your license every 15 minutes. It reads what the state already knows about your facility, so you never type a tag twice, and it keeps a person in front of every change.
+                NeuroCann mirrors your license from METRC through a Track &amp; Trace Tools (T3) account every 15 minutes, so the tags, packages and harvests the state already knows about are the ones you work from and you never type a tag twice.
+                Nothing goes the other way until a person has read the preview and pressed send.
               </p>
             </div>
           </Reveal>
@@ -1059,19 +1092,19 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* ═══════════════════ CHAMPIONS ═══════════════════ */}
+      {/* ═══════════════════ WHO IT'S FOR ═══════════════════ */}
       <section className="py-24 lg:py-32 px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <Reveal>
             <div className="max-w-2xl mb-14">
               <div className="text-emerald-600">
-                <Eyebrow accent="bg-emerald-500" label="Who it makes" />
+                <Eyebrow accent="bg-emerald-500" label="Who it's for" />
               </div>
               <h2 className="text-4xl sm:text-5xl font-black text-gray-900 tracking-tight mb-4">
-                Compliance and operational champions.
+                For the person who keeps the place running.
               </h2>
               <p className="text-lg text-gray-500 leading-relaxed">
-                The person who signs up becomes the one who knows where everything is. Because the crew joins free, the whole facility follows.
+                The one who signs up becomes the one who knows where everything is. The crew joins free, so the whole facility follows.
               </p>
             </div>
           </Reveal>
@@ -1080,7 +1113,8 @@ export const LandingPage: React.FC = () => {
               <Reveal key={c.role} delay={i * 100} className="h-full">
                 <div className={`bg-white rounded-2xl p-7 border border-gray-200 border-l-2 ${c.accent} h-full flex flex-col`} style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
                   <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400 mb-3">{c.role}</div>
-                  <p className="text-lg font-bold text-gray-900 leading-snug mb-6">{c.line}</p>
+                  <p className="text-lg font-bold text-gray-900 leading-snug mb-3">&ldquo;{c.asks}&rdquo;</p>
+                  <p className="text-sm text-gray-500 leading-relaxed mb-6">{c.line}</p>
                   <ul className="mt-auto space-y-2">
                     {c.proof.map((p) => (
                       <li key={p} className="flex gap-2.5 text-sm text-gray-500">
@@ -1131,8 +1165,17 @@ export const LandingPage: React.FC = () => {
             })}
           </div>
 
+          <Reveal delay={250}>
+            <p className="mt-12 text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+              Pick one room. <span className="text-emerald-600">Run it this week.</span>
+            </p>
+            <p className="text-sm text-gray-500 mt-2 max-w-xl">
+              You don&apos;t have to move the facility over. One room, one calendar and this week&apos;s tasks is enough to see whether the crew closes them.
+            </p>
+          </Reveal>
+
           <Reveal delay={300}>
-            <div className="mt-14 rounded-2xl bg-white border border-gray-200 p-6 sm:p-8 grid md:grid-cols-[1fr_auto] gap-6 items-center" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+            <div className="mt-10 rounded-2xl bg-white border border-gray-200 p-6 sm:p-8 grid md:grid-cols-[1fr_auto] gap-6 items-center" style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <Users className="w-4 h-4 text-emerald-600" strokeWidth={2.5} aria-hidden="true" />
@@ -1143,7 +1186,7 @@ export const LandingPage: React.FC = () => {
                   <span className="text-gray-400"> Floor users free.</span>
                 </p>
                 <p className="text-sm text-gray-500 mt-2">
-                  {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} AI credits a month included. {usd(METRC_SEAT.priceCents)}/month per person who writes to Metrc. Cancel any time.
+                  {formatCredits(INCLUDED_MONTHLY_MICROCREDITS)} AI credits a month included. {usd(METRC_SEAT.priceCents)}/month per person who writes to Metrc. Cancel anytime.
                 </p>
               </div>
               <Link href={PRICING_PATH} className="group inline-flex items-center gap-2 text-sm font-bold text-gray-900 hover:text-emerald-600 transition-colors whitespace-nowrap">
