@@ -61,12 +61,14 @@ function roomFromLayout(layout: RoomLayout): RoomHealthRoom | null {
         note(e.row, e.col, e.severity, e.contaminant);
     }
     const riskyCells = new Set(layout.cells.filter(c => c.score >= 0.35).map(c => `${c.row}:${c.col}`));
+    // A room whose plants aren't placed on the grid yet reads as a plain bench map, not an empty one.
+    const placed = occupied.size > 0;
     const grid = miniCells(rows, cols, (r, c) => {
         const k = `${r}:${c}`;
         const w = worst.get(k);
         if (w) return w.severity >= 3 ? 'bad' : 'watch';
-        if (riskyCells.has(k) && occupied.has(k)) return 'watch';
-        return occupied.has(k) ? 'ok' : 'empty';
+        if (riskyCells.has(k) && (!placed || occupied.has(k))) return 'watch';
+        return !placed || occupied.has(k) ? 'ok' : 'empty';
     });
     const issues = [...worst.entries()]
         .map(([k, v]) => { const [r, c] = k.split(':').map(Number); return { row: r, col: c, ...v }; })

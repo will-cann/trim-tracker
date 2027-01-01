@@ -378,22 +378,18 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
         <SetupChecklist setup={facilitySetup} initiallyCollapsed={!!recommendation && !nothingSetUp} onNavigateToSettings={onNavigateToSettings} />
     );
 
-    if (customizing && widgets) {
-        return (
-            <div className="ai-home-empty ai-home-customizing">
-                {widgets}
-            </div>
-        );
-    }
+    // Customize mode hides everything but the widgets. The siblings stay in the
+    // tree as `false` so the widget node keeps its position and its edit state.
+    const quiet = !!customizing && !!widgets;
 
     return (
         <div
-            className={`ai-home-empty${recommendation ? ' ai-launchpad' : ''}`}
+            className={`ai-home-empty${recommendation ? ' ai-launchpad' : ''}${quiet ? ' ai-home-customizing' : ''}`}
             onDrop={onDrop}
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
         >
-            {recommendation ? (
+            {quiet ? null : recommendation ? (
                 <section className="ai-recommendation" aria-label="Recommended workspace">
                     <h1>{recommendation.action}</h1>
                     <p>{recommendation.detail}</p>
@@ -410,10 +406,10 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                     </div>
                 </section>
             ) : checklist}
-            {recommendation && nothingSetUp && checklist}
+            {!quiet && recommendation && nothingSetUp && checklist}
 
             {/* Primary input */}
-            <form onSubmit={onSubmit} className="ai-hero-form">
+            {!quiet && <form onSubmit={onSubmit} className="ai-hero-form">
                 <div className="ai-hero-input">
                     {(attachedPhoto || preparingPhoto) && (
                         <div className="flex items-center gap-2 px-3 pt-2">
@@ -515,9 +511,9 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                         className="hidden"
                     />
                 )}
-            </form>
+            </form>}
 
-            {(onLogPlantIssue || onRunPrerolls || suggestions.length > 0) && <div className="ai-suggestions">
+            {!quiet && (onLogPlantIssue || onRunPrerolls || suggestions.length > 0) && <div className="ai-suggestions">
                 {onRunPrerolls && (
                     <button
                         onClick={onRunPrerolls}
@@ -574,7 +570,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
             {widgets && <div className="ai-home-widgets">{widgets}</div>}
 
             {/* Feature cards: Ambient (gated) */}
-            {AMBIENT_ENABLED && (
+            {!quiet && AMBIENT_ENABLED && (
                 <div className="ai-features">
                     <button
                         className={`ai-feature-card${isListening && voiceMode === 'ambient' ? ' ai-feature-active' : ''}`}
@@ -597,7 +593,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
             )}
 
             {/* Recent conversations — inline */}
-            {conversations.length > 0 && (
+            {!quiet && conversations.length > 0 && (
                 <div className="ai-recent">
                     <span className="ai-recent-label">Recent</span>
                     <div className="ai-recent-list">
@@ -625,10 +621,10 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                 </div>
             )}
 
-            {recommendation && !nothingSetUp && checklist}
+            {!quiet && recommendation && !nothingSetUp && checklist}
 
             {/* All workflows — progressive disclosure with category preview */}
-            <div className="ai-wf-section">
+            {!quiet && <div className="ai-wf-section">
                 <button
                     className={`ai-wf-toggle${showAllWorkflows ? ' open' : ''}`}
                     onClick={() => setShowAllWorkflows(v => !v)}
@@ -672,10 +668,10 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                         </div>
                     </div>
                 </div>
-            </div>
+            </div>}
 
             {/* Mic error */}
-            {micError && (
+            {!quiet && micError && (
                 <p className="text-xs" style={{ color: 'var(--color-waste)' }}>{micError}</p>
             )}
         </div>

@@ -103,7 +103,7 @@ export const WidgetGrid: React.FC<WidgetGridProps> = ({ layout, ctx, reloadKey, 
     const [dragId, setDragId] = useState<HomeWidgetId | null>(null);
     const [announcement, setAnnouncement] = useState('');
     const layoutRef = useRef(layout);
-    layoutRef.current = layout;
+    useEffect(() => { layoutRef.current = layout; }, [layout]);
 
     const indexOf = useCallback((id: HomeWidgetId) => layoutRef.current.findIndex(w => w.id === id), []);
 
@@ -157,7 +157,7 @@ export const WidgetGrid: React.FC<WidgetGridProps> = ({ layout, ctx, reloadKey, 
         handle.addEventListener('pointercancel', finish);
     }, [edit, indexOf, onMove, announce]);
 
-    useEffect(() => { if (!edit) setDragId(null); }, [edit]);
+    const activeDrag = edit ? dragId : null;
 
     return (
         <div className={`hw-grid${edit ? ' is-edit' : ''}`} role={edit ? 'list' : undefined}>
@@ -176,7 +176,7 @@ export const WidgetGrid: React.FC<WidgetGridProps> = ({ layout, ctx, reloadKey, 
                         onRemove={() => onRemove(w.id)}
                         onMove={delta => moveBy(w.id, delta)}
                         onDragStart={startDrag(w.id)}
-                        dragging={dragId === w.id}
+                        dragging={activeDrag === w.id}
                         position={{ index, count: layout.length }}
                         cardRef={el => { if (el) cards.current.set(w.id, el); else cards.current.delete(w.id); }}
                     />

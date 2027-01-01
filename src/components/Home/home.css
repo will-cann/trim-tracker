@@ -2,7 +2,7 @@
    Colors reference the warm tokens the foundation PR introduces and fall
    back to the mockup values, so the grid looks right with or without them. */
 
-.hw-home {
+.hw-home, .hw-catalogue {
   --hw-app: var(--app, #F6F5F0);
   --hw-surface: var(--surface, #FFFFFF);
   --hw-surface-2: var(--surface-2, #FBFAF7);
@@ -24,7 +24,9 @@
   --hw-info: var(--info, #2C6FB5);
   --hw-radius: var(--radius-card, 10px);
   --hw-radius-control: var(--radius-control, 6px);
+}
 
+.hw-home {
   width: 100%;
   max-width: 1160px;
   margin: 0 auto;
@@ -37,8 +39,9 @@
   animation: ai-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: 0.14s;
 }
-.hw-home * { box-sizing: border-box; }
-.hw-home button { font-family: inherit; }
+.hw-home *, .hw-catalogue * { box-sizing: border-box; }
+.hw-home button, .hw-catalogue button { font-family: inherit; }
+.hw-catalogue { color: var(--hw-ink); font-size: 13.5px; line-height: 1.4; }
 .hw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 
 /* ── Header row / edit bar ─────────────────────────────────────────────── */
@@ -87,12 +90,12 @@
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; width: 100%;
 }
 .hw-grid.is-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hw-widget.is-wide { grid-column: span 2; }
 @media (max-width: 1199px) { .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .hw-grid, .hw-grid.is-edit { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .hw-widget.is-wide { grid-column: span 1; }
 }
-.hw-widget.is-wide { grid-column: span 2; }
 
 /* ── Widget shell ─────────────────────────────────────────────────────── */
 .hw-widget {
@@ -274,3 +277,7 @@
   .hw-rooms { grid-template-columns: minmax(0, 1fr) !important; gap: 16px; }
   .hw-timeline-date { width: 80px; }
 }
+
+/* Mount points in AIEmptyState */
+.ai-home-widgets { width: 100%; display: flex; justify-content: center; margin-bottom: 1.5rem; }
+.ai-home-customizing { padding-top: 1.25rem; }

@@ -11,10 +11,16 @@ import type { WidgetContext, WidgetDefinition, WidgetState } from './types';
 export function useWidgetData<T>(def: WidgetDefinition<T>, ctx: WidgetContext, reloadKey: string): WidgetState<T> {
     const [state, setState] = useState<WidgetState<T>>({ status: 'loading', data: null });
     const ctxRef = useRef(ctx);
-    ctxRef.current = ctx;
+    useEffect(() => { ctxRef.current = ctx; }, [ctx]);
     const seq = useRef(0);
 
     const live = def.live ?? false;
+    const liveTasks = live ? ctx.tasks : null;
+    const liveHarvests = live ? ctx.harvests : null;
+    const liveSession = live ? ctx.session : null;
+    const liveConversations = live ? ctx.conversations : null;
+    const liveBilling = live ? ctx.billing : null;
+
     useEffect(() => {
         const mine = ++seq.current;
         let cancelled = false;
@@ -29,11 +35,7 @@ export function useWidgetData<T>(def: WidgetDefinition<T>, ctx: WidgetContext, r
             }
         })();
         return () => { cancelled = true; };
-    }, [
-        def, reloadKey,
-        live ? ctx.tasks : null, live ? ctx.harvests : null, live ? ctx.session : null,
-        live ? ctx.conversations : null, live ? ctx.billing : null,
-    ]);
+    }, [def, reloadKey, liveTasks, liveHarvests, liveSession, liveConversations, liveBilling]);
 
     return state;
 }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SlidersHorizontal } from 'lucide-react';
 import type { Focus, HomeWidgetFlags } from '../../../shared/workspace';
 import type { ConversationSummary, Harvest, HumanTask, TrimSession } from '../../types/definitions';
@@ -7,6 +8,8 @@ import { useBilling } from '../../contexts/BillingContext';
 import { apiService } from '../../services/apiService';
 import { requestViewSelection } from '../../lib/viewSelection';
 import { ff } from '../../utils/featureFlags';
+import { savedWorkspace } from '../../lib/workspace';
+import { isPrivilegedRole } from '../../../shared/rbac/readMatrix';
 import type { WidgetAction, WidgetContext } from './types';
 import { useHomeLayout } from './useHomeLayout';
 import { WidgetGrid } from './WidgetGrid';
@@ -54,8 +57,9 @@ export const HomeWidgets: React.FC<HomeWidgetsProps> = ({
 
     // Refresh on tab focus (throttled) and on the App's refresh key; no polling.
     const [focusTick, setFocusTick] = useState(0);
-    const lastFocus = useRef(Date.now());
+    const lastFocus = useRef(0);
     useEffect(() => {
+        lastFocus.current = Date.now();
         const onFocus = () => {
             if (document.visibilityState === 'hidden') return;
             if (Date.now() - lastFocus.current < FOCUS_REFRESH_MS) return;
@@ -89,7 +93,10 @@ export const HomeWidgets: React.FC<HomeWidgetsProps> = ({
         billingSelfServe: billing.status?.billingMode === 'self_serve',
     }), [metrcConnected, billing.status?.billingMode]);
 
-    const home = useHomeLayout({ profile, access, focus, flags, applyProfile });
+    // A director or admin who never chose a workspace gets the operations home,
+    // not the crew one their inferred focus would give; a saved choice wins.
+    const layoutFocus: Focus = savedWorkspace(profile) ? focus : isPrivilegedRole(access.role) ? 'operations' : focus;
+    const home = useHomeLayout({ profile, access, focus: layoutFocus, flags, applyProfile });
     const { editing, begin, cancel, done } = home;
     useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
     useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
@@ -102,7 +109,6 @@ export const HomeWidgets: React.FC<HomeWidgetsProps> = ({
         return () => window.removeEventListener('resize', onResize);
     }, []);
     const startEditing = () => { begin(); setCatalogueOpen(wide); };
-    useEffect(() => { if (!editing) setCatalogueOpen(false); }, [editing]);
     useEffect(() => {
         if (!editing) return;
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (catalogueOpen && !wide) setCatalogueOpen(false); else cancel(); } };
@@ -130,9 +136,17 @@ export const HomeWidgets: React.FC<HomeWidgetsProps> = ({
     }, [onLogPlantIssue, onNavigate, onFocusComposer]);
 
     const placed = useMemo(() => new Set(home.layout.map(w => w.id)), [home.layout]);
-    const catalogue = editing && catalogueOpen && (
-        <WidgetCatalogue available={home.available} placed={placed} onAdd={home.add} onClose={() => setCatalogueOpen(false)} drawer={!wide} />
-    );
+    const closeCatalogue = () => setCatalogueOpen(false);
+    // The home animates in with a transform, which would trap a fixed drawer; portal it to the body.
+    const catalogue = editing && catalogueOpen && (wide ? (
+        <WidgetCatalogue available={home.available} placed={placed} onAdd={home.add} onClose={closeCatalogue} />
+    ) : createPortal(
+        <>
+            <button type="button" className="hw-backdrop" aria-label="Close widget catalogue" onClick={closeCatalogue} />
+            <WidgetCatalogue available={home.available} placed={placed} onAdd={home.add} onClose={closeCatalogue} drawer />
+        </>,
+        document.body,
+    ));
 
     if (!editing && home.layout.length === 0 && !home.canCustomize) return null;
 
@@ -177,7 +191,6 @@ export const HomeWidgets: React.FC<HomeWidgetsProps> = ({
                 )}
             </div>
             {catalogue}
-            {editing && catalogueOpen && !wide && <button type="button" className="hw-backdrop" aria-label="Close widget catalogue" onClick={() => setCatalogueOpen(false)} />}
         </div>
     );
 };
