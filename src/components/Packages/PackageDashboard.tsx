@@ -263,7 +263,7 @@ export const PackageDashboard: React.FC<PackageDashboardProps> = ({ refreshKey =
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Inventory"
+                eyebrow="Product"
                 title="Packages"
                 density="compact"
                 actions={

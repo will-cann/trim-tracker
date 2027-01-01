@@ -48,6 +48,8 @@ vi.mock('../PlantMap/PlantMapDashboard', () => ({ PlantMapDashboard: () => <h2>P
 vi.mock('../Reports/ReportsDashboard', () => ({ ReportsDashboard: () => <h2>Reports destination</h2> }));
 
 const rail = () => Array.from(document.querySelectorAll('.sidebar-rail-nav .sidebar-label'), el => el.textContent);
+// The sidebar is grouped, so a personal workspace marks its pin instead of moving it to the top.
+const pinned = () => Array.from(document.querySelectorAll('.sidebar-rail-nav [data-pinned] .sidebar-label'), el => el.textContent);
 const app = <StrictMode><App /></StrictMode>;
 const launch = (name: string) => screen.findByRole('button', { name: `Open ${name}` });
 const change = () => fireEvent.click(screen.getByRole('button', { name: 'Change recommended workspace' }));
@@ -92,7 +94,7 @@ describe('workspace routing', () => {
         ]);
         render(app);
         await launch('Reports');
-        expect(rail()[0]).toBe('Reports');
+        expect(pinned()).toContain('Reports');
         change();
         expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('');
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -109,7 +111,7 @@ describe('workspace routing', () => {
         expect(screen.queryByRole('region', { name: 'Recommended workspace' })).toBeNull();
         await act(async () => resolve([{ assignedToUserId: 'member', status: 'in_progress' }]));
         await launch('Tasks');
-        expect(rail()[0]).toBe('Tasks');
+        expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'crew', home: 'tasks' } });
     });
 
@@ -118,6 +120,7 @@ describe('workspace routing', () => {
         render(app);
         const open = await launch('Tasks');
         expect(rail().slice(0, 3)).toEqual(['Log issue', 'Plants', 'Harvest']);
+        expect(pinned()).toEqual([]);
         expect(Boolean(screen.queryByRole('button', { name: 'Change recommended workspace' }))).toBe(workPreferences === 'skipped');
         fireEvent.click(open);
         expect(screen.getByText('Tasks destination')).toBeTruthy();
@@ -129,6 +132,7 @@ describe('workspace routing', () => {
         render(app);
         const open = await launch('Plants');
         expect(rail().slice(0, 3)).toEqual(['Log issue', 'Plants', 'Harvest']);
+        expect(pinned()).toEqual([]);
         fireEvent.click(open);
         expect(screen.getByText('Plants destination')).toBeTruthy();
         expect(fixture.update).not.toHaveBeenCalled();
@@ -189,7 +193,7 @@ describe('workspace routing', () => {
         view.rerender(<StrictMode><App /></StrictMode>);
         await launch('Tasks');
         await act(async () => finish({ ...firstMember, workPreferences: { focus: 'cultivation', home: 'plant-map' } }));
-        expect(rail()[0]).toBe('Tasks');
+        expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledTimes(1);
     });
 
@@ -204,7 +208,7 @@ describe('workspace routing', () => {
         fireEvent.change(screen.getByRole('combobox'), { target: { value: 'crew' } });
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
         await launch('Tasks');
-        expect(rail()[0]).toBe('Tasks');
+        expect(pinned()).toContain('Tasks');
         expect(fixture.update).toHaveBeenCalledExactlyOnceWith({ workPreferences: { focus: 'crew', home: 'tasks' } });
     });
 });

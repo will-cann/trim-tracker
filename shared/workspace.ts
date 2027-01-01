@@ -21,20 +21,34 @@ export type Workspace = { focus: Focus; home: HomeView };
 export type WorkPreferences = Workspace | 'skipped';
 export type Access = { role?: string; departments?: readonly string[] };
 
-// Catalogue order is the default rail. The quick-log action isn't a start screen.
-const rules: (NavRule & { key: ModuleView })[] = [
-    { key: 'plant-map', dept: ['cultivation'] },
-    { key: 'harvests', dept: ['cultivation'] },
-    { key: 'harvest-day', dept: ['cultivation'], cultivationOnly: true },
-    { key: 'dashboard', dept: ['trim'] },
-    { key: 'packages', dept: ['post_harvest', 'extraction', 'lab'] },
-    { key: 'extractions', dept: ['extraction'] },
-    { key: 'sops' },
-    { key: 'ordering', dept: ['procurement'], minRole: ROLE_LEVELS.department_manager },
-    { key: 'supplies' },
-    { key: 'tasks' },
-    { key: 'reports', minRole: ROLE_LEVELS.department_manager },
+// Sidebar groups, in display order. Role filtering never looks at the group.
+export const NAV_GROUPS = ['Grow', 'Product', 'Operate', 'Insight'] as const;
+export type NavGroup = typeof NAV_GROUPS[number];
+
+// Catalogue order is the default rail (grouped, then in this order). The
+// quick-log action isn't a start screen.
+const rules: (NavRule & { key: ModuleView; group: NavGroup })[] = [
+    { key: 'plant-map', dept: ['cultivation'], group: 'Grow' },
+    { key: 'harvests', dept: ['cultivation'], group: 'Grow' },
+    { key: 'harvest-day', dept: ['cultivation'], cultivationOnly: true, group: 'Grow' },
+    { key: 'dashboard', dept: ['trim'], group: 'Grow' },
+    { key: 'packages', dept: ['post_harvest', 'extraction', 'lab'], group: 'Product' },
+    { key: 'extractions', dept: ['extraction'], group: 'Product' },
+    { key: 'tasks', group: 'Operate' },
+    { key: 'ordering', dept: ['procurement'], minRole: ROLE_LEVELS.department_manager, group: 'Operate' },
+    { key: 'supplies', group: 'Operate' },
+    { key: 'sops', group: 'Operate' },
+    { key: 'reports', minRole: ROLE_LEVELS.department_manager, group: 'Insight' },
 ];
+
+export const navGroupOf = (view: ModuleView): NavGroup => rules.find(rule => rule.key === view)!.group;
+
+/** Views bucketed by sidebar group, keeping the catalogue order; empty groups are dropped. */
+export function groupModules(views: readonly ModuleView[]): { group: NavGroup; views: ModuleView[] }[] {
+    return NAV_GROUPS
+        .map(group => ({ group, views: views.filter(view => navGroupOf(view) === group) }))
+        .filter(entry => entry.views.length > 0);
+}
 
 export function availableModules(access: Access, extractionEnabled: boolean): ModuleView[] {
     return navItemsForRole(rules, normalizeRole(access.role), (access.departments ?? []) as Department[])

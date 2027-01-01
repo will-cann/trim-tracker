@@ -43,6 +43,7 @@ import { canQuickLogPlantIssue, canRunPrerolls, normalizeRole, type Department }
 import { installClientErrorCapture } from './lib/clientErrorLog';
 import { setAppStateForReports, setCurrentViewForReports } from './lib/bugReport';
 import { captureScreenshot } from './lib/screenshot';
+import { useSidebarMode, useWideContent } from './lib/shell';
 import type { PreparedAvatar } from './lib/imagePrep';
 import logo from './assets/logo.png';
 
@@ -441,6 +442,14 @@ function WorkspaceApp() {
     setActiveConversationId(id);
   };
 
+  // The Harvest Day cockpit needs the width: fold the sidebar to a rail while it is open.
+  useWideContent(currentView === 'harvest-day');
+  const { mode: sidebarMode } = useSidebarMode();
+  const activeLicense = myLicenses.find(l => l.id === activeLicenseId) ?? myLicenses[0];
+  const sidebarLicenseLabel = activeLicense
+    ? [activeLicense.licenseNumber, activeLicense.label].filter(Boolean).join(' · ')
+    : undefined;
+
   if (profile && personalizing) {
     return <OnboardingWizard
       profile={profile}
@@ -479,7 +488,7 @@ function WorkspaceApp() {
         }
       }}
     >
-    <div className="app-container">
+    <div className={`app-container ${sidebarMode === 'rail' ? 'shell-rail' : ''}`}>
       <Sidebar
         workspace={workspace}
         currentView={currentView}
@@ -488,6 +497,7 @@ function WorkspaceApp() {
         onLogPlantIssue={canLogIssue ? openLogIssue : undefined}
         onReportBug={openReportBug}
         taskCount={taskPendingCount}
+        licenseLabel={sidebarLicenseLabel}
       />
       {canLogIssue && (
         <LogPlantIssueFlow isOpen={logIssueOpen} onClose={() => setLogIssueOpen(false)} onLogged={handleIssueLogged} />

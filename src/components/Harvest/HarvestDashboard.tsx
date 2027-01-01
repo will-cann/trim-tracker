@@ -319,8 +319,8 @@ export const HarvestDashboard: React.FC<HarvestDashboardProps> = ({ onStartHarve
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Harvests"
-                title="Harvest Pipeline"
+                eyebrow="Grow"
+                title="Harvest"
                 density="compact"
                 actions={
                     <>

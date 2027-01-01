@@ -143,8 +143,8 @@ export const SupplyDashboard = ({ initialPool = 'extraction' }: { initialPool?: 
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Supplies"
-                title="Inventory"
+                eyebrow="Operate"
+                title="Supplies"
                 density="compact"
             />
 

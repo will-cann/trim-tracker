@@ -19,8 +19,8 @@ export const ExtractionDashboard: React.FC = () => {
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Extraction"
-                title="Workspace"
+                eyebrow="Product"
+                title="Extraction"
                 density="compact"
             />
 

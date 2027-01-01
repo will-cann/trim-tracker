@@ -40,7 +40,7 @@ describe('Sidebar by role', () => {
     it('hides the Log issue shortcut when no handler is wired (e.g. a trim-only technician)', () => {
         authMock.user = { id: 'u3', email: 'x@x.com', role: 'technician', departments: ['trim'] };
         render(<Sidebar currentView="ai" onViewChange={() => undefined} onNewConversation={() => undefined} />);
-        expect(railLabels()).toEqual(['Trim', 'SOPs', 'Supplies', 'Tasks']);
+        expect(railLabels()).toEqual(['Trim', 'Tasks', 'Supplies', 'SOPs']);
         expect(screen.queryByRole('button', { name: 'Log plant issue' })).toBeNull();
     });
 });

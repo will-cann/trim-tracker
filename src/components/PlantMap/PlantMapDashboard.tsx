@@ -18,6 +18,7 @@ import { buildCultivationSchedule } from './cultivationScheduleAdapter';
 import { RoomLayoutView } from './RoomLayoutView';
 import { MobileScheduleList } from './MobileScheduleList';
 import { useIsMobilePlantMap } from './usePlantMapLayout';
+import { useWideContent } from '../../lib/shell';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,8 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
     const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [viewMode, setViewMode] = useViewMode('plant-map');
+    // The room map needs the width: the sidebar folds to a rail while it is open.
+    useWideContent(viewMode === 'map');
     const { data, loading, refetch } = usePlantMap(activePhase);
 
     // Table mode state — rows come paged and filtered from the server, since a
@@ -342,8 +345,8 @@ export const PlantMapDashboard: React.FC<PlantMapDashboardProps> = ({ refreshKey
     return (
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Plant Map"
-                title="Cultivation"
+                eyebrow="Grow"
+                title="Plants"
                 density="compact"
                 actions={
                     <button

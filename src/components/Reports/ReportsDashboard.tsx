@@ -43,7 +43,7 @@ export const ReportsDashboard: React.FC<{ initialSection?: ReportsSection }> = (
     return (
         <div className="reports-dashboard">
             <DashboardHeader
-                eyebrow="Reports"
+                eyebrow="Insight"
                 title={active.title}
                 subtitle={active.subtitle}
                 density="compact"

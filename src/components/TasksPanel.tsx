@@ -1153,8 +1153,8 @@ export const TasksPanel = ({
             {/* Header */}
             <div className="px-6 pt-2 pb-2">
                 <DashboardHeader
-                    eyebrow="Tasks"
-                    title="Task Board"
+                    eyebrow="Operate"
+                    title="Tasks"
                     density="compact"
                     actions={
                         <>

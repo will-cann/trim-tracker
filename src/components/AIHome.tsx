@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useDeepgram } from '../hooks/useDeepgram';
 import { useAIChat } from '../hooks/useAIChat';
 import { useAmbient } from '../contexts/AmbientContext';
@@ -10,7 +10,8 @@ import type { ExtractionRunCardData } from './ExtractionRunCard';
 import { AmbientActionCenter } from './AmbientActionCenter';
 import { SourcesDropdown } from './SourcesDropdown';
 import { AmbientStatusPill } from './AmbientStatusPill';
-import logo from '../assets/logo.png';
+import { HomeGreeting, describeSituation } from './Home/HomeGreeting';
+import { useAuth } from '../contexts/authContext';
 import { apiService } from '../services/apiService';
 import { AMBIENT_ENABLED } from '../lib/featureFlags';
 import { useBilling } from '../contexts/BillingContext';
@@ -87,6 +88,12 @@ export const AIHome: React.FC<AIHomeProps> = ({
     onSelectConversation,
     onDeleteConversation,
 }) => {
+    const { user: authUser } = useAuth();
+    const situation = useMemo(
+        () => describeSituation({ harvests, humanTasks, plantMapSummary }),
+        [harvests, humanTasks, plantMapSummary],
+    );
+
     // ── Facility setup status (for first-run checklist) ──
     const [facilitySetup, setFacilitySetup] = useState<FacilitySetupStatus>({
         hasLicenses: true, hasStrains: true, hasRooms: true, loading: true,
@@ -518,17 +525,22 @@ export const AIHome: React.FC<AIHomeProps> = ({
                 for the chat view which owns its own full-bleed scroll layout. */}
             {!hasMessages && (
                 <div className="ai-home-brand-block">
-                    <img src={logo} alt="neurocann" className="ai-hero-logo" />
-                    {showAmbientCenter && (
-                        <AmbientStatusPill
-                            isPaused={ambient.isPaused}
-                            hasVoiceSignal={ambient.hasVoiceSignal}
-                            elapsedMs={ambient.elapsedMs}
-                            onPause={ambient.pause}
-                            onResume={ambient.resume}
-                            onEnd={ambient.end}
-                        />
-                    )}
+                    <HomeGreeting
+                        name={authUser?.name}
+                        email={authUser?.email}
+                        facility={authUser?.companyName}
+                        situation={situation}
+                        trailing={showAmbientCenter && (
+                            <AmbientStatusPill
+                                isPaused={ambient.isPaused}
+                                hasVoiceSignal={ambient.hasVoiceSignal}
+                                elapsedMs={ambient.elapsedMs}
+                                onPause={ambient.pause}
+                                onResume={ambient.resume}
+                                onEnd={ambient.end}
+                            />
+                        )}
+                    />
                 </div>
             )}
 

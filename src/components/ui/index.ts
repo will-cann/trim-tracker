@@ -18,4 +18,6 @@ export { TypeChip } from './TypeChip';
 export { getTypeChipStyle } from './typeChipPalettes';
 export type { TypeChipPalette, TypeChipStyle } from './typeChipPalettes';
 export { DashboardHeader } from './DashboardHeader';
+export { PageHeader } from './PageHeader';
+export type { PageHeaderProps } from './PageHeader';
 export { EmptyState } from './EmptyState';

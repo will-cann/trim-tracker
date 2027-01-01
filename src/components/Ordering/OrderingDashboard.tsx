@@ -225,8 +225,8 @@ export const OrderingDashboard = () => {
         <>
         <div className="dashboard">
             <DashboardHeader
-                eyebrow="Ordering"
-                title="Order Management"
+                eyebrow="Operate"
+                title="Ordering"
                 density="compact"
                 actions={
                     <>
