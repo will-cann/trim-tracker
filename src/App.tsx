@@ -548,7 +548,7 @@ function WorkspaceApp() {
         ) : currentView === 'harvests' ? (
           <HarvestDashboard onStartHarvestDay={() => handleViewChange('harvest-day')} />
         ) : currentView === 'plant-map' ? (
-          <PlantMapDashboard refreshKey={refreshKey} />
+          <PlantMapDashboard refreshKey={refreshKey} onOpenSettings={openSettingsSection} />
         ) : currentView === 'packages' ? (
           <PackageDashboard />
         ) : currentView === 'extractions' ? (

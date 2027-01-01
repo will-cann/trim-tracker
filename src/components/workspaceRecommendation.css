@@ -22,6 +22,9 @@
   letter-spacing: -.03em;
   font-weight: 900;
   text-wrap: balance;
+  /* "performance" is wider than the column beside the rail under Safari page zoom. */
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .ai-recommendation p {
   margin-top: .5rem;

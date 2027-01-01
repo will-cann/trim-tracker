@@ -362,8 +362,12 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
         const { prompt, icon } = workflow(view, workspace.focus);
         return { text: prompt, icon, color: '#176941' };
     }) ?? SUGGESTIONS;
+    // A facility with no licence, strain or room can't act on any recommendation yet:
+    // keep the setup steps open and directly under the headline instead of folded away.
+    const nothingSetUp = !!facilitySetup && !facilitySetup.loading
+        && !facilitySetup.hasLicenses && !facilitySetup.hasStrains && !facilitySetup.hasRooms;
     const checklist = facilitySetup && onNavigateToSettings && (
-        <SetupChecklist setup={facilitySetup} initiallyCollapsed={!!recommendation} onNavigateToSettings={onNavigateToSettings} />
+        <SetupChecklist setup={facilitySetup} initiallyCollapsed={!!recommendation && !nothingSetUp} onNavigateToSettings={onNavigateToSettings} />
     );
 
     return (
@@ -390,6 +394,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                     </div>
                 </section>
             ) : checklist}
+            {recommendation && nothingSetUp && checklist}
 
             {/* Primary input */}
             <form onSubmit={onSubmit} className="ai-hero-form">
@@ -585,7 +590,7 @@ export const AIEmptyState: React.FC<AIEmptyStateProps> = ({
                 </div>
             )}
 
-            {recommendation && checklist}
+            {recommendation && !nothingSetUp && checklist}
 
             {/* All workflows — progressive disclosure with category preview */}
             <div className="ai-wf-section">
