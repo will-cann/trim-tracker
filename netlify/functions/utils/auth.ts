@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { sql } from './db';
+import type { PoolClient } from '@neondatabase/serverless';
+import { pool, sql } from './db';
 import type { BillingAccountRow } from './billingStore';
 import type { GrantCreditsFn } from '../../../shared/billing/types';
 
@@ -65,20 +66,56 @@ function contextFromRow(row: UserContextRow): AuthenticatedContext {
 
 const isUndefinedColumn = (err: unknown) => (err as { code?: string } | null)?.code === '42703';
 
+/**
+ * Where a query runs: the Neon HTTP tag (one autocommitted statement per
+ * call) or a pool client inside the provisioning transaction. The lookups
+ * below probe for the 074 permission columns by letting the first select
+ * fail with 42703; inside a transaction that error would poison everything
+ * after it, so `attempt` wraps the probe in a savepoint on a client.
+ */
+interface Db {
+    query(strings: TemplateStringsArray, ...values: unknown[]): ReturnType<typeof sql>;
+    attempt<T>(fn: () => Promise<T>): Promise<T>;
+}
+
+const httpDb: Db = { query: sql, attempt: fn => fn() };
+
+function clientDb(client: PoolClient): Db {
+    let savepoints = 0;
+    return {
+        async query(strings, ...values) {
+            const text = strings.reduce((acc, part, i) => (i === 0 ? part : `${acc}$${i}${part}`), '');
+            const { rows } = await client.query(text, values);
+            return { rows };
+        },
+        async attempt(fn) {
+            const name = `probe_${++savepoints}`;
+            await client.query(`SAVEPOINT ${name}`);
+            try {
+                const out = await fn();
+                await client.query(`RELEASE SAVEPOINT ${name}`);
+                return out;
+            } catch (err) {
+                await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+                throw err;
+            }
+        },
+    };
+}
+
 /** `users` row by a predicate, with the 074 permission columns when they exist. */
-async function findUserRow(by: { externalId: string } | { email: string }): Promise<UserContextRow | null> {
-    const withPermissions = 'externalId' in by
-        ? sql`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE external_id = ${by.externalId}`
-        : sql`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE email = ${by.email}`;
+async function findUserRow(by: { externalId: string } | { email: string }, db: Db = httpDb): Promise<UserContextRow | null> {
     try {
-        const { rows } = await withPermissions;
+        const { rows } = await db.attempt(() => 'externalId' in by
+            ? db.query`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE external_id = ${by.externalId}`
+            : db.query`SELECT id, company_id, role, departments, license_scope, can_view_financials, metrc_write_seat FROM users WHERE email = ${by.email}`);
         return (rows[0] as UserContextRow | undefined) ?? null;
     } catch (err) {
         if (!isUndefinedColumn(err)) throw err;
     }
     const { rows } = 'externalId' in by
-        ? await sql`SELECT id, company_id, role, departments FROM users WHERE external_id = ${by.externalId}`
-        : await sql`SELECT id, company_id, role, departments FROM users WHERE email = ${by.email}`;
+        ? await db.query`SELECT id, company_id, role, departments FROM users WHERE external_id = ${by.externalId}`
+        : await db.query`SELECT id, company_id, role, departments FROM users WHERE email = ${by.email}`;
     return (rows[0] as UserContextRow | undefined) ?? null;
 }
 
@@ -110,12 +147,12 @@ export function isDisposableEmail(email: string | undefined | null, env: NodeJS.
  * is logged (and `null` returned) and the user continues as a company with
  * no billing row, which the gates treat as grandfathered.
  *
- * Also what `billing-status` runs when it finds no row: the first status read
- * of a fresh sign-up races this call (every function invocation resolves its
- * own context, and the browser fires several at once), so the read provisions
- * too. Both sides converge: the insert is ON CONFLICT DO NOTHING and the
- * starter grant is keyed `trial:<companyId>`. `deps` lets a caller supply the
- * ledger it already holds (tests swap in a fake).
+ * Also what `billing-status` runs when it finds no row: only the request that
+ * created the company calls this (see `provisionUser`), but a status read
+ * from the same page load can land between that commit and this call, so the
+ * read provisions too. Both sides converge: the insert is ON CONFLICT DO
+ * NOTHING and the starter grant is keyed `trial:<companyId>`. `deps` lets a
+ * caller supply the ledger it already holds (tests swap in a fake).
  */
 export async function provisionTrialForNewCompany(
     companyId: string,
@@ -247,64 +284,102 @@ export async function contextForAuth0User(auth0User: Auth0User): Promise<Authent
         const email = claimedEmail;
         const name = (auth0User.name || auth0User.nickname || email.split('@')[0]) as string;
 
-        // Check if a user with this email already exists (link Auth0 sub to existing account)
-        const existingByEmail = await findUserRow({ email });
-        if (existingByEmail) {
-            await sql`
-                UPDATE users SET external_id = ${auth0User.sub} WHERE id = ${existingByEmail.id}
-            `;
-            return contextFromRow(existingByEmail);
-        }
-
-        // Check if this email was pre-registered as a team member (invited via trimmer_profiles)
-        const profile = await findInvitedProfile(email);
-
-        if (profile) {
-            const profileDepts = profile.departments || [];
-            // Create user in the invited company with the assigned role and departments
-            const { rows: [newUser] } = await sql`
-                INSERT INTO users (id, company_id, external_id, email, name, role, departments)
-                VALUES (gen_random_uuid(), ${profile.company_id}, ${auth0User.sub}, ${email}, ${name || profile.profile_name}, ${profile.role}, ${profileDepts})
-                RETURNING id, company_id, role, departments
-            `;
-            // Link the profile to the new user
-            await sql`
-                UPDATE trimmer_profiles SET user_id = ${newUser.id} WHERE id = ${profile.profile_id}
-            `;
-            const permissions = await copyProfilePermissions(newUser.id, profile);
-            console.log(`Linked invited user ${email} to company ${profile.company_id} as ${profile.role}`);
-            return contextFromRow({ ...newUser, ...permissions });
-        }
-
-        // No invite found — create new company and user as admin
-        const { rows: [newCompany] } = await sql`
-            INSERT INTO companies (id, name) VALUES (gen_random_uuid(), ${name || 'My Company'})
-            RETURNING id
-        `;
-
-        const { rows: [newUser] } = await sql`
-            INSERT INTO users (id, company_id, external_id, email, name, role)
-            VALUES (gen_random_uuid(), ${newCompany.id}, ${auth0User.sub}, ${email}, ${name}, 'admin')
-            RETURNING id, company_id, role
-        `;
-
-        // Auto-create a trimmer_profile so the admin appears in the team roster
-        await sql`
-            INSERT INTO trimmer_profiles (id, company_id, name, status, role, email, user_id, invite_status)
-            VALUES (gen_random_uuid(), ${newCompany.id}, ${name}, 'active', 'admin', ${email}, ${newUser.id}, 'accepted')
-        `;
-
-        await provisionTrialForNewCompany(newCompany.id, email);
-
-        return {
-            userId: newUser.id,
-            companyId: newUser.company_id,
-            role: newUser.role,
-            departments: [],
-        };
+        const { context, newCompanyId } = await provisionUser(auth0User.sub, email, name);
+        if (newCompanyId) await provisionTrialForNewCompany(newCompanyId, email);
+        return context;
     } catch (error) {
         console.error('Error resolving user context:', error);
         return null;
+    }
+}
+
+/**
+ * Namespace for the advisory lock below (the first `int4` of the two-key
+ * form), so it can never collide with a lock some other feature takes.
+ */
+export const PROVISION_LOCK_NAMESPACE = 7_211_001;
+
+/**
+ * Create (or find) the `users` row for a first login, serialised per email.
+ *
+ * A brand-new sign-up's browser fires several authenticated requests at once
+ * and every function invocation resolves its own context, so without this
+ * each of them found no user and created its own company. The work runs in
+ * one transaction on a pool client that first takes
+ * `pg_advisory_xact_lock(PROVISION_LOCK_NAMESPACE, hashtext(lower(email)))`:
+ * the first request provisions and commits; the rest block on the lock, then
+ * re-run the lookups under it and find the committed row. Keyed on the email
+ * rather than the Auth0 sub so two identities for one mailbox (say, a social
+ * login racing a password login) also resolve to one account. The lock is
+ * released with the transaction, so nothing is held across the billing
+ * provisioning that follows a new company.
+ *
+ * Returns the context plus the id of the company this call created, if any,
+ * so only the request that won the race opens the trial billing row.
+ */
+async function provisionUser(externalId: string, email: string, name: string): Promise<{ context: AuthenticatedContext; newCompanyId: string | null }> {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [PROVISION_LOCK_NAMESPACE, email.toLowerCase()]);
+        const db = clientDb(client);
+
+        // Re-check under the lock: a concurrent request may have provisioned while we waited.
+        const bySub = await findUserRow({ externalId }, db);
+        if (bySub) {
+            await client.query('COMMIT');
+            return { context: contextFromRow(bySub), newCompanyId: null };
+        }
+
+        // A user with this email already exists: link the Auth0 sub to that account.
+        const existingByEmail = await findUserRow({ email }, db);
+        if (existingByEmail) {
+            await db.query`UPDATE users SET external_id = ${externalId} WHERE id = ${existingByEmail.id}`;
+            await client.query('COMMIT');
+            return { context: contextFromRow(existingByEmail), newCompanyId: null };
+        }
+
+        // Pre-registered as a team member (invited via trimmer_profiles): join that company.
+        const profile = await findInvitedProfile(email, db);
+        if (profile) {
+            const profileDepts = profile.departments || [];
+            const { rows: [newUser] } = await db.query`
+                INSERT INTO users (id, company_id, external_id, email, name, role, departments)
+                VALUES (gen_random_uuid(), ${profile.company_id}, ${externalId}, ${email}, ${name || profile.profile_name}, ${profile.role}, ${profileDepts})
+                RETURNING id, company_id, role, departments
+            `;
+            await db.query`UPDATE trimmer_profiles SET user_id = ${newUser.id} WHERE id = ${profile.profile_id}`;
+            const permissions = await copyProfilePermissions(newUser.id, profile, db);
+            await client.query('COMMIT');
+            console.log(`Linked invited user ${email} to company ${profile.company_id} as ${profile.role}`);
+            return { context: contextFromRow({ ...(newUser as UserContextRow), ...permissions }), newCompanyId: null };
+        }
+
+        // No invite found: new company with this person as its admin.
+        const { rows: [newCompany] } = await db.query`
+            INSERT INTO companies (id, name) VALUES (gen_random_uuid(), ${name || 'My Company'})
+            RETURNING id
+        `;
+        const { rows: [newUser] } = await db.query`
+            INSERT INTO users (id, company_id, external_id, email, name, role)
+            VALUES (gen_random_uuid(), ${newCompany.id}, ${externalId}, ${email}, ${name}, 'admin')
+            RETURNING id, company_id, role
+        `;
+        // Auto-create a trimmer_profile so the admin appears in the team roster
+        await db.query`
+            INSERT INTO trimmer_profiles (id, company_id, name, status, role, email, user_id, invite_status)
+            VALUES (gen_random_uuid(), ${newCompany.id}, ${name}, 'active', 'admin', ${email}, ${newUser.id}, 'accepted')
+        `;
+        await client.query('COMMIT');
+        return {
+            context: { userId: newUser.id, companyId: newUser.company_id, role: newUser.role, departments: [] },
+            newCompanyId: newCompany.id,
+        };
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw err;
+    } finally {
+        client.release();
     }
 }
 
@@ -320,21 +395,21 @@ interface InvitedProfileRow {
 }
 
 /** The pending invite for `email`, with the 074 permission columns when they exist. */
-async function findInvitedProfile(email: string): Promise<InvitedProfileRow | null> {
+async function findInvitedProfile(email: string, db: Db = httpDb): Promise<InvitedProfileRow | null> {
     try {
-        const { rows } = await sql`
+        const { rows } = await db.attempt(() => db.query`
             SELECT tp.id AS profile_id, tp.company_id, tp.role, tp.name AS profile_name, tp.departments,
                    tp.license_scope, tp.can_view_financials, tp.metrc_write_seat_requested
             FROM trimmer_profiles tp
             WHERE LOWER(tp.email) = LOWER(${email})
               AND tp.user_id IS NULL
             LIMIT 1
-        `;
+        `);
         return (rows[0] as InvitedProfileRow | undefined) ?? null;
     } catch (err) {
         if (!isUndefinedColumn(err)) throw err;
     }
-    const { rows } = await sql`
+    const { rows } = await db.query`
         SELECT tp.id AS profile_id, tp.company_id, tp.role, tp.name AS profile_name, tp.departments
         FROM trimmer_profiles tp
         WHERE LOWER(tp.email) = LOWER(${email})
@@ -351,16 +426,16 @@ async function findInvitedProfile(email: string): Promise<InvitedProfileRow | nu
  * teamInvite.applyProfilePermissions does for already-linked users. The paid
  * seat itself is never copied: only billing-metrc-seats may set it.
  */
-async function copyProfilePermissions(userId: string, profile: InvitedProfileRow): Promise<Pick<UserContextRow, 'license_scope' | 'can_view_financials' | 'metrc_write_seat'>> {
+async function copyProfilePermissions(userId: string, profile: InvitedProfileRow, db: Db = httpDb): Promise<Pick<UserContextRow, 'license_scope' | 'can_view_financials' | 'metrc_write_seat'>> {
     if (!('can_view_financials' in profile)) return {};
     const licenseScope = Array.isArray(profile.license_scope) && profile.license_scope.length ? profile.license_scope : null;
     const canViewFinancials = profile.can_view_financials === true;
     try {
-        await sql`
+        await db.attempt(() => db.query`
             UPDATE users
             SET license_scope = ${licenseScope}, can_view_financials = ${canViewFinancials}
             WHERE id = ${userId}
-        `;
+        `);
         if (profile.metrc_write_seat_requested) {
             console.log(`[billing] invited user ${userId} joined with a Metrc Writer seat requested; a director assigns it in Settings → Team`);
         }
